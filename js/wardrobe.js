@@ -11,21 +11,21 @@
   const kind = (part, plate, wear, name, text, trees, quirks, more) => ({ name, cls: 'armour', part, plate, wear, text, trees, quirks, lead: 3, ...more });
 
   Object.assign(DATA.types, {
-    hood: kind('head', 0.6, { speed: 0.05, resistShots: 0.1 }, 'hood', 'Light cloth. You move 5% faster and shots hurt 10% less, but it protects little more than half as well as a helmet',
+    hood: kind('head', 0.6, { speed: 0.05, resistShots: 0.1 }, 'hood', 'Light cloth. You move 5% faster and shots hurt 10% less, but it’s thin',
       ['firefly', 'owlight', 'wolfsong', 'stormbrow', 'nightveil', 'stagcrest'], ['fleetfooted', 'hearthkept', 'tireless'], { cloth: ['#7d8f6a', '#a9bb8c', '#55644a'] }),
-    hat: kind('head', 0.5, { maxMana: 20, mana: 0.15 }, 'wizard hat', 'All mana, no metal. +20 maximum mana, which refills 15% faster, but it protects half as well as a helmet',
+    hat: kind('head', 0.5, { maxMana: 20, mana: 0.15 }, 'wizard hat', 'All mana, no metal. +20 maximum mana, which refills 15% faster, but it stops very little',
       ['moonwell', 'sparkbrim', 'raincall', 'skysight', 'nightveil', 'stagcrest'], ['deepminded', 'quickened', 'unbowed'], { cloth: ['#5a5f9e', '#8a90cf', '#3c3f70'] }),
-    robe: kind('body', 0.5, { recharge: 0.1, thrift: 0.1 }, 'robe', 'For people who cast. Artefacts recharge 10% faster and cost 10% less mana, but it protects half as well as a chestpiece',
+    robe: kind('body', 0.5, { recharge: 0.1, thrift: 0.1 }, 'robe', 'For people who cast. Artefacts recharge 10% faster and cost 10% less mana, but it stops very little',
       ['starlace', 'frostsilk', 'mothwing', 'emberplate', 'oakskin', 'stonewall'], ['deepminded', 'hearthkept', 'quickened'], { cloth: ['#8a6a9e', '#b797c9', '#5f4670'] }),
-    warplate: kind('body', 1.35, { speed: -0.07, steady: 0.25 }, 'warplate', 'As heavy as it looks. It protects a third better than a chestpiece and you’re harder to push, but you move 7% slower',
+    warplate: kind('body', 1.35, { speed: -0.07, steady: 0.25 }, 'warplate', 'As heavy as it looks. It stops a lot and you’re harder to push, but you move 7% slower',
       ['dragonscale', 'ironclad', 'landslide', 'frostmail', 'oakskin', 'voidmantle'], ['ironwilled', 'steadfast', 'oxhearted']),
-    kilt: kind('legs', 0.6, { stamina: 0.15, dodge: 0.1 }, 'kilt', 'Room to move. Stamina refills 15% faster and dodges cost 10% less, but it protects little more than half as well as leggings',
+    kilt: kind('legs', 0.6, { stamina: 0.15, dodge: 0.1 }, 'kilt', 'Room to move. Stamina refills 15% faster and dodges cost 10% less, but it’s thin',
       ['gustpleat', 'briarknit', 'stormjig', 'riverguard', 'serpentscale', 'dreamweave'], ['tireless', 'fleetfooted', 'unbowed'], { cloth: ['#a8484f', '#d97a72', '#6e2c3a'] }),
     waders: kind('legs', 0.85, { water: 0.3, waterHeal: 2, lava: 0.25 }, 'waders', 'Made for wet places. You move 30% faster in water, it heals you, and fire and lava hurt 25% less',
       ['reedwader', 'bogwalker', 'icewader', 'longstride', 'earthbound', 'stormweave'], ['tidebound', 'oxhearted', 'steadfast'], { pair: true, cloth: ['#5f8a7a', '#8fbaa4', '#3e5f55'] }),
-    sandals: kind('feet', 0.5, { speed: 0.08 }, 'sandals', 'Hardly there at all. You move 8% faster, but they protect half as well as boots',
+    sandals: kind('feet', 0.5, { speed: 0.08 }, 'sandals', 'Hardly there at all. You move 8% faster, but they stop very little',
       ['sunstride', 'cloudstep', 'wayfarer', 'frosttread', 'shadowstep', 'starstep'], ['lightstep', 'fleetfooted', 'cindersoled'], { pair: true, cloth: ['#b98a55', '#e0b980', '#7a5636'] }),
-    sabatons: kind('feet', 1.35, { speed: -0.04, slowproof: 1 }, 'sabatons', 'Steel shoes. They protect a third better than boots and nothing can slow you, but you move 4% slower',
+    sabatons: kind('feet', 1.35, { speed: -0.04, slowproof: 1 }, 'sabatons', 'Steel shoes. They stop a lot and nothing can slow you, but you move 4% slower',
       ['ironmarch', 'meteorite', 'glacier', 'embertread', 'shadowstep', 'rootwalker'], ['steadfast', 'ironwilled', 'cindersoled'], { pair: true })
   });
 

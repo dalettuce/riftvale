@@ -4,7 +4,7 @@ DATA.tales = {
   items: {
     sword: 'A dependable blade for dependable people. Point the shiny end at the problem.',
     dagger: 'Small enough to hide in a boot. Please check which boot before running.',
-    hammer: 'For opening doors, jars and tortoises, in any order.',
+    hammer: 'For opening doors, jars and turtles, in any order.',
     bow: 'Best enjoyed from very far away. The arrows agree.',
     crossbow: 'All the menace of a bow, with none of the upper body strength.',
     ball: 'Regulation size and weight. The fuse is not regulation.',
@@ -13,7 +13,7 @@ DATA.tales = {
     umbrella: 'A sensible precaution against rain, embers and strangers.',
     concertina: 'Portable, cheerful, and loud enough to count as self-defence.',
     beehive: 'The stick was a good idea. The rest is up to the bees.',
-    pet: 'A small Lava Tortoise with a warm shell and strong opinions about shins.',
+    pet: 'A small Lava Turtle with a warm shell and strong opinions about shins.',
     wyrm: 'It hatched, looked at you, and decided. Nobody asked you.',
     staff: 'Weather, but on your terms.',
     quickroot: 'Plant in moist soil, water daily, and stand well back.',

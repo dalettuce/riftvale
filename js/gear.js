@@ -71,7 +71,7 @@ Object.assign(DATA, {
       trees: ['honeypot', 'royaljelly', 'stingoperation', 'emberwing', 'stormswarm', 'sunpollen'], quirks: ['deepquiver', 'oxhearted', 'longsight']
     },
     pet: {
-      name: 'Tortoise companion', cls: 'pet', base: 17, mana: 15, wait: 8, frenzy: 4, speed: 150, rest: 1.2, range: 135,
+      name: 'Turtle companion', cls: 'pet', base: 17, mana: 15, wait: 8, frenzy: 4, speed: 150, rest: 1.2, range: 135,
       text: 'Charges at mobs by itself. Press its key to send it into a 4 s frenzy. It keeps looking back at the rift',
       trees: ['oldfaithful', 'hothead', 'shellshock', 'stormshell', 'mossback', 'frostshell'], quirks: ['loyal', 'oxhearted', 'kingbreaker']
     },

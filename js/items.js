@@ -110,8 +110,14 @@ globalThis.Items = (() => {
   const teamAid = (g, key) => Math.max(0, ...(g.team || [g]).map(m => m.player?.dead > 0 ? 0 : wearing(m).reduce((n, it) => n + bonus(it, key), 0)));
   const aid = (g, key) => wearing(g).reduce((n, it) => n + bonus(it, key) + (!worn(it) && type(it).wear?.[key] || 0), quirk(g, key)) + Object.keys(g.stars || {}).reduce((n, s) => n + (DATA.stars[s]?.aid?.[key] || 0), 0) + (g.boon?.effect[key] || 0) + (GIFTS[key] ? (g.blessings?.[GIFTS[key]] || 0) * DATA.blessings[GIFTS[key]].each : 0);
   // Points of one armour stat over all four pieces, turned into a share that never quite reaches its limit
-  const plating = (g, stat, curve) => { const n = wearing(g).reduce((a, it) => a + it.stats[stat] * (type(it).plate || 1) * (type(it).aura ? auraPower(g) : 1), 0); return curve.most * n / (n + curve.half); };
-  const protection = g => plating(g, 'protection', DATA.armour.protect);
+  const points = (g, it, stat) => it.stats[stat] * (type(it).plate || 1) * (type(it).aura ? auraPower(g) : 1), curved = (n, curve) => curve.most * n / (n + curve.half);
+  const plating = (g, stat, curve) => curved(wearing(g).reduce((a, it) => a + points(g, it, stat), 0), curve);
+  // The share of a blow that one piece stops. Each piece only gets what the others let through, so 15% and 20% make 32%.
+  const guards = (g, it) => curved(points(g, it, 'protection'), DATA.armour.protect);
+  const protection = g => 1 - wearing(g).reduce((n, it) => n * (1 - guards(g, it)), 1);
+  // The same goes for everything else that takes something off a blow: every source on its own, ready to multiply
+  const shares = (g, key) => [...wearing(g).flatMap(it => [...upgrades(it, 'passive').map(u => u.effect[key]), !worn(it) && type(it).wear?.[key]]), ...equipped(g).flatMap(it => worn(it) ? [] : it.quirks.map(q => DATA.quirks[q].effect[key])),
+    ...Object.keys(g.stars || {}).map(s => DATA.stars[s]?.aid?.[key]), g.boon?.effect[key], GIFTS[key] && (g.blessings?.[GIFTS[key]] || 0) * DATA.blessings[GIFTS[key]].each].filter(Boolean);
   const maxMana = g => DATA.player.mana.max + aid(g, 'maxMana');
   const maxStamina = g => DATA.player.stamina.max + aid(g, 'maxStamina');
 
@@ -445,17 +451,20 @@ globalThis.Items = (() => {
 
   // ---------- What the item gallery knows ----------
   // Trees are written down as type:tree and ethereal powers as type!tree. Artefacts have one power each, whatever their trees.
+  // A tree's number is one more than the most upgrades ever unlocked on it, and a save keeps that as type:tree.3.
   const powerKey = (typeId, treeId) => `${typeId}!${DATA.powers[treeId] ? treeId : '*'}`;
   function study(g) {
     for (const it of g.items) if (!it.practice) {
-      for (const t of it.trees) g.seen[`${it.type}:${t.id}`] = 1;
+      for (const t of it.trees) { const key = `${it.type}:${t.id}`; g.seen[key] = Math.max(g.seen[key] || 0, t.done + 1); }
       if (isEthereal(it)) g.seen[powerKey(it.type, it.trees[0].id)] = 1;
     }
   }
-  const readSeen = raw => Object.fromEntries((Array.isArray(raw) ? raw : []).map(k => String(k).replace(/^(\w+):(\w+)$/, (all, t, id) => Object.hasOwn(DATA.regrown, t) && Object.hasOwn(DATA.regrown[t], id) ? `${t}:${DATA.regrown[t][id]}` : all)).filter(k => {
+  const listSeen = seen => Object.entries(seen).map(([k, n]) => n > 1 ? `${k}.${n - 1}` : k);
+  const addSeen = (seen, more) => { for (const k in more) seen[k] = Math.max(seen[k] || 0, more[k]); return seen; };
+  const readSeen = raw => (Array.isArray(raw) ? raw : []).map(k => /^(.*?)(?:\.(\d))?$/s.exec(String(k))).map(([, k, n]) => [k.replace(/^(\w+):(\w+)$/, (all, t, id) => Object.hasOwn(DATA.regrown, t) && Object.hasOwn(DATA.regrown[t], id) ? `${t}:${DATA.regrown[t][id]}` : all), 1 + Math.min(DATA.costs.length, +n || 0)]).filter(([k]) => {
     const [, t, mark, id] = /^(\w+)([:!])(\w+|\*)$/.exec(k) || [];
     return Object.hasOwn(DATA.types, t || '') && (id === '*' ? mark === '!' : DATA.types[t].trees.includes(id));
-  }).map(k => [k, 1]));
+  }).reduce((seen, [k, n]) => addSeen(seen, { [k]: n }), {});
   // An item to try out: even stats, one finished tree if you like, and an ethereal power if you like.
   function sample(id, typeId, level, tree, power) {
     const it = make(id, typeId, power ? DATA.rarities.length - 1 : 2, level, () => 0.5), first = power && power !== '*' ? power : tree || type(it).trees[0];
@@ -465,6 +474,6 @@ globalThis.Items = (() => {
     return it;
   }
 
-  return { light, shine, auraLuck, teamAid, auraPieces, auraTeam, auraPrice, auraStep, auraPower, auraPrize, payer, spent, nextTree, fillSlots, powerKey, study, readSeen, sample, stage, seeded, offers, choose, tale, setLevel, statsOf, signature, powerOf, sig, outgrown, clearOut, keep, mobLevel, isWeapon, isArmour, wearing, equipped, inUse, aid, protection, maxMana, maxStamina, heir, kin, raise, dropLevel, slotCount, openSlots, unequip, practice, lessons, levelLimit, fromOldArtefact, plain, isEthereal, quirk, roll, bestTier, STATS, score, type, label, wearLimit, worn, make, starter, find, held, bag, upgrades, bonus,
+  return { light, shine, auraLuck, teamAid, auraPieces, auraTeam, auraPrice, auraStep, auraPower, auraPrize, payer, spent, nextTree, fillSlots, powerKey, study, readSeen, listSeen, addSeen, sample, stage, seeded, offers, choose, tale, setLevel, statsOf, signature, powerOf, sig, outgrown, clearOut, keep, mobLevel, isWeapon, isArmour, wearing, equipped, inUse, aid, shares, guards, protection, maxMana, maxStamina, heir, kin, raise, dropLevel, slotCount, openSlots, unequip, practice, lessons, levelLimit, fromOldArtefact, plain, isEthereal, quirk, roll, bestTier, STATS, score, type, label, wearLimit, worn, make, starter, find, held, bag, upgrades, bonus,
     loot, take, equip, breakDown, buy, canReroll, reroll, openTree, repair, levelUp, ascend, reforge, openCache, bless, blessing, maxHealth, readItem, num };
 })();

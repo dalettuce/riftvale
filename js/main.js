@@ -1306,11 +1306,14 @@
   const beats = it => { const same = Items.equipped(game).filter(o => Items.kin(o) === Items.kin(it)); return !Items.inUse(game, it.id) && same.some(o => Items.score(it) > Items.score(o)); };
   const tile = (it, act, value, extra = '') => `<button class="tile ${it && it === picked() ? 'on' : ''}" data-act="${act}" data-v="${value}" ${it ? `style="--r:${tint(it)}" aria-label="${Items.label(it)}, gear score ${Items.score(it)}"` : 'disabled aria-label="Empty"'}>${it ? `<img src="${iconUrl(it)}" alt=""><small class="${beats(it) ? 'up' : ''}">${Items.score(it)}</small>` : ''}${extra}</button>`;
 
+  // Only what you have and the next upgrade can be read. Everything after that is a surprise.
+  const hiddenUp = (last, cost) => `<div class="shutUp ${last ? 'last' : ''}"><b aria-hidden="true">?</b><span>${last ? 'The last upgrade' : 'Hidden'}</span><em>${cost} XP</em></div>`;
   function treeHtml(it, t, i) {
     const tree = DATA.trees[t.id];
     const ups = tree.ups.map((u, n) => {
+      if (n > t.done) return hiddenUp(n === tree.ups.length - 1, DATA.costs[n]);
       const own = n < t.done, can = n === t.done && it.xp >= DATA.costs[n];
-      return `<button class="${own ? 'own' : can ? 'can' : ''}" data-act="buy" data-v="${i}" data-n="${n}" aria-disabled="${!can}"><b>${u.name}</b><span>${u.text}</span><em>${own ? 'Unlocked' : can ? `Unlock for ${DATA.costs[n]} XP` : `${DATA.costs[n]} XP`}</em></button>`;
+      return `<button class="${own ? 'own' : can ? 'can' : ''} ${n === tree.ups.length - 1 ? 'last' : ''}" data-act="buy" data-v="${i}" data-n="${n}" aria-disabled="${!can}"><b>${u.name}</b><span>${u.text}</span><em>${own ? 'Unlocked' : can ? `Unlock for ${DATA.costs[n]} XP` : `${DATA.costs[n]} XP`}</em></button>`;
     }).join('');
     const reroll = i === 0 && !it.practice ? '<p>The item’s first tree, so it can’t be rerolled</p>' : Items.canReroll(it, i) ? `<button data-act="reroll" data-v="${i}" ${game.leaves < DATA.leafCost.reroll ? 'disabled' : ''}>Reroll for ${DATA.leafCost.reroll} leaves</button>` : '';
     return `<div class="tree"><div class="top"><h3><img src="${symbolUrl(t.id)}" alt="">${tree.name} <small>${tree.element}</small></h3><div class="acts">${reroll}</div></div><div class="ups">${ups}</div></div>`;
@@ -1323,10 +1326,21 @@
     return `<div id="trees"><div class="top"><h2>Skill trees</h2><p><b>${n} of ${DATA.treeSlots}</b> slots open</p></div><p>${more} more ${more === 1 ? 'tree' : 'trees'} can turn up on ${Items.type(it).pair ? '' : /^[aeiou]/i.test(Items.type(it).name) ? 'an ' : 'a '}${Items.type(it).name.toLowerCase()}. ${n > 1 ? 'Reroll a slot to try for one. You get back any XP you spent there.' : 'Open a slot to try for one.'}</p>${list}${shut}</div>`;
   }
 
-  // An Aura item's own branch, with the steps that are on lit up
+  // An Aura item's own branch, with the steps that are on lit up. Only the next one after those can be read.
+  const stepsHtml = (branch, on, price) => branch.steps.map((s, n) => {
+    const known = n === 0 || branch.steps[n - 1].at <= on, last = n === branch.steps.length - 1;
+    return `<li class="${on >= s.at ? 'on' : ''} ${known ? '' : 'hid'} ${last ? 'last' : ''}"><i>${price(s.at)}</i><span>${known ? `<b>${s.name}</b> ${s.text}` : last ? 'The last step is a surprise' : 'Hidden'}</span></li>`;
+  }).join('');
   function auraHtml(it) {
     const branch = DATA.aura.branches[it.type], on = Items.inUse(game, it.id) ? Items.auraStep(game) : 0, have = Items.auraTeam(game), of = game.team?.length > 1 ? 'Your team is' : 'You’re', idle = !Items.inUse(game, it.id);
-    return `<div class="aura"><p><b>${branch.about} branch</b>, opened by using Aura items together. ${of} using ${have} of ${Items.auraPrice(game, DATA.aura.full)} pieces${idle ? ', not counting this one' : ''}. Aura items are at ${Math.round(Items.auraPower(game) * 100)}% strength.${it.floors ? ` This one was won on a ${it.floors}-floor run, so its stats are ${Math.round(Items.shine(it.floors) * 100)}% higher.` : ''}</p><ul>${branch.steps.map(s => `<li class="${on >= s.at ? 'on' : ''}"><i>${Items.auraPrice(game, s.at)}</i><span><b>${s.name}</b> ${s.text}</span></li>`).join('')}</ul></div>`;
+    return `<div class="aura"><p><b>${branch.about} branch</b>, opened by using Aura items together. ${of} using ${have} of ${Items.auraPrice(game, DATA.aura.full)} pieces${idle ? ', not counting this one' : ''}. Aura items are at ${Math.round(Items.auraPower(game) * 100)}% strength.${it.floors ? ` This one was won on a ${it.floors}-floor run, so its stats are ${Math.round(Items.shine(it.floors) * 100)}% higher.` : ''}</p><ul>${stepsHtml(branch, on, at => Items.auraPrice(game, at))}</ul></div>`;
+  }
+  // Protection reads as the share of every blow that this piece stops by itself.
+  const stops = n => `${(n * 100).toFixed(1)}%`;
+  const wearingIt = it => Items.protection(Object.create(game, { armour: { value: { ...game.armour, [Items.type(it).part]: it.id } } }));
+  function guardRow(it, rival) {
+    const value = Items.guards(game, it), diff = +((value - Items.guards(game, rival)) * 100).toFixed(1);
+    return `<li><span>Protection</span><i><u style="width:${value / DATA.armour.protect.most * 100}%"></u></i><b>${stops(value)}</b><em class="${diff > 0 ? 'up' : diff ? 'down' : ''}">${it !== rival && diff ? (diff > 0 ? '+' : '−') + Math.abs(diff).toFixed(1) : ''}</em></li>`;
   }
   function cardHtml(it) {
     const k = Items.type(it), at = game.slots.indexOf(it.id), weapon = Items.isWeapon(it), wear = Items.isArmour(it), on = wear && game.armour[k.part] === it.id, rival = weapon ? Items.held(game) : wear ? Items.find(game, game.armour[k.part]) || it : game.slots.map(id => Items.find(game, id)).find(o => o && o !== it && o.type === it.type) || it, left = Math.max(0, Items.wearLimit(it) - it.wear);
@@ -1335,6 +1349,7 @@
     const byTree = !k.aura && !!DATA.powers[it.trees[0].id], first = DATA.trees[it.trees[0].id].name;
     const real = { thrift: o => +Rules.castCost(o, game).toFixed(1), quickness: o => +Rules.castWait(game, o).toFixed(1) }, unit = { thrift: '', quickness: ' s' };
     const stats = Items.statsOf(it.type).map(s => {
+      if (s === 'protection') return guardRow(it, rival);
       const less = real[s], value = less ? less(it) : it.stats[s], diff = +(value - (less ? less(rival) : rival.stats[s])).toFixed(1);
       const name = less ? DATA.artefactStats[s] : cap(s), bar = less ? value / k[s === 'thrift' ? 'mana' : 'wait'] : it.stats[s] / most;
       return `<li><span>${name}</span><i><u style="width:${Math.min(100, bar * 100)}%"></u></i><b>${value}${unit[s] || ''}</b><em class="${diff && (diff > 0) !== !!less ? 'up' : diff ? 'down' : ''}">${it !== rival && diff ? (diff > 0 ? '+' : '−') + Math.abs(diff) : ''}</em></li>`;
@@ -1343,7 +1358,7 @@
     return `<div id="card" style="--r:${tint(it)}"><img src="${iconUrl(it)}" alt=""><div><h2>${Items.label(it)}</h2><p>${Items.isEthereal(it) ? `${Items.plain(it)}. ` : ''}Gear score ${Items.score(it)}, level ${it.level}. ${it.xp} XP to spend.</p><p class="tale">${Items.tale(it)}</p><p>${k.text}. ${weapon ? `After a swap: ${k.swap[0].toLowerCase() + k.swap.slice(1)}` : wear ? 'Armour has places of its own, so it never takes up a slot' : k.cls === 'artefact' ? 'Levelling it up makes it cheaper and quicker to cast' : `${Math.round(Rules.castCost(it, game))} mana, ready again in ${Rules.castWait(game, it).toFixed(1)} s`}.</p>${it.practice ? '<p>A practice item with your own tree. It is worth nothing when broken down.</p>' : ''}</div></div>
       ${own ? `<p id="signature"><b>${own.name}</b> ${own.text}. ${byTree ? `Only an ethereal that starts with ${first} can do this` : 'Only ethereals can do this'}.</p>` : it.practice ? '' : `<p class="soft">${byTree ? `As an ethereal that starts with ${first}` : 'As an ethereal'}: ${(q => q[0].toLowerCase() + q.slice(1))(Items.powerOf(it).text)}.</p>`}
       ${k.aura ? auraHtml(it) : ''}${it.quirks.length ? `<ul id="quirks">${it.quirks.map(q => `<li><b>${DATA.quirks[q].name}</b> ${DATA.quirks[q].text}</li>`).join('')}</ul><p class="soft">This quirk works while ${wear ? 'you’re wearing it' : 'the item is in any slot'}.</p>` : ''}
-      <ul id="stats">${stats}</ul>${wear ? `<p class="soft">Protection softens every blow, and vitality adds health.${game.armour.head || game.armour.body || game.armour.legs || game.armour.feet ? ` Everything you’re wearing blocks ${Math.round(Items.protection(game) * 100)}% together.` : ''}</p>` : ''}${it !== rival ? `<p class="soft">Differences are against ${weapon ? 'the weapon in your hand' : wear ? `what you’re wearing, ${Items.label(rival)}` : `your ${Items.label(rival)}`}.</p>` : ''}
+      <ul id="stats">${stats}</ul>${wear ? `<p class="soft">Protection is how much of every blow this piece stops, and vitality adds health. ${on ? `Everything you’re wearing stops ${stops(Items.protection(game))} together` : `Everything you’re wearing stops ${stops(Items.protection(game))} now, and ${stops(wearingIt(it))} with this on`}.</p>` : ''}${it !== rival ? `<p class="soft">Differences are against ${weapon ? 'the weapon in your hand' : wear ? `what you’re wearing, ${Items.label(rival)}` : `your ${Items.label(rival)}`}.</p>` : ''}
       ${wear ? `<div class="acts"><button data-act="${on ? 'unequip' : 'equip'}" data-v="${k.part}">${on ? 'Take it off' : 'Wear it'}</button></div>` : `<div class="acts"><span>${at < 0 ? 'Equip in slot' : 'Move to slot'}</span>${game.slots.map((_, i) => at === i ? '' : `<button data-act="equip" data-v="${i}" aria-label="${at < 0 ? 'Equip in' : 'Move to'} slot ${i + 1}">${i + 1}</button>`).join('')}${at >= 0 ? `<button data-act="unequip" data-v="${at}">Put in bag</button>` : ''}</div>`}
       ${it.level < Items.levelLimit(it) || it.level >= DATA.maxLevel ? '' : `<p class="soft">It dropped at level ${it.born}, so it can't grow past ${it.level}. Newer drops can.</p>`}
       <div class="acts">
@@ -1458,7 +1473,7 @@
     const shown = Math.min(DATA.loot.bag, Math.max(24, Math.ceil((bag.length + 1) / 4) * 4));
     $('slots').innerHTML = game.slots.map((id, i) => tile(Items.find(game, id), 'pick', id, `<kbd>${i + 1}</kbd>`)).join('');
     $('worn').innerHTML = Object.entries(DATA.parts).map(([part, name]) => { const it = Items.find(game, game.armour[part]); return it ? tile(it, 'pick', it.id) : `<button class="tile" disabled aria-label="${name}: nothing worn">${name}</button>`; }).join('');
-    $('guardNote').textContent = Items.wearing(game).length ? `Blocks ${Math.round(Items.protection(game) * 100)}%` : 'Mobs drop it';
+    $('guardNote').textContent = Items.wearing(game).length ? `Stops ${stops(Items.protection(game))}` : 'Mobs drop it';
     $('bag').innerHTML = Array.from({ length: shown }, (_, i) => tile(bag[i], 'pick', bag[i]?.id, bag[i]?.keep ? '<s aria-label="Kept">★</s>' : '')).join('');
     $('clearOut').disabled = !old;
     $('clearOut').textContent = !old ? 'Nothing outgrown' : `Break down ${old} outgrown ${old === 1 ? 'item' : 'items'}…`;
@@ -1685,7 +1700,7 @@
     });
   }
   // Anything first seen in a run still counts for the item gallery.
-  const mainGame = () => { const main = Rules.create(readStore(), Date.now() >>> 0); Object.assign(main.seen, game.seen); return main; };
+  const mainGame = () => { const main = Rules.create(readStore(), Date.now() >>> 0); Items.addSeen(main.seen, game.seen); return main; };
   function runHtml() {
     const all = readKey(BEST) || {}, saved = readKey(RUN), going = !game.run && saved?.run && !saved.run.over;
     const best = all.top ? `<p>Your best: <b>floor ${all.top.floor}</b>, ${all.top.kills} mobs in ${clock(all.top.time)}, on code ${all.top.code}.</p>` : '';
@@ -1918,7 +1933,7 @@
       out.push(['Damage', [...new Set(k.combo.map(c => oneIn(k.base * c.dmg)))].join(' then ')], ['Attacks a second', oneIn(pace)], ['Stamina', k.stamina], [k.ammo ? 'Range' : 'Reach', k.reach], ['Through armour', `${Math.round(Math.min(1, k.front) * 100)}%`]);
       if (k.boom) out.push(['Explosion', k.boom.power]);
       if (k.ammo) out.push([k.unit, k.ammo], ['Reload', `${k.reload} s${k.clip ? ' for all' : ' each'}`]);
-    } else if (k.cls === 'armour') out.push(['Worn on the', DATA.parts[k.part].toLowerCase()], ['Protection', k.plate ? `${Math.abs(Math.round(k.plate * 100 - 100))}% ${k.plate > 1 ? 'more' : 'less'} than ${{ head: 'a helmet', body: 'a chestpiece', legs: 'leggings', feet: 'boots' }[k.part]}` : 'Normal'], ['Uses a slot', 'No']);
+    } else if (k.cls === 'armour') out.push(['Worn on the', DATA.parts[k.part].toLowerCase()], ['Protection', `${stops(Items.guards(game, even))} as a level 20 epic`], ['Uses a slot', 'No']);
     else {
       if (k.power || k.base) out.push(['Damage', k.power || k.base]);
       out.push(['Mana', oneIn(Rules.castCost(even))], ['Recharge', `${oneIn(Rules.castWait(game, even))} s`]);
@@ -1939,7 +1954,7 @@
       <dl>${factsOf(t).map(([a, b]) => `<div><dt>${a}</dt><dd>${b}</dd></div>`).join('')}</dl>
       <div class="acts"><button data-try="${t}">Try it in the training yard</button></div>
       <h4>Tiers at level ${level}</h4><table><thead><tr><th>Tier</th><th>Gear score</th><th>Open tree slots</th><th>Quirks</th></tr></thead><tbody>${DATA.rarities.map((r, i) => `<tr><td style="color:${r.colour}">${r.name}</td><td>${Items.score({ level, rarity: i })}</td><td>${r.trees}</td><td>${r.quirks || 'None'}${i === 4 ? ', plus a power' : ''}</td></tr>`).join('')}</tbody></table>
-      <p><b>Possible quirks</b> ${k.quirks.map(q => `${DATA.quirks[q].name} (${DATA.quirks[q].text.toLowerCase()})`).join(', ')}.</p>${where}${k.aura ? `<h4>${DATA.aura.branches[t].about} branch</h4><div class="aura"><p>Each step opens when you use that many Aura items at once, or more of them between you when you play with friends.</p><ul>${DATA.aura.branches[t].steps.map(s => `<li class="on"><i>${s.at}</i><span><b>${s.name}</b> ${s.text}</span></li>`).join('')}</ul></div>` : ''}
+      <p><b>Possible quirks</b> ${k.quirks.map(q => `${DATA.quirks[q].name} (${DATA.quirks[q].text.toLowerCase()})`).join(', ')}.</p>${where}${k.aura ? `<h4>${DATA.aura.branches[t].about} branch</h4><div class="aura"><p>Each step opens when you use that many Aura items at once, or more of them between you when you play with friends.</p><ul>${stepsHtml(DATA.aura.branches[t], Items.inUse(game, game.items.find(o => o.type === t && Items.inUse(game, o.id))?.id) ? Items.auraStep(game) : 0, at => at)}</ul></div>` : ''}
       <h4>Ethereal powers <small>${powers.length} of ${all.length} found</small></h4>
       <ul class="powers">${all.map(id => {
         const it = ethereal(t, id), p = Items.powerOf(it);
@@ -1948,13 +1963,13 @@
       <h4>Skill trees <small>${trees.length} of ${k.trees.length} found</small></h4>
       <ul class="powers">${k.trees.map(id => {
         const tree = DATA.trees[id];
-        return trees.includes(id) ? `<li><img src="${symbolUrl(id)}" alt=""><details data-tree="${id}" ${unfolded.has(t + id) ? 'open' : ''}><summary><b>${tree.name}</b> ${tree.element}</summary><ol>${tree.ups.map(u => `<li><b>${u.name}</b> ${u.text}</li>`).join('')}</ol></details><button data-try="${t}" data-tree="${id}">Try</button></li>` : `<li class="hid"><img src="${symbolUrl(id)}" alt=""><span>${['Earth', 'Aura'].includes(tree.element) ? 'An' : 'A'} ${tree.element} tree you haven’t found</span></li>`;
+        return trees.includes(id) ? `<li><img src="${symbolUrl(id)}" alt=""><details data-tree="${id}" ${unfolded.has(t + id) ? 'open' : ''}><summary><b>${tree.name}</b> ${tree.element}</summary><ol>${tree.ups.map((u, n) => `<li class="${n === tree.ups.length - 1 ? 'last' : ''}">${n < game.seen[`${t}:${id}`] ? `<b>${u.name}</b> ${u.text}` : 'Unlock the one before to read it'}</li>`).join('')}</ol></details><button data-try="${t}" data-tree="${id}">Try</button></li>` : `<li class="hid"><img src="${symbolUrl(id)}" alt=""><span>${['Earth', 'Aura'].includes(tree.element) ? 'An' : 'A'} ${tree.element} tree you haven’t found</span></li>`;
       }).join('')}</ul>`;
   }
   const unfolded = new Set(); // Trees left open while reading
   function drawAlmanac() {
     if (game.yard) return;
-    const now = JSON.stringify([game.found, Object.keys(game.seen).length, leafed, Items.held(game).level, game.custom.length, game.kills]);
+    const now = JSON.stringify([game.found, game.seen, leafed, Items.held(game).level, game.custom.length, game.kills]);
     if (now === lastAlmanac) return;
     lastAlmanac = now;
     const focus = document.activeElement?.closest('#shelves') && document.activeElement.dataset.type;
@@ -2116,7 +2131,15 @@
     if (save) writeStore();
   }
 
+  // ---------- The title screen ----------
+  // It's up until the first time you play. After that the cover only says Paused.
+  let titled = true;
+  const title = TitleScene($('title'), { calm, hero: () => Art.hero('up', 0, false, game.look, dressed()) });
+  const leaveTitle = () => { titled = false; $('stage').classList.remove('titled'); };
+  $('withFriends').addEventListener('click', () => $('teamBtn').click());
+  $('coverText').textContent = game.kills ? `${DATA.areas[game.area].name}, wave ${game.wave}` : 'Fight your way down, and find out where they’re all coming from';
   function start() {
+    if (titled) leaveTitle();
     if (coop.playing) { running = true; chosen = null; $('cover').hidden = true; $('stage').scrollIntoView({ block: 'nearest' }); try { audio ??= new AudioContext(); audio.resume(); } catch {} refresh(); return; }
     if (game.event || game.run?.choose || game.run?.over) { $('cover').hidden = true; refresh(); return; }
     running = true;
@@ -2275,7 +2298,7 @@
 
   // ---------- Loop ----------
   const STEP = 1 / 120;
-  let last = 0, owed = 0;
+  let last = 0, owed = 0, named = game.name;
   function frame(now) {
     const dt = Math.min(0.05, (now - last) / 1000 || 0);
     last = now;
@@ -2286,10 +2309,14 @@
       handleEvents(dt);
       if (game.yard && !game.lesson) measure();
     }
-    draw(now / 1000, running ? dt : 0.001);
+    if (game.name !== named) { named = game.name; admin.check(); }
+    if (titled && (running || coop.playing || game.yard)) leaveTitle();
+    if (titled) title(now / 1000); else draw(now / 1000, running ? dt : 0.001);
     refresh();
     if (!running && !game.yard && !coop.playing) { drawGallery(); drawAlmanac(); drawMirror(now / 1000); drawGrove(now / 1000); }
     requestAnimationFrame(frame);
   }
   requestAnimationFrame(frame);
+
+  const admin = AdminPanel({ get game() { return game; }, load(save) { game = Rules.create(save, Date.now() >>> 0); TreeMaker.install(game.custom); chosen = null; maker.fresh(); }, save: writeStore, pause: () => running && pause(), events: handleEvents, rename: name => { setName(name); showName(); $('naming').hidden = true; } });
 }

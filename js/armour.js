@@ -12,8 +12,8 @@
   DATA.parts = { head: 'Head', body: 'Body', legs: 'Legs', feet: 'Feet' };
   // Armour rolls these instead of sharpness and knockback.
   DATA.armourStats = { protection: 'Less damage taken', vitality: 'Extra health', durability: 'Blows before it needs repair', effectiveness: 'Skill tree power' };
-  // What the points are worth over all four pieces. Each point does a little less than the one before.
-  DATA.armour = { protect: { most: 0.4, half: 750 }, health: { most: 70, half: 650 }, resistCap: 0.55 };
+  // What the points are worth: protection on each piece by itself, health over all four. Each point does a little less than the one before.
+  DATA.armour = { protect: { most: 0.12, half: 225 }, health: { most: 70, half: 650 }, resistCap: 0.55 };
 
   Object.assign(DATA.types, {
     helmet: { name: 'helmet', cls: 'armour', part: 'head', text: 'Worn on the head. Its trees look after your mana and your wits',

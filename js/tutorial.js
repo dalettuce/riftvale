@@ -36,7 +36,7 @@ globalThis.Lessons = (() => {
         g.player.hp = Math.min(g.player.hp, Items.maxHealth(g) * 0.5); fetch(g);
         g.drops.push({ x: 230, y: 245, t: 0, food: Object.keys(DATA.foods)[0] }, ...[-12, 0, 12].map(n => ({ x: 230 + n, y: 256, t: 0 })));
       }, count: (g, ev) => seen(ev, 'eat') + seen(ev, 'leaf') },
-    { title: 'A real fight', need: 3, text: () => 'Three Lava Tortoises. Their faces are armoured, so go round and hit them from behind, or use everything you’ve learnt. If you fall, you get straight back up.',
+    { title: 'A real fight', need: 3, text: () => 'Three Lava Turtles. Their faces are armoured, so go round and hit them from behind, or use everything you’ve learnt. If you fall, you get straight back up.',
       enter: g => {
         g.yard.quiet = true; g.enemies = []; g.shots = []; g.foeShots = []; g.player.hp = Items.maxHealth(g); fetch(g);
         for (const [x, y] of [[400, 170], [430, 215], [400, 262]]) { Rules.spawn(g, { kind: 'kilnback', tier: 0 }); Object.assign(g.enemies.at(-1), { x, y }); }

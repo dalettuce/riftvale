@@ -427,7 +427,7 @@
       always('Busy season', 'Each bee stings once more', { stings: 1 }),
       on('Pollination', 'Every 6th sting plants a star, which bursts 1 s later', 'onHit', { type: 'fuse', power: 18, radius: 40, time: 1 }, { every: 6 })]),
 
-    // ---------- Pet tortoise ----------
+    // ---------- Pet turtle ----------
     oldfaithful: tree('Stoneguard', 'Metal', 'Hearth Guardian', [
       on('Watchful', 'Its hits cut damage you take by 15% for 2 s', 'onHit', { type: 'buff', buff: 'guard', power: 0.15, time: 2 }),
       always('Swift paws', 'It runs 30% faster', { petSpeed: 0.3 }),

@@ -58,7 +58,7 @@ globalThis.DATA = {
 
   // Each area has its own wave count. A mob's level is the area's first level plus the wave.
   areas: {
-    deepspine: { name: 'Deepspine', text: 'A hollow mountain, warm with Lava Tortoises', level: 1, mobs: {
+    deepspine: { name: 'Deepspine', text: 'A hollow mountain, warm with Lava Turtles', level: 1, mobs: {
       kilnback: { from: 1, weight: 4 }, wickling: { from: 2, weight: 3 }, mossmother: { from: 4, weight: 2 }, magpie: { from: 5, weight: 2 } } },
     stillwinter: { name: 'Stillwinter', text: 'A town frozen in the middle of its festival', level: 10, needs: { area: 'deepspine', wave: 8 }, mobs: {
       stillwight: { from: 1, weight: 4 }, wickling: { from: 1, weight: 2 }, kilnback: { from: 3, weight: 2 }, magpie: { from: 4, weight: 2 } } },
@@ -141,7 +141,7 @@ globalThis.DATA = {
   mobs: {
     kilnback: {
       guide: { does: 'Winds up, then charges in a straight line', resists: 'Hits to the face, until its armour breaks', weak: 'Strikes from behind, two hammer blows, or charging into a wall' },
-      name: 'Lava Tortoise', gear: { hammer: 24, anchor: 22, pet: 16, sword: 14, totem: 12, ball: 12, chest: 22, boots: 10 }, hp: 80, speed: 36, turn: 2.3, radius: 9, damage: 20, xp: 50,
+      name: 'Lava Turtle', gear: { hammer: 24, anchor: 22, pet: 16, sword: 14, totem: 12, ball: 12, chest: 22, boots: 10 }, hp: 80, speed: 36, turn: 2.3, radius: 9, damage: 20, xp: 50,
       moves: [
         { id: 'charge', name: 'Charge', level: 1, text: 'Barrels at you in a straight line' },
         { id: 'cinder', name: 'Cinder trail', level: 9, text: 'Its charge leaves the ground burning' },

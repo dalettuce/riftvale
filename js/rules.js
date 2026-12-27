@@ -1191,11 +1191,14 @@ globalThis.Rules = (() => {
   }
   // How much armour, trees and quirks take off a blow, and the conditions that some of them have
   function resist(g, e, shot) {
-    const p = g.player, near = nearby(g, 100), full = Items.maxHealth(g), a = key => Items.aid(g, key), some = (key, n, most) => { const each = a(key); return each && each * Math.min(most, n()); };
-    const share = a('resist') + (p.hp < full / 2 ? a('resistLow') : 0) + (shot ? a('resistShots') : 0) + (p.still > 0.2 ? a('resistStill') : 0) + (e?.monarch ? a('resistMonarch') : 0) +
-      (inWater(g, p.x, p.y + 4) ? a('waterResist') : 0) + (near.some(o => o.burning > 0) ? a('resistBurning') : 0) + some('resistCrowd', () => near.length, 4) +
-      some('perStunned', () => near.filter(o => o.state === 'stunned').length, 4) + some('perChilled', () => near.filter(o => o.chilled > 0).length, 4) + some('perStatus', () => near.reduce((n, o) => n + STATUSES.filter(s => has(o, s)).length, 0), 6);
-    return (1 - Items.protection(g)) * (1 - Math.min(DATA.armour.resistCap, share));
+    const p = g.player, near = nearby(g, 100), full = Items.maxHealth(g);
+    // What gets through. Every source takes its share of what the ones before it left.
+    const a = (key, times = 1) => Items.shares(g, key).reduce((left, share) => left * (1 - Math.min(0.9, share * times)), 1);
+    const some = (key, n, most) => a(key, Math.min(most, n()));
+    const left = a('resist') * (p.hp < full / 2 ? a('resistLow') : 1) * (shot ? a('resistShots') : 1) * (p.still > 0.2 ? a('resistStill') : 1) * (e?.monarch ? a('resistMonarch') : 1) *
+      (inWater(g, p.x, p.y + 4) ? a('waterResist') : 1) * (near.some(o => o.burning > 0) ? a('resistBurning') : 1) * some('resistCrowd', () => near.length, 4) *
+      some('perStunned', () => near.filter(o => o.state === 'stunned').length, 4) * some('perChilled', () => near.filter(o => o.chilled > 0).length, 4) * some('perStatus', () => near.reduce((n, o) => n + STATUSES.filter(s => has(o, s)).length, 0), 6);
+    return (1 - Items.protection(g)) * Math.max(1 - DATA.armour.resistCap, left);
   }
   function hurtPlayer(g, amount, angle, e, shot) {
     const p = g.player;
@@ -2312,7 +2315,7 @@ globalThis.Rules = (() => {
   const cleanName = text => [...String(text ?? '').normalize('NFC').replace(/[^\p{L}\p{M}\p{N} ._'-]/gu, '').replace(/ +/g, ' ').trimStart()].slice(0, 16).join('');
 
   const toSave = g => ({
-    version: 2, name: g.name || undefined, lastBoss: g.lastBoss, stars: g.stars, run: g.run || undefined, area: g.area, wave: g.wave, progress: { ...g.progress, [g.area]: { ...g.progress[g.area], wave: g.wave } }, found: [...g.found], seen: Object.keys(g.seen), custom: g.custom, beaten: g.beaten, blessings: { ...g.blessings }, leaves: g.leaves, kills: g.kills, looted: g.looted, dry: g.dry, held: g.held,
+    version: 2, name: g.name || undefined, lastBoss: g.lastBoss, stars: g.stars, run: g.run || undefined, area: g.area, wave: g.wave, progress: { ...g.progress, [g.area]: { ...g.progress[g.area], wave: g.wave } }, found: [...g.found], seen: Items.listSeen(g.seen), custom: g.custom, beaten: g.beaten, blessings: { ...g.blessings }, leaves: g.leaves, kills: g.kills, looted: g.looted, dry: g.dry, held: g.held,
     armour: Object.fromEntries(Object.entries(g.armour).filter(([, id]) => id).map(([part, id]) => [part, g.items.findIndex(i => i.id === id)])), look: g.look, calm: g.calm, met: g.met, pact: g.pact || undefined, boon: g.boon ? { id: g.boon.id, waves: g.boon.waves } : undefined, duel: g.duel || undefined, omen: g.omen || undefined, quiet: g.quiet || undefined, lastLeaf: g.lastLeaf || undefined, taught: g.taught || undefined,
     guest: g.guest ? { id: g.guest.id, seed: g.guest.seed } : undefined,
     slots: g.slots.map(id => g.items.findIndex(i => i.id === id)), items: g.items.map(({ id, ...it }) => it)
