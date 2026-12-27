@@ -38,7 +38,8 @@ globalThis.Events = (() => {
   const { find, held, bag, label, make, take } = Items;
   const seeded = (g, n) => Items.seeded(g.event.seed, n);
   const level = g => Items.mobLevel(g);
-  const ofClass = list => Object.keys(DATA.types).filter(t => list.includes(DATA.types[t].cls));
+  const ANY = Object.keys(DATA.types).filter(t => !DATA.types[t].aura);
+  const ofClass = list => Object.keys(DATA.types).filter(t => !DATA.types[t].aura && list.includes(DATA.types[t].cls));
   // How an item is spoken of in the middle of a sentence: ethereals by name, the rest as "a rare sword" or "your rare sword"
   const lower = it => Items.isEthereal(it) ? label(it) : label(it)[0].toLowerCase() + label(it).slice(1);
   const gift = it => Items.isEthereal(it) || Items.type(it).pair ? lower(it) : `${/^[aeiou]/.test(lower(it)) ? 'an' : 'a'} ${lower(it)}`;
@@ -63,7 +64,7 @@ globalThis.Events = (() => {
     }),
     gambler(g) {
       const best = spare(g).filter(it => it.rarity < 4).sort((a, b) => Items.score(b) - Items.score(a))[0];
-      const bet = (n, name, cost, odds, text) => ({ badge: 'bag', name, text, cost, can: room(g), run() { const r = seeded(g, n), it = hand(g, some(Object.keys(DATA.types), r), Items.roll(odds, r), r); return { text: `The box holds ${gift(it)}.`, item: it }; } });
+      const bet = (n, name, cost, odds, text) => ({ badge: 'bag', name, text, cost, can: room(g), run() { const r = seeded(g, n), it = hand(g, some(ANY, r), Items.roll(odds, r), r); return { text: `The box holds ${gift(it)}.`, item: it }; } });
       return [bet(1, 'The plain box', 30, [0, 62, 30, 7, 1], 'Always rare, usually nothing more'), bet(2, 'The gilded box', 90, [0, 0, 55, 40, 5], 'At least epic, and mythic nearly half the time'),
         { item: best, badge: 'swap', name: 'Double or nothing', text: best ? `Stake ${mine(best)}. Get it back a rarity higher, or not at all. The odds are slightly in your favour` : 'You need something in your bag to stake', can: !!best, run() {
           const r = seeded(g, 3);
@@ -82,7 +83,7 @@ globalThis.Events = (() => {
     },
     lanterns: g => [
       { badge: 'lantern', name: 'Let them pass', text: 'Your next wave never comes. Rest, and heal completely', run() { g.skip = true; g.player.hp = Items.maxHealth(g); return { text: 'The humming fades. In the morning there’s a neat stack of leaves where they stopped to rest.', after: () => { g.leaves += 20; } }; } },
-      { badge: 'heal', name: 'Share your supper', text: 'Lose a quarter of your health, and see what they do', can: g.player.hp > Items.maxHealth(g) * 0.3, run() { const r = seeded(g, 1); g.player.hp -= Items.maxHealth(g) * 0.25; const it = hand(g, some(Object.keys(DATA.types), r), 1 + Items.roll([45, 40, 15], r), r); return { text: `The smallest one runs back and presses something into your hands: ${gift(it)}.`, item: it }; } }],
+      { badge: 'heal', name: 'Share your supper', text: 'Lose a quarter of your health, and see what they do', can: g.player.hp > Items.maxHealth(g) * 0.3, run() { const r = seeded(g, 1); g.player.hp -= Items.maxHealth(g) * 0.25; const it = hand(g, some(ANY, r), 1 + Items.roll([45, 40, 15], r), r); return { text: `The smallest one runs back and presses something into your hands: ${gift(it)}.`, item: it }; } }],
     collector(g) {
       const all = spare(g).sort((a, b) => Items.score(a) - Items.score(b)), five = all.slice(0, 5), top = Math.min(3, Math.max(0, ...five.map(i => i.rarity)) + 1);
       const trade = (n, name, cls, badge) => ({ badge, name, text: `Your five weakest spare items for one ${DATA.rarities[top].name.toLowerCase()}`, can: five.length === 5, run() { const r = seeded(g, n); g.items = g.items.filter(i => !five.includes(i)); const it = hand(g, some(ofClass(cls), r), top, r, 1); return { text: `“Marvellous,” says the collector, and hands you ${gift(it)}.`, item: it }; } });

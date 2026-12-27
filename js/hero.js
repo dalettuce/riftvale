@@ -1,6 +1,6 @@
 // Draws you, and the visitors who turn up between waves: one small body, dressed from DATA.looks and whatever armour is worn.
 // The figure is 12 wide and 15 tall, set in a larger canvas so that hair and crests have room. Outlines are added at the end.
-globalThis.HeroArt = ({ canvas, blend, TINT, REGAL, INK }) => {
+globalThis.HeroArt = ({ AURA, canvas, blend, TINT, REGAL, INK }) => {
   const WIDE = 20, TALL = 23, LEFT = 4, TOP = 6;
   const BODY = {
     down: ['....rrrr....', '...crrrrC...', '..cccccrC...', '..scccCRs...', '...ccCCR....', '...bbbbbb...', '...cccCCC...'],
@@ -80,9 +80,11 @@ globalThis.HeroArt = ({ canvas, blend, TINT, REGAL, INK }) => {
     meteorite: (x, y) => mid(x) === 4.5 && y === 14 || mid(x) === 5.5 && y === 13 || mid(x) === 6.5 && y === 12 ? 'w' : null,
     glacier: (x, y) => mid(x) === 4.5 && y > 10 || mid(x) === 5.5 && y > 12 ? 'l' : null
   });
+  Object.assign(HELMET, AURA.HEAD); Object.assign(CLOAK, AURA.BODY); Object.assign(FOOT, AURA.FEET);
   // Kilts and waders change the outline of the legs too
   const LEGS = {
     kilt: (x, y) => y > 10 && y < 14 && mid(x) < 3.6 + (y - 11) * 0.5 ? (y === 13 ? 't' : x % 2 ? 'd' : 'm') : null,
+    ...AURA.LEGS,
     waders: (x, y) => y > 9 && y < 13 && mid(x) < 4 ? (y === 10 ? 't' : x < 6 ? 'm' : 'd') : mid(x) === 2.5 && y > 6 && y < 10 ? 'd' : null
   };
   // The colours of one piece of armour
@@ -134,7 +136,7 @@ globalThis.HeroArt = ({ canvas, blend, TINT, REGAL, INK }) => {
     if (!HOODED.has(own(head) || head?.type)) each(-4, 10, (x, y) => {
       if (!HAIR[look.hair](dir, x, y)) return null;
       // Under a helmet only the hair below the brim shows.
-      if (head && own(head) !== 'starcrown' && own(head) !== 'stagcrest' && y < 4) return null;
+      if (head && own(head) !== 'starcrown' && head.type !== 'auracirclet' && own(head) !== 'stagcrest' && y < 4) return null;
       const main = look.hair === 'hood' ? cloth : dye;
       return look.hair === 'curls' && (x * 2 + y * 3) % 5 === 0 || y < 2 && x > 3 && x < 7 ? blend(main, '#ffffff', 0.2) : x > 7 || y > 6 || look.hair === 'hood' && y > 3 ? dark(main) : main;
     });

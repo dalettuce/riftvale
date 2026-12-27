@@ -10,7 +10,7 @@ globalThis.Art = (() => {
   const cache = {};
 
   let dressUp = null; // Made on first use, once the colours below exist
-  const hero = (...how) => (dressUp ||= HeroArt({ canvas, blend, TINT, REGAL, INK }))(...how);
+  const hero = (...how) => (dressUp ||= HeroArt({ AURA, canvas, blend, TINT, REGAL, INK }))(...how);
 
   // The tortoise is worked out pixel by pixel, so it can face 16 ways and stay crisp.
   // heat: 0 cold, 1 warm, 2 blazing. pace: 0 to 3. tuck: how far its head has pulled in, or -1 to stretch it out.
@@ -392,7 +392,7 @@ globalThis.Art = (() => {
   };
   // The hatchling is a small Skywyrm with a collar in the colour of its rarity.
   const wyrmIcon = (i, j, col) => Math.abs(i - 11.5) < 3 && j === 11 ? col : CREATURE.skywyrm((i - 11.5) / 0.52, (j - 10.5) / 0.52, { pose: 'hunt', pace: 0 });
-  const drawn = (type, col) => (i, j) => NEW.ARMOUR[type] ? NEW.ARMOUR[type](i - 11.5, j - 11.5, col) : type === 'pet' ? petIcon(i, j, col) : type === 'wyrm' ? wyrmIcon(i, j, col) : ARTEFACTS[type] ? ARTEFACTS[type](i - 11.5, j - 11.5) : GEAR[type]((i - j) * 0.7071, (i + j - 23) * 0.7071, col);
+  const drawn = (type, col) => (i, j) => NEW.ARMOUR[type] ? NEW.ARMOUR[type](i - 11.5, j - 11.5, col) : type === 'pet' ? petIcon(i, j, col) : type === 'wyrm' ? wyrmIcon(i, j, col) : ARTEFACTS[type] ? ARTEFACTS[type](i - 11.5, j - 11.5) : (AURA.HELD[type] || GEAR[type])((i - j) * 0.7071, (i + j - 23) * 0.7071, col);
   // Ethereals without art of their own glow in the colours of their first tree.
   const glowing = (at, col) => (i, j) => at(i, j) || (at(i + 2, j) || at(i - 2, j) || at(i, j + 2) || at(i, j - 2) || at(i + 1, j + 1) || at(i - 1, j - 1) || at(i + 1, j - 1) || at(i - 1, j + 1) ? col : (i * 7 + j * 5) % 23 === 0 && (at(i + 4, j) || at(i - 4, j) || at(i, j + 4) || at(i, j - 4)) ? '#ffffff' : null);
   // Their greys and browns are recast in the element's own dark, middle and light, so no two trees' ethereals look the same.
@@ -427,9 +427,10 @@ globalThis.Art = (() => {
   // Ethereal weapons have their own art. u runs from the grip to the tip, v runs across.
   const limb = (u, v) => Math.hypot(u + 7, v) - 13;
   const grip = (u, v, col, dark) => Math.abs(v) < 1.2 && u > -12 && u < 4 ? (Math.floor(u) % 3 ? col : dark) : null;
-  const NEW = EtherealArt({ oval, noise, INK });
+  const NEW = EtherealArt({ oval, noise, INK }), AURA = AuraArt({ oval, noise, INK });
+  Object.assign(NEW.ARMOUR, AURA.ICON); Object.assign(NEW.UPRIGHT, AURA.UPRIGHT);
   const ETHEREAL = {
-    ...NEW.HELD,
+    ...NEW.HELD, ...AURA.HELD_ETHEREAL,
     stormcaller(u, v) {
       if (oval(u, v, -11, 0, 1.9, 1.9)) return '#f7d86c';
       if (u > -5 && u < -2.6 && Math.abs(v) < 5.2) return Math.abs(v) > 3.6 ? '#fff6c9' : '#f7d86c';

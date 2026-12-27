@@ -125,6 +125,8 @@
     lastLeaf: () => tone(392, 784, 0.5, 'triangle', 0.07),
     roar: () => { tone(120, 40, 0.8, 'sawtooth', 0.1); tone(180, 55, 0.7, 'square', 0.06); },
     rewind: () => { tone(200, 900, 0.5, 'triangle', 0.06); tone(900, 200, 0.5, 'triangle', 0.05); },
+    aurora: () => { tone(660, 990, 0.35, 'triangle', 0.03); },
+    mended: () => { tone(520, 780, 0.25, 'triangle', 0.06); tone(780, 1560, 0.5, 'triangle', 0.05); },
     tremor: () => { tone(70, 24, 0.7, 'square', 0.1); tone(45, 20, 0.9, 'sawtooth', 0.07); },
     speak: () => tone(70, 55, 0.9, 'sawtooth', 0.07),
     boss: () => { tone(40, 90, 1.4, 'sawtooth', 0.09); tone(60, 45, 1.8, 'square', 0.04); },
@@ -273,6 +275,9 @@
       speech = { x: e.x, y: e.y + 62, text: DATA.bosses[e.id].lines[2], life: 4 };
       if (e.first) { banner(`You have the ${star.name}`, star.text); note1.life = 6; } else banner(`${DATA.bosses[e.id].name} rests`, 'Leave by the light');
     },
+    tip: e => { burst(e.x, e.y, ['#ffffff', '#7fdcff'], 7, 130); },
+    aurora: e => { for (const [r, col] of [[1, '#7ff0c8'], [0.8, '#7fdcff'], [0.6, '#ff9fdc']]) rings.push({ x: e.x, y: e.y - 3, r: e.r * r, t: 0, col }); burst(e.x, e.y, ['#7ff0c8', '#ff9fdc', '#ffffff'], 18, 170); },
+    mended: e => { rays.push({ x: e.from.x, y: e.from.y - 6, to: { x: e.x, y: e.y - 6 }, col: '#ff9fdc', width: 6, life: 0.5 }); for (const r of [20, 34]) rings.push({ x: e.x, y: e.y - 4, r, t: 0, col: '#ffffff' }); burst(e.x, e.y, ['#ff7fae', '#ffffff', '#7ff0c8'], 34, 110); pop(e, 'heal'); },
     echo: e => rings.push({ x: e.x, y: e.y - 8, r: 22, t: 0, col: '#ffd9a0' }),
     grounded: e => { shake = Math.max(shake, 4); burst(e.x, e.y + 6, ['#ffffff', '#9fe0f0'], 16, 90); },
     shell: e => { rings.push({ x: e.x, y: e.y, r: 26, t: 0, col: '#f7d86c' }); pop(e, 'shell'); },
@@ -400,6 +405,20 @@
   const chain = (x, y, a, b, col) => { const n = Math.floor(Math.hypot(a - x, b - y) / 4); for (let i = 1; i < n; i++) box(i % 2 ? col : '#6a7183', x + (a - x) * i / n - 1, y + (b - y) * i / n - 1, 2, 2); };
   // How the stranger weapons are held
   const WIELD = {
+    // Thrust straight out, except for the last blow, which sweeps. It grows along with the set.
+    auralance(p, w, item) {
+      const k = Items.type(item), reach = (w?.reach || k.reach) + 4, size = Math.min(1.6, reach / 46), sweep = w && w.combo === 2;
+      const n = w ? Math.min(1, w.t / 0.1) : 0, out = w ? (sweep ? 1 : Math.sin(Math.min(1, w.t / k.swing) * Math.PI)) : 0.12;
+      const a = w ? w.angle + (sweep ? -1.3 + 2.6 * Math.min(1, w.t / 0.16) : 0) : p.face + 0.35, far = 9 + 5 * size + (reach - 20 * size - 9) * out;
+      if (w && !calm) { ctx.globalAlpha = 0.35; ctx.strokeStyle = sweep ? '#c9f7ff' : '#ffffff'; ctx.lineWidth = sweep ? 5 : 3; ctx.beginPath(); if (sweep) ctx.arc(p.x, p.y, reach - 6, a - 0.9 * n, a); else { ctx.moveTo(p.x + Math.cos(a) * 14, p.y + Math.sin(a) * 14); ctx.lineTo(p.x + Math.cos(a) * reach * out, p.y + Math.sin(a) * reach * out); } ctx.stroke(); ctx.globalAlpha = 1; }
+      place(Art.icon(item), p.x + Math.cos(a) * far, p.y + Math.sin(a) * far, a, size);
+    },
+    auraboomerang(p, w, item, t) { if (Rules.ammo(game, item) > 0) place(Art.icon(item), p.x + Math.cos(p.face + 0.7) * 10, p.y + Math.sin(p.face + 0.7) * 10, p.face + (w ? w.t * 14 : 0), 0.85); },
+    aurapulser(p, w, item, t) {
+      const back = w && w.done ? 3 : 0, x = p.x + Math.cos(p.face) * (9 - back), y = p.y + Math.sin(p.face) * (9 - back), left = Math.cos(p.face) < 0;
+      ctx.save(); ctx.translate(Math.round(x), Math.round(y)); ctx.rotate(p.face); if (left) ctx.scale(1, -1); ctx.rotate(Math.PI / 4); ctx.drawImage(Art.icon(item), -12, -12); ctx.restore();
+      if (w && !w.done) { ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.arc(x + Math.cos(p.face) * 12, y + Math.sin(p.face) * 12, 2 + w.t * 50, 0, 7); ctx.fill(); }
+    },
     anchor(p, w, item) {
       if (game.shots.some(s => s.kind === 'anchor' && s.item === item)) return;
       const k = Items.type(item), a = w ? w.angle + w.t / k.swing * Math.PI * 2 : p.face + 0.9, far = w ? k.reach - 10 + w.tempo * k.tempo.reach : 12;
@@ -462,6 +481,30 @@
       const at = (i / (n - 1) - 0.5) * 2, x = Math.round(who.x + at * wide / 2), y = Math.round(who.y + high - Math.abs(at) * 5), h = 3 + ((Math.floor(t * 10) + i * 3) % 4);
       box('#e8543a', x - 2, y - 3, 5, 3); box('#ff8f3d', x - 1, y - h, 3, h); box('#ffe27a', x, y - h - 2, 1, 3); box('#fff0b0', x, y - 2, 1, 2);
     }
+  }
+  // The floor of a dome is drawn under everyone, and its glass over them.
+  function drawDome(d, t, over) {
+    const open = Math.min(1, (d.total - d.life) * 4, d.life * 3), r = d.r * open;
+    if (r < 9) return;
+    if (!over) { ctx.globalAlpha = 0.16; ctx.fillStyle = '#7fdcff'; ctx.beginPath(); ctx.arc(d.x, d.y, r, 0, 7); ctx.fill(); ctx.globalAlpha = 1; return; }
+    ctx.globalAlpha = 0.09; ctx.fillStyle = '#c9f7ff'; ctx.beginPath(); ctx.arc(d.x, d.y, r, 0, 7); ctx.fill();
+    ctx.lineWidth = 1;
+    for (let i = 0; i < 3; i++) { ctx.globalAlpha = 0.28; ctx.strokeStyle = ['#7fdcff', '#8fa8ff', '#ff9fdc'][i]; ctx.beginPath(); ctx.ellipse(d.x, d.y, r, r * (0.25 + i * 0.28), 0, 0, 7); ctx.stroke(); ctx.beginPath(); ctx.ellipse(d.x, d.y, r * (0.25 + i * 0.28), r, 0, 0, 7); ctx.stroke(); }
+    ctx.globalAlpha = 0.85; ctx.lineWidth = 2; ctx.strokeStyle = '#ffffff'; ctx.beginPath(); ctx.arc(d.x, d.y, r, 0, 7); ctx.stroke();
+    ctx.globalAlpha = 0.5; ctx.lineWidth = 4; ctx.beginPath(); ctx.arc(d.x, d.y, r - 7, 3.6 + (calm ? 0 : t * 0.3), 4.4 + (calm ? 0 : t * 0.3)); ctx.stroke(); ctx.globalAlpha = 1;
+  }
+  // A full set is wrapped in ribbons of light. Half a set only shimmers.
+  function drawAurora(p, t, over) {
+    const step = Items.auraStep(game);
+    if (step < 3 || p.dead > 0) return;
+    const full = step >= DATA.aura.full, n = full ? 3 : 1, time = calm ? 1 : t;
+    for (let i = 0; i < n; i++) for (let j = 0; j < 16; j++) {
+      const a = time * 2.4 + i * 2.1 - j * 0.13, y = Math.sin(a);
+      if (y > 0 !== over) continue;
+      ctx.globalAlpha = (1 - j / 16) * (full ? 0.85 : 0.4);
+      box(['#7ff0c8', '#7fdcff', '#ff9fdc'][i], p.x + Math.cos(a) * (15 + i * 3) - 1, p.y + y * (7 + i) - 2 - Math.sin(time * 3 + j * 0.4 + i) * 3, 3, full ? 6 : 2);
+    }
+    ctx.globalAlpha = 1;
   }
   function drawPlayer(p, t) {
     if (p.dead > 0) { box('#f4ead2', p.x - 7, p.y + 3, 14, 4); box('#d8325f', p.x - 3, p.y + 2, 5, 3); return; }
@@ -919,6 +962,7 @@
     if (goal) for (const [size, a] of [[20, 0.2], [14, 0.32], [7, 0.55]]) { ctx.globalAlpha = a; ctx.fillStyle = '#fff6c9'; ctx.beginPath(); ctx.ellipse(goal.x, goal.y, size + (calm ? 0 : Math.sin(t * 4) * 1.5), size * 0.6, 0, 0, 7); ctx.fill(); ctx.globalAlpha = 1; }
     for (const w of game.waves) for (const [col, wide] of [[w.col || '#ff5c5c', 7], ['#ffd6a0', 2]]) { ctx.strokeStyle = col; ctx.lineWidth = wide; ctx.globalAlpha = 0.75; ctx.beginPath(); ctx.arc(w.x, w.y, w.r, 0, 7); ctx.stroke(); ctx.globalAlpha = 1; }
 
+    for (const d of game.domes) drawDome(d, t, false);
     for (const o of game.puddles) {
       ctx.globalAlpha = Math.min(1, o.life) * 0.8; ctx.fillStyle = '#2d8fa3';
       ctx.beginPath(); ctx.ellipse(o.x, o.y, 15, 8, 0, 0, 7); ctx.fill(); ctx.globalAlpha = 1;
@@ -1022,7 +1066,7 @@
     [
       ...(game.arena || game.yard || game.omen ? [] : (game.rifts || []).map(r => ({ y: r.y + 18, f: () => drawRift(r, calm ? 0 : t) }))),
       ...game.rocks.map(o => ({ y: o.y, f: () => { const rock = Art.boulder(o.hp < 2); shadow(o.x, o.y + 9, 12); ctx.drawImage(rock, Math.round(o.x - 15), Math.round(o.y - 15 - (o.fly ? 5 : 0))); } })),
-      { y: p.y, f: () => { drawPlayer(p, t); if (p.dead <= 0) alight(p, t, 12, 8); } },
+      { y: p.y, f: () => { drawAurora(p, t, false); drawPlayer(p, t); drawAurora(p, t, true); if (p.dead <= 0) alight(p, t, 12, 8); } },
       ...(game.guest ? [{ y: game.guest.y, f: () => drawGuest(game.guest, t) }] : []),
       ...game.enemies.map(e => ({ y: e.y, f: () => { drawEnemy(e, t); if (e.hp > 0) alight(e, t, e.r * 1.6, e.r * 0.8); } })),
       ...game.pets.map(q => ({ y: q.y, f: () => {
@@ -1053,10 +1097,13 @@
       for (let i = 3; i > 0; i--) box(i > 1 ? '#e8543a' : '#ff8f3d', f.x - c * i * 4 - 1, f.y - n * i * 4 - 1, 4 - i, 4 - i);
       box('#1b1524', f.x - 4, f.y - 4, 8, 8); box('#ff8f3d', f.x - 3, f.y - 3, 6, 6); box('#fff0b0', f.x - 2, f.y - 2, 3, 3);
     }
+    for (const d of game.domes) drawDome(d, t, true);
     for (const s of game.shots) {
       const c = Math.cos(s.angle), n = Math.sin(s.angle);
       if (s.kind === 'arrow') for (let i = -7; i < 5; i++) box(i > 2 ? DATA.rarities[s.item.rarity].colour : i < -5 ? '#e8476f' : s.primed ? '#f7d86c' : '#f4ead2', s.x + c * i, s.y + n * i, 2, 2);
       else if (s.kind === 'bolt') { for (let i = -5; i < 5; i++) box(i > 2 ? DATA.rarities[s.item.rarity].colour : i < -3 ? '#6fdfe0' : s.primed ? '#f7d86c' : '#a8703e', s.x + c * i, s.y + n * i, 3, 3); }
+      else if (s.kind === 'boomerang') { shadow(s.x, s.y + 9, 7); if (!calm) for (let i = 1; i < 5; i++) { ctx.globalAlpha = 0.3 - i * 0.06; ctx.fillStyle = i % 2 ? '#7fdcff' : '#ff9fdc'; ctx.beginPath(); ctx.arc(s.x - c * i * 8, s.y - n * i * 8, 8 - i, 0, 7); ctx.fill(); } ctx.globalAlpha = 1; place(Art.icon(s.item), s.x, s.y, t * (s.curl > 0 ? 18 : -18)); }
+      else if (s.kind === 'aura') { const r = 7 + Math.sin(t * 10) * 1; shadow(s.x, s.y + 11, 8); for (const [size, col, a] of [[r + 7, '#b98cf5', 0.2], [r + 3, '#7fdcff', 0.4], [r, '#8fa8ff', 1], [r - 2, '#c9f7ff', 1], [r - 4.5, '#ffffff', 1]]) { ctx.globalAlpha = a; ctx.fillStyle = col; ctx.beginPath(); ctx.arc(s.x, s.y, size, 0, 7); ctx.fill(); } ctx.globalAlpha = 1; for (let i = 0; i < 3; i++) box('#ffffff', s.x + Math.cos(t * 7 + i * 2.1) * (r + 4), s.y + Math.sin(t * 7 + i * 2.1) * (r + 4), 2, 2); }
       else if (s.kind === 'ball') { const hop = Math.abs(Math.sin(s.life * 9)) * 6; shadow(s.x, s.y + 5, 5); for (const [col, r] of [['#1b1524', 5], [s.primed ? '#f7d86c' : '#f08a3c', 4]]) { ctx.fillStyle = col; ctx.beginPath(); ctx.arc(Math.round(s.x) + 0.5, Math.round(s.y - 1 - hop) + 0.5, r, 0, 7); ctx.fill(); } box('#43271f', s.x, s.y - 4 - hop, 1, 7); box('#43271f', s.x - 3, s.y - 1 - hop, 7, 1); box(Math.floor(t * 20) % 2 ? '#fff0b0' : '#ff5c5c', s.x + 3, s.y - 7 - hop, 2, 2); }
       else if (s.kind === 'bee') { const flap = Math.floor(t * 30 + s.life * 9) % 2; box('#1b1524', s.x - 3, s.y - 2, 6, 5); box('#f7c948', s.x - 2, s.y - 1, 1, 3); box('#f7c948', s.x, s.y - 1, 1, 3); box('#ffffff', s.x - 2, s.y - (flap ? 5 : 4), 2, 2); box('#ffffff', s.x + 1, s.y - (flap ? 4 : 5), 2, 2); }
       else if (s.kind === 'hook') { ctx.strokeStyle = '#f4ead2'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(game.player.x + Math.cos(s.angle) * 20, game.player.y + Math.sin(s.angle) * 20); ctx.lineTo(s.x, s.y); ctx.stroke(); box('#1b1524', s.x - 3, s.y - 3, 6, 6); box(DATA.rarities[s.item.rarity].colour, s.x - 2, s.y - 2, 4, 4); box('#ffffff', s.x - 1, s.y - 1, 1, 1); }
@@ -1235,11 +1282,16 @@
     return `<div id="trees"><div class="top"><h2>Skill trees</h2><p><b>${n} of ${DATA.treeSlots}</b> slots open</p></div><p>${more} more ${more === 1 ? 'tree' : 'trees'} can turn up on ${Items.type(it).pair ? '' : /^[aeiou]/i.test(Items.type(it).name) ? 'an ' : 'a '}${Items.type(it).name.toLowerCase()}. ${n > 1 ? 'Reroll a slot to try for one. You get back any XP you spent there.' : 'Open a slot to try for one.'}</p>${list}${shut}</div>`;
   }
 
+  // The steps of the Aura set, with the ones that are on lit up
+  function auraHtml(it) {
+    const on = Items.auraStep(game), have = Items.auraTeam(game), of = game.team?.length > 1 ? 'your team is' : 'you’re', idle = !Items.inUse(game, it.id);
+    return `<div class="aura"><p><b>Aura set</b> ${have} of ${Items.auraPrice(game, DATA.aura.full)} pieces ${of} using${idle ? ', not counting this one' : ''}. Aura items are at ${Math.round(Items.auraPower(game) * 100)}% strength.</p><ul>${DATA.aura.steps.map(s => `<li class="${on >= s.at ? 'on' : ''}"><i>${Items.auraPrice(game, s.at)}</i><span><b>${s.name}</b> ${s.text}</span></li>`).join('')}</ul></div>`;
+  }
   function cardHtml(it) {
     const k = Items.type(it), at = game.slots.indexOf(it.id), weapon = Items.isWeapon(it), wear = Items.isArmour(it), on = wear && game.armour[k.part] === it.id, rival = weapon ? Items.held(game) : wear ? Items.find(game, game.armour[k.part]) || it : game.slots.map(id => Items.find(game, id)).find(o => o && o !== it && o.type === it.type) || it, left = Math.max(0, Items.wearLimit(it) - it.wear);
     const most = Items.score(it) * DATA.statCap, own = Items.signature(it);
     // Artefacts show what a cast really costs, where a lower number is better.
-    const byTree = !!DATA.powers[it.trees[0].id], first = DATA.trees[it.trees[0].id].name;
+    const byTree = !k.aura && !!DATA.powers[it.trees[0].id], first = DATA.trees[it.trees[0].id].name;
     const real = { thrift: o => +Rules.castCost(o, game).toFixed(1), quickness: o => +Rules.castWait(game, o).toFixed(1) }, unit = { thrift: '', quickness: ' s' };
     const stats = Items.statsOf(it.type).map(s => {
       const less = real[s], value = less ? less(it) : it.stats[s], diff = +(value - (less ? less(rival) : rival.stats[s])).toFixed(1);
@@ -1249,7 +1301,7 @@
     const up = DATA.levelCost(it.level), next = DATA.rarities[it.rarity + 1];
     return `<div id="card" style="--r:${tint(it)}"><img src="${iconUrl(it)}" alt=""><div><h2>${Items.label(it)}</h2><p>${Items.isEthereal(it) ? `${Items.plain(it)}. ` : ''}Gear score ${Items.score(it)}, level ${it.level}. ${it.xp} XP to spend.</p><p class="tale">${Items.tale(it)}</p><p>${k.text}. ${weapon ? `After a swap: ${k.swap[0].toLowerCase() + k.swap.slice(1)}` : wear ? 'Armour has places of its own, so it never takes up a slot' : k.cls === 'artefact' ? 'Levelling it up makes it cheaper and quicker to cast' : `${Math.round(Rules.castCost(it, game))} mana, ready again in ${Rules.castWait(game, it).toFixed(1)} s`}.</p>${it.practice ? '<p>A practice item with your own tree. It is worth nothing when broken down.</p>' : ''}</div></div>
       ${own ? `<p id="signature"><b>${own.name}</b> ${own.text}. ${byTree ? `Only an ethereal that starts with ${first} can do this` : 'Only ethereals can do this'}.</p>` : it.practice ? '' : `<p class="soft">${byTree ? `As an ethereal that starts with ${first}` : 'As an ethereal'}: ${(q => q[0].toLowerCase() + q.slice(1))(Items.powerOf(it).text)}.</p>`}
-      ${it.quirks.length ? `<ul id="quirks">${it.quirks.map(q => `<li><b>${DATA.quirks[q].name}</b> ${DATA.quirks[q].text}</li>`).join('')}</ul><p class="soft">This quirk works while ${wear ? 'you’re wearing it' : 'the item is in any slot'}.</p>` : ''}
+      ${k.aura ? auraHtml(it) : ''}${it.quirks.length ? `<ul id="quirks">${it.quirks.map(q => `<li><b>${DATA.quirks[q].name}</b> ${DATA.quirks[q].text}</li>`).join('')}</ul><p class="soft">This quirk works while ${wear ? 'you’re wearing it' : 'the item is in any slot'}.</p>` : ''}
       <ul id="stats">${stats}</ul>${wear ? `<p class="soft">Protection softens every blow, and vitality adds health.${game.armour.head || game.armour.body || game.armour.legs || game.armour.feet ? ` Everything you’re wearing blocks ${Math.round(Items.protection(game) * 100)}% together.` : ''}</p>` : ''}${it !== rival ? `<p class="soft">Differences are against ${weapon ? 'the weapon in your hand' : wear ? `what you’re wearing, ${Items.label(rival)}` : `your ${Items.label(rival)}`}.</p>` : ''}
       ${wear ? `<div class="acts"><button data-act="${on ? 'unequip' : 'equip'}" data-v="${k.part}">${on ? 'Take it off' : 'Wear it'}</button></div>` : `<div class="acts"><span>${at < 0 ? 'Equip in slot' : 'Move to slot'}</span>${game.slots.map((_, i) => at === i ? '' : `<button data-act="equip" data-v="${i}" aria-label="${at < 0 ? 'Equip in' : 'Move to'} slot ${i + 1}">${i + 1}</button>`).join('')}${at >= 0 ? `<button data-act="unequip" data-v="${at}">Put in bag</button>` : ''}</div>`}
       ${it.level < Items.levelLimit(it) || it.level >= DATA.maxLevel ? '' : `<p class="soft">It dropped at level ${it.born}, so it can't grow past ${it.level}. Newer drops can.</p>`}
@@ -1799,7 +1851,7 @@
   const GROUP = typeId => Object.keys(DATA.types).filter(t => DATA.types[t].cls === typeId);
   let leafed = 'sword', lastAlmanac = '';
   const owned = t => game.found.includes(t) || Object.keys(game.seen).some(k => k.startsWith(`${t}:`));
-  const powersOf = t => { const own = DATA.types[t].trees.slice(0, DATA.types[t].lead).filter(id => DATA.powers[id]); return own.length ? own : ['*']; };
+  const powersOf = t => { if (DATA.types[t].aura) return ['*']; const own = DATA.types[t].trees.slice(0, DATA.types[t].lead).filter(id => DATA.powers[id]); return own.length ? own : ['*']; };
   const knownTrees = t => DATA.types[t].trees.filter(id => game.seen[`${t}:${id}`]), knownPowers = t => powersOf(t).filter(id => game.seen[`${t}!${id}`]);
   const plainIcon = t => iconUrl({ type: t, rarity: 0, trees: [] });
   const ethereal = (t, power) => Items.sample(0, t, 20, null, power);
@@ -1825,7 +1877,7 @@
   }
   function pageHtml(t) {
     const k = DATA.types[t], name = cap(k.name), drops = Object.entries(DATA.mobs).filter(([, m]) => m.gear[t]).map(([id, m]) => [COMMON.includes(id) && !met(id, 0) ? 'something you haven’t met' : m.name, m.gear[t] / Object.values(m.gear).reduce((a, b) => a + b)]).sort((a, b) => b[1] - a[1]).slice(0, 3);
-    const from = [...new Set(drops.map(d => d[0]))].sort((a, b) => /^some/.test(a) - /^some/.test(b)), where = `<p><b>Dropped most by</b> ${from.length > 1 ? `${from.slice(0, -1).join(', ')} and ${from.at(-1)}` : from[0]}. Leaf caches can hold one too.</p>`;
+    const from = [...new Set(drops.map(d => d[0]))].sort((a, b) => /^some/.test(a) - /^some/.test(b)), where = k.aura ? '<p><b>Won</b> by finishing a dungeon with friends.</p>' : `<p><b>Dropped most by</b> ${from.length > 1 ? `${from.slice(0, -1).join(', ')} and ${from.at(-1)}` : from[0]}. Leaf caches can hold one too.</p>`;
     if (!owned(t)) return `<div class="mobTop"><img src="${plainIcon(t)}" alt="" class="unmet"><div><h3>Not found yet</h3><p class="soft">Find one to fill in this page.</p></div></div>${where}`;
     const level = Items.held(away || game).level, trees = knownTrees(t), powers = knownPowers(t), all = powersOf(t);
     return `<div class="mobTop"><img src="${plainIcon(t)}" alt=""><div><h3>${name}</h3><p class="soft">${DATA.tales.items[t]}</p></div></div>
