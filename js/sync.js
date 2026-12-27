@@ -1,7 +1,7 @@
 // Keeps everyone's screen in step in co-op. The leader's device runs the fight and sends what changed about twenty times a second.
 // Loads after party.js, with no browser calls, so tests can run it in Node.
 globalThis.Sync = (() => {
-  const LISTS = ['foeShots', 'zones', 'fires', 'rocks', 'waves', 'puddles', 'young', 'rifts'], WORLD = ['time', 'area', 'arena', 'wave', 'won', 'spawnIn', 'wind', 'wiped', 'seed'], RUN = ['code', 'seed', 'lives', 'time', 'over', 'won', 'coop', 'base'];
+  const LISTS = ['foeShots', 'zones', 'fires', 'rocks', 'waves', 'puddles', 'young', 'rifts'], WORLD = ['time', 'area', 'arena', 'wave', 'won', 'spawnIn', 'wind', 'wiped', 'seed'], RUN = ['code', 'seed', 'lives', 'time', 'over', 'won', 'coop', 'base', 'floors', 'most'];
   const MINE = ['shots', 'storms', 'orbits', 'fields', 'wires', 'meteors', 'totems', 'wells', 'domes', 'moss', 'pets', 'drops'];
   const KIT = ['slots', 'armour', 'held', 'look', 'name', 'leaves', 'kills', 'blessings', 'stars', 'nextItem', 'lastLeaf'];
   // Things only the leader's side needs to know
@@ -70,7 +70,7 @@ globalThis.Sync = (() => {
   // Builds a game out of what the leader sends. The same thing stays the same object, so the drawing code can follow it.
   function mirror(seat) {
     const world = Rules.create(null, 1), pool = new Map(), gone = { hp: 0, maxHp: 1, x: 0, y: 0, face: 0, kind: 'kilnback', state: 'rest', size: 1, tier: 0 };
-    world.run = { code: 'TEAM', seed: 1, lives: 3, time: 0, over: false, won: false, coop: 'rogue', base: 1 }; world.team = [];
+    world.run = { code: 'TEAM', seed: 1, lives: 3, time: 0, over: false, won: false, coop: 'rogue', base: 1, floors: DATA.coop.least, most: 3 }; world.team = [];
     const members = {}; let raw = null, slid = 1, pace = 0.05;
     const sliding = new Set();
     const member = n => members[n] ||= Party.join(world, Rules.create(null, 1), +n);
@@ -118,6 +118,7 @@ globalThis.Sync = (() => {
         for (const m of world.team) used.add(m.player);
         for (const [k, o] of pool) if (!used.has(o)) pool.delete(k);
       }
+      Items.light(world);
       return members[seat];
     }
     // Moves everything a little further along. Your own hero is moved by your own input instead.

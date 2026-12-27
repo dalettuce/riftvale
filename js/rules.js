@@ -58,7 +58,7 @@ globalThis.Rules = (() => {
   const isOpen = (g, area) => { const n = (DATA.areas[area] || DATA.bosses[area]).needs; return !n || g.progress[n.area].best >= n.wave; };
   const knows = (e, id) => DATA.mobs[e.kind].moves.some(m => m.id === id && e.level >= m.level);
   // Each ranged weapon keeps its own ammo, filed under the item's id.
-  const ammoMax = (g, it) => Items.type(it).ammo + (it.type === 'auraboomerang' && Items.auraStep(g) >= 4 ? 1 : 0) + Items.quirk(g, 'ammo') + bonus(it, 'ammo');
+  const ammoMax = (g, it) => Items.type(it).ammo + Items.quirk(g, 'ammo') + bonus(it, 'ammo');
   const ammo = (g, it) => Math.min(ammoMax(g, it), g.player.quiver[it.id] ?? 99);
 
   // Clears the field, as after dying or travelling.
@@ -529,11 +529,13 @@ globalThis.Rules = (() => {
     const p = g.player, item = Items.find(g, g.slots[slot]);
     if (!item || Items.isWeapon(item) || p.dead > 0 || p.cool[item.id] > 0) return false;
     if (Items.worn(item)) { emit(g, 'worn', { x: p.x, y: p.y }); return false; }
-    if (p.mana < castCost(item, g)) { emit(g, 'noMana', { x: p.x, y: p.y }); return false; }
+    // Some headgear lets you cast for nothing now and then.
+    const free = Items.aid(g, 'freeCast'), cost = free && ((p.casts || 0) + 1) % free === 0 ? 0 : castCost(item, g);
+    if (p.mana < cost) { emit(g, 'noMana', { x: p.x, y: p.y }); return false; }
     // Nothing to hit, so don't waste the mana
     if (item.type === 'aurahealer' && !hurtMost(g)) { emit(g, 'noTarget', { x: p.x, y: p.y }); return false; }
     if (((item.type === 'staff' || item.type === 'rod') && !nearby(g, Items.type(item).range).length) || (Items.type(item).cls === 'pet' && !nearby(g, 260).length)) { emit(g, 'noTarget', { x: p.x, y: p.y }); return false; }
-    p.mana -= castCost(item, g);
+    p.mana -= cost; p.casts = (p.casts || 0) + 1;
     p.cool[item.id] = castWait(g, item);
     p.rest = Math.max(p.rest, 0.12);
     item.casts++;
@@ -552,9 +554,9 @@ globalThis.Rules = (() => {
   function perform(g, item, aim) {
     const p = g.player, id = item.type, a = Items.type(item), target = nearby(g, 200)[0];
     const angle = aim ?? (target ? Math.atan2(target.y - p.y, target.x - p.x) : p.face);
-    const power = (a.power || 0) * castPower(g, item), time = (a.time || 0) * (1 + item.stats.effectiveness / 500), near = nearby(g, a.range);
+    const power = (a.power || 0) * castPower(g, item), time = (a.time || 0) * (1 + item.stats.effectiveness / 500) * (1 + bonus(item, 'castTime')), range = (a.range || 0) * (1 + bonus(item, 'castRange')), near = nearby(g, range);
     const own = sig(item, id);
-    emit(g, 'cast', { x: p.x, y: p.y, id, angle, r: a.range, own: !!own });
+    emit(g, 'cast', { x: p.x, y: p.y, id, angle, r: range, own: !!own });
     if (a.cls === 'pet') for (const q of g.pets) if (q.item === item) { q.frenzy = a.frenzy; if (!q.small) special(g, q, nearby(g, 260).sort((x, y) => dist(x, q) - dist(y, q))[0]); }
     if (id === 'staff') {
       if (own && near[0]) g.storms.push({ x: near[0].x, y: near[0].y, life: own.life, zap: 0.4, power: own.power, item });
@@ -568,9 +570,9 @@ globalThis.Rules = (() => {
         shoot(g, item, Math.atan2(e.y - p.y, e.x - p.x), { kind: 'hook', speed: 330 * reach, life: 0.55, power, pierce: 0, bounces: 0 });
     }
     if (id === 'quickroot') for (const e of near) root(g, e, time, item);
-    if (id === 'totem') g.totems.push({ x: p.x, y: p.y, r: a.range, life: time, total: time, follow: own?.speed });
+    if (id === 'totem') g.totems.push({ x: p.x, y: p.y, r: range, life: time, total: time, follow: own?.speed });
     const grown = 1 + (a.grows || 0) * (Items.auraStep(g) - 1);
-    if (id === 'auradome') g.domes.push({ x: p.x, y: p.y, r: a.range * grown, life: time, total: time, stops: !!own });
+    if (id === 'auradome') g.domes.push({ x: p.x, y: p.y, r: range * grown, life: time, total: time, stops: !!own, haven: bonus(item, 'haven') });
     if (id === 'aurahealer') {
       const m = hurtMost(g), who = m && (m === g.me ? g : m);
       if (who) {
@@ -582,7 +584,7 @@ globalThis.Rules = (() => {
       if (own) for (const m of team(g)) { const q = (m === g.me ? g : m).player; if (!(q.dead > 0)) q.barrier = { t: 10, power: Math.max(own.barrier, q.barrier.t > 0 ? q.barrier.power : 0) }; }
     }
     if (id === 'horn') {
-      const caught = g.foeShots.filter(f => dist(f, p) <= a.range + 20);
+      const caught = g.foeShots.filter(f => dist(f, p) <= range + 20);
       g.foeShots = g.foeShots.filter(f => !caught.includes(f));
       if (own) for (const f of caught) {
         sendBack(g, f, item, own.power * castPower(g, item), near[0]);
@@ -600,7 +602,7 @@ globalThis.Rules = (() => {
     }
     if (id === 'bell') {
       const reach = target && aim == null ? Math.min(75, dist(target, p)) : 60;
-      g.wells.push({ x: p.x + Math.cos(angle) * reach, y: p.y + Math.sin(angle) * reach, r: a.range, life: time, tick: 0.2, power, item });
+      g.wells.push({ x: p.x + Math.cos(angle) * reach, y: p.y + Math.sin(angle) * reach, r: range, life: time, tick: 0.2, power, item });
     }
   }
 
@@ -817,9 +819,9 @@ globalThis.Rules = (() => {
   // Info holds what set the trigger off: the damage taken, or the swing.
   const STATUSES = ['soaked', 'chilled', 'tangled', 'burning', 'poisoned', 'withered', 'stunned'];
   const has = (e, s) => s === 'stunned' ? e.state === 'stunned' : e[s] > 0;
-  const COLOURS = { Flame: '#ff8f3d', Plasma: '#ff7be0', Mind: '#ffb8d2', Void: '#c08cf5', Venom: '#b7e04a', Thunder: '#ffe45c', Wave: '#6fdfe0', Earth: '#e0a368', Metal: '#c4ccd8', Nature: '#a4e060', Gust: '#c5f5e2', Frost: '#a9c8ff' };
+  const COLOURS = { Flame: '#ff8f3d', Plasma: '#ff7be0', Mind: '#ffb8d2', Void: '#c08cf5', Venom: '#b7e04a', Thunder: '#ffe45c', Wave: '#6fdfe0', Earth: '#e0a368', Metal: '#c4ccd8', Nature: '#a4e060', Gust: '#c5f5e2', Frost: '#a9c8ff', Aura: '#a8f0ff' };
   const COUNTER = { onShoot: 'shots', onCast: 'casts', onKill: 'kills', onDash: 'shots' }; // Armour counts dodges where weapons count shots
-  const NEEDS_FOE = new Set(['strike', 'status', 'stun', 'fuse', 'spread']);
+  const NEEDS_FOE = new Set(['strike', 'status', 'stun', 'fuse', 'spread', 'link']);
   function giveStatus(g, e, item, f) {
     const time = f.time * (f.status === 'chilled' ? 1 + Items.quirk(g, 'chill') : 1);
     if (f.status === 'soaked') { e.burning = 0; snuff(g, e); }
@@ -846,11 +848,13 @@ globalThis.Rules = (() => {
       if (c.stacks) { const s = target.stacks ||= {}; s[item.id] = (s[item.id] || 0) + 1; if (s[item.id] < c.stacks) continue; s[item.id] = 0; }
       if (c.still) { if (p.still < c.still) continue; p.still = 0; }
       if (c.charge) { if ((p.charges[item.id] || 0) < c.charge) continue; p.charges[item.id] = 0; }
-      if (c.wait) { const key = `${item.id}${trigger}${f.type}`; if (p.ready[key] > g.time) continue; p.ready[key] = g.time + c.wait; }
-      const spot = f.here && info.at || f.there && target || (f.self || f.follow ? p : target || p), at = f.ahead ? { x: p.x + Math.cos(info.angle ?? p.face) * f.ahead, y: p.y + Math.sin(info.angle ?? p.face) * f.ahead } : spot;
+      if (c.wait) { const key = `${item.id}${trigger}${f.type}${f.power}`; if (p.ready[key] > g.time) continue; p.ready[key] = g.time + c.wait; }
+      const spot = f.here && info.at || f.foe && (target || nearby(g, 150)[0]) || f.there && target || (f.self || f.follow ? p : target || p), at = f.ahead ? { x: p.x + Math.cos(info.angle ?? p.face) * f.ahead, y: p.y + Math.sin(info.angle ?? p.face) * f.ahead } : spot;
       // Upgrades that need an enemy find the nearest one when the trigger doesn't come with one.
       const wants = NEEDS_FOE.has(f.type) && !(f.type === 'status' && f.radius), foe = target || (wants && nearby(g, 120)[0]) || null;
       if (wants && !foe) continue;
+      const folks = f.all ? alive(g) : [g]; // Some things are shared with the whole team
+      if (f.clears) g.foeShots = g.foeShots.filter(s => dist(s, p) > 180);
       switch (f.type) {
         case 'strike': strike(g, item, foe, f.power); break;
         case 'boom': { const at = f.self ? p : f.here && info.at || foe || p; explode(g, item, { x: at.x, y: at.y }, f.power, f.radius, f.quiet); break; }
@@ -859,10 +863,10 @@ globalThis.Rules = (() => {
         case 'puddle': g.puddles.push({ x: p.x, y: p.y + 4, life: f.life }); break;
         case 'quake': quake(g, item, f.power, f.radius, f.there && foe ? { x: foe.x, y: foe.y } : p, f.pull); break;
         case 'store': p.stored += (info.dmg || 0) * f.power; break;
-        case 'heal': p.hp = Math.min(Items.maxHealth(g), p.hp + effectPower(item, f.power)); emit(g, 'heal', { x: p.x, y: p.y }); break;
-        case 'mana': gainMana(g, f.power); break;
-        case 'stamina': p.stamina = Math.min(Items.maxStamina(g), p.stamina + f.power); break;
-        case 'buff': if (p[f.buff].t <= 0 || f.power >= p[f.buff].power) p[f.buff] = { t: f.time, power: f.power }; break;
+        case 'heal': for (const m of folks) { const q = m.player; q.hp = Math.min(Items.maxHealth(m), q.hp + effectPower(item, f.power)); emit(m, 'heal', { x: q.x, y: q.y }); } break;
+        case 'mana': for (const m of folks) gainMana(m, f.power); break;
+        case 'stamina': for (const m of folks) m.player.stamina = Math.min(Items.maxStamina(m), m.player.stamina + f.power); break;
+        case 'buff': for (const { player: q } of folks) if (q[f.buff].t <= 0 || f.power >= q[f.buff].power) q[f.buff] = { t: f.time, power: f.power }; break;
         case 'moss': if (f.under && foe) { foe.vx *= 0.25; foe.vy *= 0.25; } // Fresh roots hold an enemy where it was hit
           growMoss(g, item, f.under && foe ? foe : p, f); break;
         case 'arrows': { const w = Items.type(item).ammo ? item : held(g); if (Items.type(w).ammo) p.quiver[w.id] = Math.min(ammoMax(g, w), ammo(g, w) + f.power); break; }
@@ -880,10 +884,11 @@ globalThis.Rules = (() => {
           // Four at once is a garden. A fifth would be a lag spike.
           if (g.storms.filter(o => o.seed).length > 4) g.storms.splice(g.storms.findIndex(o => o.seed), 1);
           break;
-        case 'barrier': p.barrier = { t: f.time, power: Math.max(f.power, p.barrier.t > 0 ? p.barrier.power : 0) }; break;
+        case 'barrier': for (const { player: q } of folks) q.barrier = { t: f.time, power: Math.max(f.power, q.barrier.t > 0 ? q.barrier.power : 0) }; break;
+        case 'safe': for (const { player: q } of folks) q.safe = Math.max(q.safe, f.time); break;
         case 'cool': for (const id in p.cool) p.cool[id] = Math.max(0, p.cool[id] - f.power); break;
         case 'ghost': if (!info.echo) later(g, 0.24, () => ghostSwing(g, item, info.angle, f)); break;
-        case 'echo': info.echo = true; break;
+        case 'echo': info.echo = true; if (f.mana) gainMana(g, f.mana); break;
         // The rest are mostly for ethereal powers.
         case 'strikeAll': for (const e of g.enemies.filter(e => e.hp > 0 && e.state !== 'emerge' && dist(e, spot === target ? p : spot) < f.radius).slice(0, 8)) strike(g, item, e, f.power); break;
         case 'strikeFar': for (const e of nearby(g, 190).filter(e => dist(e, p) > Items.type(item).reach + e.r + 8).slice(0, f.count)) strike(g, item, e, f.power); break;
@@ -895,7 +900,7 @@ globalThis.Rules = (() => {
         case 'trail': p.trail = { item, f, col: COLOURS[element], tick: 0 }; break;
         case 'well': g.wells.push({ x: at.x, y: at.y, r: f.radius, life: f.life, tick: 0.2, power: f.power, item, col: COLOURS[element] }); break;
         case 'nova': nova(g, item, f.there && target ? target : f.here && info.at || p, f, COLOURS[element]); break;
-        case 'tide': for (let i = 0; i < (f.count || 1); i++) shoot(g, item, (info.angle ?? p.face) + i * Math.PI * 2 / (f.count || 1), { kind: 'tide', speed: 190, life: 0.8, power: f.power, shove: f.push, pierce: 99, bounces: 0 }); break;
+        case 'tide': for (let i = 0; i < (f.count || 1); i++) shoot(g, item, (info.angle ?? p.face) + i * Math.PI * 2 / (f.count || 1), { kind: 'tide', dark: f.dark, speed: 190, life: 0.8, power: f.power, shove: f.push, pierce: 99, bounces: 0 }); break;
         case 'crescent': shoot(g, item, Math.atan2(target.y - p.y, target.x - p.x), { kind: 'tide', dark: true, speed: 260, life: 0.7, power: f.power, shove: 0, pierce: 99, bounces: 0 }); break;
         case 'ray': ray(g, item, info.at || p, info.at && target ? Math.atan2(target.y - info.at.y, target.x - info.at.x) : info.angle ?? p.face, f, COLOURS[element]); break;
         case 'line': spikes(g, item, foe, Math.atan2(foe.y - p.y, foe.x - p.x), f, COLOURS[element]); break;
@@ -912,6 +917,18 @@ globalThis.Rules = (() => {
         case 'wire': g.wires = g.wires.filter(w => w.foe !== target.id); g.wires.push({ foe: target.id, item, life: f.life, power: f.power, tick: 0.1, col: COLOURS[element] }); if (g.wires.length > 3) g.wires.shift(); break;
         case 'blink': blink(g, item, f.range); break;
         case 'veil': p.safe = Math.max(p.safe, f.time); p.veil = f.time; p.might = { t: 1.6, power: Math.max(f.power, p.might.t > 0 ? p.might.power : 0) }; break;
+        // Beams of light on every side
+        case 'star': { const from = info.at || p; for (let i = 0; i < f.count; i++) ray(g, item, { x: from.x, y: from.y }, (info.angle ?? p.face) + i * Math.PI * 2 / f.count, f, COLOURS[element]); break; }
+        // Smaller blasts around where the first one was
+        case 'split': { const { x, y } = at, turn = random(g) * 6.28; for (let i = 0; i < f.count; i++) later(g, 0.14 + i * 0.13, () => explode(g, item, { x: x + Math.cos(turn + i * 6.28 / f.count) * f.gap, y: y + Math.sin(turn + i * 6.28 / f.count) * f.gap }, f.power, f.radius, true)); break; }
+        // One burst, a little later, in the same place
+        case 'after': { const here = { x: at.x, y: at.y }; later(g, f.wait, () => nova(g, item, here, f, COLOURS[element])); break; }
+        // Several, one after another, around you wherever you have got to
+        case 'pulses': { const here = f.fixed && { x: p.x, y: p.y }; for (let i = 1; i <= f.count; i++) later(g, i * f.gap, () => { if (g.player.dead > 0) return; if (f.bolts) for (const e of nearby(g, f.radius).slice(0, 8)) strike(g, item, e, f.bolts); else nova(g, item, here || { x: g.player.x, y: g.player.y }, f, COLOURS[element]); }); break; }
+        case 'return': for (const s of g.foeShots.filter(s => dist(s, p) < f.radius)) { sendBack(g, s, item, effectPower(item, f.power), nearby(g, 200)[0]); g.foeShots = g.foeShots.filter(o => o !== s); emit(g, 'swat', { x: s.x, y: s.y }); } break;
+        case 'raise': if (g.team?.length > 1) { for (const m of team(g)) if (m.player.dead > 0) getUp(m, 0.5); } else for (const id in p.cool) if (id !== String(item.id)) p.cool[id] = Math.max(0, p.cool[id] - f.cool); break;
+        case 'encore': later(g, f.wait, () => { if (!(g.player.dead > 0)) perform(g, item); }); break;
+        case 'behind': info.behind = true; break;
         case 'rally': for (const q of g.pets) q.frenzy = Math.max(q.frenzy, f.time); break;
       }
     }
@@ -1182,13 +1199,15 @@ globalThis.Rules = (() => {
   }
   function hurtPlayer(g, amount, angle, e, shot) {
     const p = g.player;
+    // A dodge that takes you right through an attack
+    if (p.dash > 0 && !(p.missAt > g.time) && !(p.dead > 0)) { const edge = Items.aid(g, 'nearMiss'); if (edge) { p.missAt = g.time + 1.5; p.stamina = Items.maxStamina(g); p.might = { t: 3, power: Math.max(edge, p.might.t > 0 ? p.might.power : 0) }; emit(g, 'nova', { x: p.x, y: p.y, r: 26, col: COLOURS.Aura }); } }
     if (g.god || p.safe > 0 || p.dash > 0 || p.dead > 0) return false;
     if (p.shell) { p.shell = false; p.safe = DATA.player.safe; emit(g, 'shell', { x: p.x, y: p.y }); return true; }
     const cover = blocking(g, angle + Math.PI);
     if (cover) emit(g, 'clang', { x: p.x + Math.cos(p.face) * 8, y: p.y + Math.sin(p.face) * 8 });
     const guarded = team(g).flatMap(m => m.totems).some(t => dist(t, p) < t.r), tower = p.swing && p.tempo >= 3 ? bonus(held(g), 'fortress') : 0;
     if (cover) runTrigger(g, 'onBlock', held(g), null, { dmg: amount * cover.share });
-    let dmg = amount * (1 + bonus(held(g), 'taken')) * (guarded ? DATA.types.totem.shield : 1) * (p.guard.t > 0 ? 1 - p.guard.power : 1) * (cover ? 1 - cover.share : 1) * (1 - tower) * resist(g, e, shot);
+    let dmg = amount * (1 + bonus(held(g), 'taken')) * (guarded ? DATA.types.totem.shield : 1) * (p.guard.t > 0 ? 1 - p.guard.power : 1) * (cover ? 1 - cover.share : 1) * (1 - tower) * resist(g, e, shot) * (1 - Math.min(0.3, Items.teamAid(g, 'shelter'))) * (1 - Math.max(0, ...team(g).flatMap(m => m.domes).filter(d => dist(d, p) < d.r).map(d => d.haven || 0)));
     // A barrier takes the damage first, and breaks when it has taken enough.
     if (p.barrier.t > 0) { const held = Math.min(dmg, p.barrier.power); dmg -= held; p.barrier.power -= held; if (p.barrier.power <= 0) p.barrier.t = 0; emit(g, 'clang', { x: p.x, y: p.y }); }
     const shield = Items.aid(g, 'manaShield');
@@ -1258,7 +1277,7 @@ globalThis.Rules = (() => {
   function walkSpeed(g, p = g.player, item = held(g), s = Items.type(item)) {
     const k = DATA.player, aid = key => Items.aid(g, key);
     const wet = tile(p.x, p.y + 4) === '~' ? Math.max(aid('slowproof') ? 1 : 0, 0.8 + aid('water')) : 1;
-    return k.speed * (1 + bonus(item, 'speed') + aid('speed') + (p.burning > 0 ? aid('lavaSpeed') : 0) + (p.haste.t > 0 ? p.haste.power : 0)) * wet * (p.snared > 0 ? 0.05 : 1) * (p.swing ? s.drag + (s.tempo?.move || 0) * p.tempo : 1) * (p.slow > 0 ? 0.6 : 1);
+    return k.speed * (1 + bonus(item, 'speed') + aid('speed') + Items.teamAid(g, 'tailwind') + aid('stride') * Math.min(1, (p.going || 0) / 3) + (p.burning > 0 ? aid('lavaSpeed') : 0) + (p.haste.t > 0 ? p.haste.power : 0)) * wet * (p.snared > 0 ? 0.05 : 1) * (p.swing ? s.drag + (s.tempo?.move || 0) * p.tempo : 1) * (p.slow > 0 ? 0.6 : 1);
   }
   function stepPlayer(g, input, dt) {
     const p = g.player, k = DATA.player, item = held(g), s = Items.type(item);
@@ -1292,17 +1311,18 @@ globalThis.Rules = (() => {
     p.calm += dt;
     if (aid('clear')) for (const s of ['burning', 'poisoned', 'slow', 'snared']) if (p[s] > 0) p[s] = Math.max(0, p[s] - dt);
     if (sheltered(g, p)) p.burning = p.poisoned = p.slow = p.snared = 0;
-    // A full Aura set
-    if (Items.auraStep(g) >= DATA.aura.full && (p.aurora = (p.aurora ?? 1) - dt) <= 0) {
+    // The last step of the Aura Mantle
+    if (aid('aurora') && (p.aurora = (p.aurora ?? 1) - dt) <= 0) {
       const b = DATA.aura.burst;
       p.aurora = b.every;
       g.foeShots = g.foeShots.filter(f => dist(f, p) > b.radius);
-      p.hp = Math.min(Items.maxHealth(g), p.hp + b.heal);
+      for (const m of alive(g)) if (dist(m.player, p) < b.radius) m.player.hp = Math.min(Items.maxHealth(m), m.player.hp + b.heal);
       emit(g, 'aurora', { x: p.x, y: p.y, r: b.radius });
-      const from = Items.equipped(g).find(it => Items.type(it).aura);
+      const from = Items.wearing(g).find(it => bonus(it, 'aurora'));
       for (const e of nearby(g, b.radius)) hurtEnemy(g, e, effectPower(from, b.power), 'ray', from);
     }
     p.still = p.moving || p.dash > 0 ? 0 : p.still + dt;
+    p.going = p.moving && p.still < 0.1 ? Math.min(3, (p.going || 0) + dt) : 0;
     if ((p.flurry.t -= dt) <= 0) p.flurry.n = 0;
     for (const id in p.cool) p.cool[id] = Math.max(0, p.cool[id] - dt);
     for (const b of ['haste', 'guard', 'might', 'barrier']) p[b].t = Math.max(0, p[b].t - dt);
@@ -1358,10 +1378,11 @@ globalThis.Rules = (() => {
       if (p.dash <= 0) p.trail = null;
       else if ((p.trail.tick -= dt) <= 0) { p.trail.tick = 0.05; addField(g, p.trail.item, p, { radius: 17, ...p.trail.f }, p.trail.col); }
     }
-    if (p.dash > 0 && bonus(item, 'dashcut')) for (const e of [...g.enemies]) if (reachable(e) && !p.cut?.has(e.id) && dist(e, p) < e.r + 16) {
+    const cutter = p.dash > 0 && [item, ...Items.wearing(g)].sort((a, b) => bonus(b, 'dashcut') - bonus(a, 'dashcut'))[0];
+    if (cutter && bonus(cutter, 'dashcut')) for (const e of [...g.enemies]) if (reachable(e) && !p.cut?.has(e.id) && dist(e, p) < e.r + 16) {
       p.cut.add(e.id);
       emit(g, 'crit', { x: e.x, y: e.y });
-      hurtEnemy(g, e, effectPower(item, bonus(item, 'dashcut')), 'sword', item);
+      hurtEnemy(g, e, effectPower(cutter, bonus(cutter, 'dashcut')), 'sword', cutter);
     }
     if (p.calm > 5) p.hp = Math.min(Items.maxHealth(g), p.hp + 5 * dt);
 
@@ -1454,7 +1475,7 @@ globalThis.Rules = (() => {
         runTrigger(g, 'onShoot', item, null, info);
         const speed = s.shotSpeed * (1 + bonus(item, 'shotSpeed'));
         if (w.primed && s.shot === 'bee') info.fan = true;
-        for (const off of info.fan ? [-0.2, 0, 0.2] : [0])
+        for (const off of [...(info.fan ? [-0.2, 0, 0.2] : [0]), ...(info.behind ? [Math.PI] : [])])
           shoot(g, item, w.angle + off, { kind: s.shot, shot: true, speed, life: s.shotLife, stings: (s.stings || 0) + bonus(item, 'stings'), primed: w.primed, tired: w.tired, bounced: 0,
             ...(s.shot === 'boomerang' && { curl: (item.shots % 2 ? 1 : -1) * 1.5 }),
             pierce: s.shot === 'boomerang' ? 99 : s.shot !== 'arrow' ? 0 : w.primed ? 9 : sig(item, 'bow') ? 99 : bonus(item, 'pierce'), scale: off ? 0.5 : 1,
@@ -2076,6 +2097,7 @@ globalThis.Rules = (() => {
     const boss = g.enemies.find(e => e.boss);
     if (boss?.kind === 'odrun' && (boss.parade -= dt) <= 0) { boss.parade = 2.2; g.young.push({ x: 182, y: 106, face: 0, walk: 0, pass: true }); }
     const all = team(g);
+    Items.light(g);
     if (g.team) stepFallen(g, dt);
     if (g.run?.over) return;
     all.forEach(m => stepPlayer(m, g.team ? input[m.seat] || IDLE : input, dt));
@@ -2162,7 +2184,7 @@ globalThis.Rules = (() => {
     const was = g.area, coop = g.run.coop;
     // Nothing that was dropped for you gets left behind.
     for (const m of team(g)) for (const d of m.drops) if (d.item) { if (coop) Items.take(m, d.item); } else if (!d.food) m.leaves++;
-    if (coop && g.wave >= DATA.coop.floors) { triumph(g); return; }
+    if (coop && g.wave >= g.run.floors) { triumph(g); return; }
     g.wave++;
     g.area = Items.stage(g.wave, g).area;
     for (const m of team(g)) { if (coop !== 'gear') m.run.choose = true; if (Items.openSlots(m)) emit(m, 'slot', { count: m.slots.length }); }
@@ -2176,7 +2198,7 @@ globalThis.Rules = (() => {
   // The end of a dungeon you finished together. The prize suits the gear you own, not what you found on the way.
   function triumph(g) {
     g.run.over = g.run.won = true;
-    for (const m of team(g)) m.prize = Items.auraPrize(m.home || m, () => random(g));
+    for (const m of team(g)) m.prize = Items.auraPrize(m.home || m, () => random(g), g.run.floors);
     emit(g, 'triumph', {});
   }
 

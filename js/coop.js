@@ -2,7 +2,7 @@
 // The leader's device runs the whole fight. Everyone else sends what they press and draws what comes back.
 // Devices talk to each other directly. A public PeerJS server only introduces them. Loads before main.js, which hands over what this needs.
 globalThis.CoopRoom = ({ $, now, use, banner, start, stop, mainSave, bankInto, myName, iconUrl, sound, moved, press }) => {
-  const VERSION = 1, PREFIX = 'riftvale-coop-', LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789', SAY = 1 / 20, HEAR = 1 / 30, LOST = 20000;
+  const VERSION = 2, PREFIX = 'riftvale-coop-', LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789', SAY = 1 / 20, HEAR = 1 / 30, LOST = 20000;
   const SECURE = globalThis.isSecureContext !== false && globalThis.top === globalThis.self && 'RTCPeerConnection' in globalThis;
   let peer = null, room = null, note = '', busy = false, home = null;
   // room: { code, lead, seat, mode, players: [{ seat, name, look, level, here }], links: Map(seat → link), team, mirror, playing, haul, banked }
@@ -48,7 +48,7 @@ globalThis.CoopRoom = ({ $, now, use, banner, start, stop, mainSave, bankInto, m
   }
   const shown = p => ({ seat: p.seat, name: p.name, look: p.look, level: p.level, aura: p.aura });
   const tell = m => { for (const l of room.links.values()) l.send(m); };
-  const tellRoom = () => { tell({ t: 'room', players: room.players.map(shown), mode: room.mode }); draw(); };
+  const tellRoom = () => { tell({ t: 'room', players: room.players.map(shown), mode: room.mode, floors: room.floors }); draw(); };
 
   // ---------- Leading ----------
   async function host() {
@@ -58,7 +58,7 @@ globalThis.CoopRoom = ({ $, now, use, banner, start, stop, mainSave, bankInto, m
       const code = newCode();
       try {
         peer = await connect(PREFIX + code);
-        room = { code, lead: true, seat: 0, mode: 'gear', players: [player(0, me())], links: new Map(), playing: false };
+        room = { code, lead: true, seat: 0, mode: 'gear', floors: DATA.coop.least, players: [player(0, me())], links: new Map(), playing: false };
         peer.on('connection', greet);
         note = '';
       } catch (e) { note = WHY[e.type] || (e.type === 'unavailable-id' ? '' : WHY.network); if (e.type !== 'unavailable-id') break; }
@@ -102,7 +102,7 @@ globalThis.CoopRoom = ({ $, now, use, banner, start, stop, mainSave, bankInto, m
     room.players[0] = player(0, me());
     const seed = crypto.getRandomValues(new Uint32Array(1))[0];
     const players = [...room.players].sort((a, b) => a.seat - b.seat);
-    const team = Party.start(players, { mode: room.mode, seed });
+    const team = Party.start(players, { mode: room.mode, seed, floors: room.floors });
     // Seats have gaps when somebody left the room, so number the team the same way as the links.
     team.forEach((m, i) => { m.seat = players[i].seat; });
     Object.assign(room, { playing: true, team, owed: 0, wait: 0, banked: false, choosing: false });
@@ -136,7 +136,7 @@ globalThis.CoopRoom = ({ $, now, use, banner, start, stop, mainSave, bankInto, m
         peer.on('error', e => { clearTimeout(late); fail(e); });
         const l = link(conn, 4000000, m => {
           if (m.t === 'no') { clearTimeout(late); fail({ why: String(m.why).slice(0, 160) }); return; }
-          if (m.t === 'yes') { clearTimeout(late); room = { code, lead: false, seat: m.seat, mode: 'gear', players: [], link: l, playing: false }; done(); return; }
+          if (m.t === 'yes') { clearTimeout(late); room = { code, lead: false, seat: m.seat, mode: 'gear', floors: DATA.coop.least, players: [], link: l, playing: false }; done(); return; }
           if (room) listen(m);
         }, () => { fail({ type: 'slow' }); if (room && !room.lead) lost('The leader closed the room.'); });
         conn.on('open', () => l.send({ t: 'hello', ...me() }));
@@ -146,7 +146,7 @@ globalThis.CoopRoom = ({ $, now, use, banner, start, stop, mainSave, bankInto, m
     busy = false; draw();
   }
   function listen(m) {
-    if (m.t === 'room') { room.players = (Array.isArray(m.players) ? m.players : []).slice(0, 4).map(p => ({ seat: Items.num(p.seat, 3), name: Rules.cleanName(p.name), look: p.look && typeof p.look === 'object' ? p.look : {}, level: Items.num(p.level, 999), aura: Items.num(p.aura, 9) })); room.mode = m.mode === 'rogue' ? 'rogue' : 'gear'; draw(); }
+    if (m.t === 'room') { room.players = (Array.isArray(m.players) ? m.players : []).slice(0, 4).map(p => ({ seat: Items.num(p.seat, 3), name: Rules.cleanName(p.name), look: p.look && typeof p.look === 'object' ? p.look : {}, level: Items.num(p.level, 999), aura: Items.num(p.aura, 9) })); room.mode = m.mode === 'rogue' ? 'rogue' : 'gear'; room.floors = Party.cleanFloors(m.floors); draw(); }
     if (m.t === 'go') { Object.assign(room, { mirror: Sync.mirror(room.seat), haul: null, banked: false, moves: [], seq: 0, wait: 0, heard: performance.now(), playing: true, entered: false }); }
     if (m.t === 'now' && room.playing && room.mirror) {
       const at = performance.now(), mine = room.game?.player, was = mine && { x: mine.x, y: mine.y };
@@ -202,7 +202,7 @@ globalThis.CoopRoom = ({ $, now, use, banner, start, stop, mainSave, bankInto, m
   for (const name of new Set([...ACTS, ...AT_HOME])) if (name !== 'swap') wrap(Items, name);
   wrap(Rules, 'swap');
 
-  function enter(g) { home = null; use(g); $('room').close(); start(); banner(DATA.coop.modes[g.run.coop].name, `${DATA.coop.floors} floors, and a boss at the end. Stay close!`); }
+  function enter(g) { home = null; use(g); $('room').close(); start(); banner(DATA.coop.modes[g.run.coop].name, `${g.run.floors} floors, and a boss at the end. Stay close!`); }
   // One turn of the clock on the leader's device
   function lead(dt, mine) {
     const team = room.team, g = team[0], inputs = [];
@@ -310,12 +310,22 @@ globalThis.CoopRoom = ({ $, now, use, banner, start, stop, mainSave, bankInto, m
 
   // ---------- The room ----------
   const face = look => Art.hero('down', 0, false, { ...DATA.look, ...look }).toDataURL();
+  // What a run of this length gives
+  const promise = n => `Everyone wins a mythic or ethereal Aura item${n > DATA.coop.least ? ` with <b>${Math.round(Items.shine(n) * 100)}% higher stats</b>` : ''}. The chance of an ethereal is ${Math.round(Items.auraLuck(n) * 100)}%. You share ${DATA.coop.livesFor(n)} lives.${n > DATA.coop.least ? '' : ' Longer runs win stronger items.'}`;
+  const lengthHtml = () => `<div class="floors"><div><b id="floorsName">How many floors</b>${room.lead && !room.playing ? `<span class="count"><button data-floors="-5" aria-label="Five fewer floors">−</button><input id="floors" type="number" inputmode="numeric" min="${DATA.coop.least}" max="${DATA.coop.longest}" value="${room.floors}" aria-labelledby="floorsName"><button data-floors="5" aria-label="Five more floors">+</button></span>` : `<span class="count"><b>${room.floors}</b></span>`}</div><p id="promise">${promise(room.floors)}</p></div>`;
+  function setFloors(n) { room.floors = Party.cleanFloors(n); tell({ t: 'room', players: room.players.map(shown), mode: room.mode, floors: room.floors }); $('promise').innerHTML = promise(room.floors); }
   function draw() {
     const box = $('room');
     if (!box.open) return;
+    // Somebody joining shouldn't interrupt the leader's typing.
+    const typing = document.activeElement?.id === 'floors' ? $('floors').value : null;
+    paintRoom(box);
+    if (typing !== null && $('floors')) { $('floors').value = typing; $('floors').focus(); }
+  }
+  function paintRoom(box) {
     const said = note ? `<p role="status" class="say">${escape(note)}</p>` : '';
     if (!room) {
-      box.innerHTML = `<h2>Play with friends</h2><p>Up to four of you fight the same waves on your own devices. Finish all ${DATA.coop.floors} floors and everyone wins an <b>Aura item</b>, which you can’t get any other way.</p>${SECURE ? '' : '<p class="say">This page can’t connect to friends. Open the game on its own website.</p>'}
+      box.innerHTML = `<h2>Play with friends</h2><p>Up to four of you fight the same waves on your own devices. Whoever leads picks how many floors, and finishing them wins everyone an <b>Aura item</b>, which you can’t get any other way.</p>${SECURE ? '' : '<p class="say">This page can’t connect to friends. Open the game on its own website.</p>'}
         <div class="doors"><div><h3>Lead a team</h3><p>Open a room and share its code.</p><button data-room="host" ${busy || !SECURE ? 'disabled' : ''}>Open a room</button></div><div><h3>Join a friend</h3><label>Their room code<input id="roomCode" maxlength="5" autocomplete="off" autocapitalize="characters" spellcheck="false" value="${typed}"></label><button data-room="join" ${busy || !SECURE ? 'disabled' : ''}>Join</button></div></div>${said}<div class="acts"><button data-room="shut">Close</button></div>${myName() ? '' : '<p class="soft">You haven’t picked a username yet. There’s a box for it under Your looks.</p>'}`;
       return;
     }
@@ -323,7 +333,7 @@ globalThis.CoopRoom = ({ $, now, use, banner, start, stop, mainSave, bankInto, m
     const modes = Object.entries(DATA.coop.modes).map(([id, m]) => `<button data-mode="${id}" class="${room.mode === id ? 'on' : ''}" aria-pressed="${room.mode === id}" ${room.lead && !room.playing ? '' : 'disabled'}><b>${m.name}</b><span>${m.text}</span></button>`).join('');
     box.innerHTML = `<div class="code"><div><h2>Room <b>${room.code}</b></h2><p>${room.lead ? 'Friends press “Play with friends” and type this code' : 'You’re in. The leader starts the fight'}</p></div>${room.lead ? '<button data-room="copy">Copy invite</button>' : ''}</div>
       <ul class="seats">${seats.map(p => p ? `<li class="${p.seat === room.seat ? 'me' : ''}"><img src="${face(p.look)}" alt=""><b>${escape(p.name)}</b><span>${p.seat === 0 ? 'Leader' : p.seat === room.seat ? 'You' : 'Ready'}, gear level ${p.level}${p.aura ? `, ${p.aura} Aura` : ''}</span></li>` : '<li class="free"><span>Waiting for a friend</span></li>').join('')}</ul>
-      <div class="modes" role="group" aria-label="What to bring">${modes}</div>${said}
+      <div class="modes" role="group" aria-label="What to bring">${modes}</div>${lengthHtml()}${said}
       <div class="acts">${room.lead ? `<button data-room="go" ${room.playing ? 'disabled' : ''}>${room.players.length > 1 ? 'Set off' : 'Set off alone'}</button>` : ''}<button data-room="quit">${room.playing ? 'Leave the fight' : 'Leave the room'}</button>${room.playing ? '<button data-room="shut">Back to the fight</button>' : ''}</div>`;
   }
   function open() { const box = $('room'); if (!box.open) box.showModal(); draw(); }
@@ -335,10 +345,12 @@ globalThis.CoopRoom = ({ $, now, use, banner, start, stop, mainSave, bankInto, m
   $('room').addEventListener('click', e => {
     const b = e.target.closest('button');
     if (!b) return;
+    if (b.dataset.floors && room?.lead && !room.playing) { setFloors(room.floors + +b.dataset.floors); $('floors').value = room.floors; return; }
     if (b.dataset.mode && room?.lead && !room.playing) { room.mode = b.dataset.mode; tellRoom(); return; }
     ({ host, join: () => join($('roomCode').value), shut: () => { note = ''; $('room').close(); }, copy: invite, go: setOff, quit: () => { note = ''; quit(); } })[b.dataset.room]?.();
   });
-  $('room').addEventListener('input', e => { if (e.target.id === 'roomCode') typed = cleanCode(e.target.value); });
+  $('room').addEventListener('change', e => { if (e.target.id === 'floors' && room?.lead) e.target.value = room.floors; });
+  $('room').addEventListener('input', e => { if (e.target.id === 'floors' && room?.lead && !room.playing) setFloors(e.target.value); if (e.target.id === 'roomCode') typed = cleanCode(e.target.value); });
   $('room').addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.id === 'roomCode') { e.preventDefault(); join(e.target.value); } });
   // Hiding the room with Escape doesn't close it. The button brings it back.
   setInterval(() => { if (room?.lead && !room.playing) { tell({ t: 'wait' }); const at = performance.now(); for (const [seat, l] of [...room.links]) if (!l.conn.open && at - l.at > LOST) goodbye(seat); } }, 4000);

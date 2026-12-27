@@ -1,13 +1,16 @@
 // Co-op without any networking: turns a list of players into one game that they all share.
 // Loads after rules.js, and has no browser calls, so bots can test it in Node.
 DATA.coop = {
-  most: 4, floors: 8, half: 4, lives: 3, help: 2, // Seconds a friend has to stand beside you
+  most: 4, least: 10, longest: 999, stay: 5, lives: 3, help: 2, // Seconds a friend has to stand beside you
   modes: {
     gear: { name: 'Own gear', text: 'Everyone brings what they’re wearing. Mobs match the team, and you keep the loot, leaves and XP.' },
     rogue: { name: 'Roguelite', text: 'Everyone starts with a plain sword and picks a reward after each floor. Nothing you bring counts, and only the prize comes home.' }
   }
 };
+// One more life for every ten floors past the first ten
+DATA.coop.livesFor = floors => Math.min(9, DATA.coop.lives + Math.floor((floors - DATA.coop.least) / 10));
 globalThis.Party = (() => {
+  const cleanFloors = n => Math.max(DATA.coop.least, Items.num(+n, DATA.coop.longest));
   // What each player keeps to themselves. Everything else in a game belongs to the whole team.
   const OWN = ['items', 'slots', 'armour', 'held', 'look', 'name', 'custom', 'blessings', 'stars', 'leaves', 'kills', 'looted', 'dry', 'found', 'seen', 'beaten', 'calm', 'met', 'boon', 'oaths', 'lastLeaf', 'nextItem', 'taught', 'progress',
     'player', 'shots', 'storms', 'orbits', 'fields', 'wires', 'meteors', 'totems', 'wells', 'domes', 'moss', 'mossTick', 'pets', 'drops', 'later', 'home', 'prize', 'seat'];
@@ -23,15 +26,16 @@ globalThis.Party = (() => {
     const m = { seat };
     for (const key of OWN) if (key !== 'seat' && kit[key] !== undefined) m[key] = kit[key];
     link(m, world, SHARED);
-    m.run = link({ hp: 0, choose: false }, world.run, ['code', 'seed', 'lives', 'time', 'over', 'won', 'coop', 'base', 'tampered']);
+    m.run = link({ hp: 0, choose: false }, world.run, ['code', 'seed', 'lives', 'time', 'over', 'won', 'coop', 'base', 'floors', 'most', 'tampered']);
     return m;
   }
 
   // Players are { name, look, save }, where save is their main game as it was written down. Returns everyone's side of the game, the leader's first.
-  function start(players, { mode, seed }) {
+  function start(players, { mode, seed, floors }) {
+    floors = cleanFloors(floors);
     const homes = players.map(p => Rules.create(Rules.readSave(p.save), 1)), world = Rules.create(null, seed >>> 0);
     const base = 3 + Math.max(1, Math.round(homes.reduce((n, g) => n + gearLevel(g), 0) / homes.length));
-    world.run = { code: 'TEAM', seed: seed >>> 0, lives: DATA.coop.lives, time: 0, over: false, won: false, coop: mode, base };
+    world.run = { code: 'TEAM', seed: seed >>> 0, lives: DATA.coop.livesFor(floors), most: DATA.coop.livesFor(floors), floors, time: 0, over: false, won: false, coop: mode, base };
     world.wave = 1; world.team = null;
     const team = players.map((p, seat) => {
       const kit = mode === 'gear' ? homes[seat] : Rules.create(null, 1);
@@ -90,5 +94,5 @@ globalThis.Party = (() => {
     return got;
   }
 
-  return { start, leave, haul, bank, join, OWN, SHARED, gearLevel };
+  return { cleanFloors, start, leave, haul, bank, join, OWN, SHARED, gearLevel };
 })();

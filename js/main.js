@@ -518,7 +518,7 @@
   function drawAurora(p, t, over) {
     const step = Items.auraStep(game);
     if (step < 3 || p.dead > 0) return;
-    const full = step >= DATA.aura.full, n = full ? 3 : 1, time = calm ? 1 : t;
+    const full = !!Items.aid(game, 'aurora'), n = full ? 3 : 1, time = calm ? 1 : t;
     for (let i = 0; i < n; i++) for (let j = 0; j < 16; j++) {
       const a = time * 2.4 + i * 2.1 - j * 0.13, y = Math.sin(a);
       if (y > 0 !== over) continue;
@@ -1246,7 +1246,7 @@
   let sure = null, chosen = null, lastUi = '', lastHud = '';
   const picked = () => Items.find(game, chosen) || Items.held(game);
   const icons = {};
-  const iconUrl = it => icons[it.type + it.rarity + (Items.isEthereal(it) ? it.trees[0].id + DATA.trees[it.trees[0].id].element : '')] ||= Art.icon(it).toDataURL();
+  const iconUrl = it => icons[it.type + it.rarity + (Items.isEthereal(it) ? it.trees[0].id + DATA.trees[it.trees[0].id].element : '')] ||= (DATA.types[it.type].aura ? Art.auraBadge(Art.icon(it)) : Art.icon(it)).toDataURL();
   const elementUrl = el => icons[`el${el}`] ||= Art.symbol(el).toDataURL();
   const symbolUrl = id => elementUrl(DATA.trees[id].element);
   const thumbs = {};
@@ -1323,10 +1323,10 @@
     return `<div id="trees"><div class="top"><h2>Skill trees</h2><p><b>${n} of ${DATA.treeSlots}</b> slots open</p></div><p>${more} more ${more === 1 ? 'tree' : 'trees'} can turn up on ${Items.type(it).pair ? '' : /^[aeiou]/i.test(Items.type(it).name) ? 'an ' : 'a '}${Items.type(it).name.toLowerCase()}. ${n > 1 ? 'Reroll a slot to try for one. You get back any XP you spent there.' : 'Open a slot to try for one.'}</p>${list}${shut}</div>`;
   }
 
-  // The steps of the Aura set, with the ones that are on lit up
+  // An Aura item's own branch, with the steps that are on lit up
   function auraHtml(it) {
-    const on = Items.auraStep(game), have = Items.auraTeam(game), of = game.team?.length > 1 ? 'your team is' : 'you’re', idle = !Items.inUse(game, it.id);
-    return `<div class="aura"><p><b>Aura set</b> ${have} of ${Items.auraPrice(game, DATA.aura.full)} pieces ${of} using${idle ? ', not counting this one' : ''}. Aura items are at ${Math.round(Items.auraPower(game) * 100)}% strength.</p><ul>${DATA.aura.steps.map(s => `<li class="${on >= s.at ? 'on' : ''}"><i>${Items.auraPrice(game, s.at)}</i><span><b>${s.name}</b> ${s.text}</span></li>`).join('')}</ul></div>`;
+    const branch = DATA.aura.branches[it.type], on = Items.inUse(game, it.id) ? Items.auraStep(game) : 0, have = Items.auraTeam(game), of = game.team?.length > 1 ? 'Your team is' : 'You’re', idle = !Items.inUse(game, it.id);
+    return `<div class="aura"><p><b>${branch.about} branch</b>, opened by using Aura items together. ${of} using ${have} of ${Items.auraPrice(game, DATA.aura.full)} pieces${idle ? ', not counting this one' : ''}. Aura items are at ${Math.round(Items.auraPower(game) * 100)}% strength.${it.floors ? ` This one was won on a ${it.floors}-floor run, so its stats are ${Math.round(Items.shine(it.floors) * 100)}% higher.` : ''}</p><ul>${branch.steps.map(s => `<li class="${on >= s.at ? 'on' : ''}"><i>${Items.auraPrice(game, s.at)}</i><span><b>${s.name}</b> ${s.text}</span></li>`).join('')}</ul></div>`;
   }
   function cardHtml(it) {
     const k = Items.type(it), at = game.slots.indexOf(it.id), weapon = Items.isWeapon(it), wear = Items.isArmour(it), on = wear && game.armour[k.part] === it.id, rival = weapon ? Items.held(game) : wear ? Items.find(game, game.armour[k.part]) || it : game.slots.map(id => Items.find(game, id)).find(o => o && o !== it && o.type === it.type) || it, left = Math.max(0, Items.wearLimit(it) - it.wear);
@@ -1433,13 +1433,14 @@
   }
 
   function refresh() {
+    Items.light(game);
     const p = game.player, it = Items.held(game), k = Items.type(it);
     const hud = [game.area, game.arena, game.run?.lives, it.id, it.xp, it.hits % 10, k.ammo ? Rules.ammo(game, it) : k.tempo ? p.tempo : 0, game.items.map(o => [o.id, o.rarity, o.trees.map(t => t.id + !!t.done + DATA.trees[t.id].element)]), game.leaves, game.wave, Items.maxHealth(game), game.pact?.left, game.boon?.id, game.boon?.waves, game.slots, it.trees.map(t => t.done), Items.worn(it)].join();
     if (hud !== lastHud) {
       lastHud = hud;
       $('xp').innerHTML = `${it.xp} XP${affordable(it) >= 0 ? ' <i>(E to upgrade)</i>' : ''}`;
       $('leaves').textContent = leavesText(game.leaves);
-      $('wave').innerHTML = game.yard ? 'Training yard' : game.run ? `${'♥'.repeat(game.run.lives)}<s>${'♥'.repeat(Math.max(0, (game.run.coop ? DATA.coop : DATA.run).lives - game.run.lives))}</s> floor ${game.wave}${game.run.coop ? ` of ${DATA.coop.floors}` : ''}` : `<i>${game.arena ? DATA.bosses[game.arena].name : `${DATA.areas[game.area].name.replace('The ', '')}, `}</i>${game.arena ? '' : `wave ${game.wave}`}`;
+      $('wave').innerHTML = game.yard ? 'Training yard' : game.run ? `${'♥'.repeat(game.run.lives)}<s>${'♥'.repeat(Math.max(0, (game.run.coop ? game.run.most : DATA.run.lives) - game.run.lives))}</s> floor ${game.wave}${game.run.coop ? ` of ${game.run.floors}` : ''}` : `<i>${game.arena ? DATA.bosses[game.arena].name : `${DATA.areas[game.area].name.replace('The ', '')}, `}</i>${game.arena ? '' : `wave ${game.wave}`}`;
       $('count').textContent = Items.worn(it) ? 'Worn out' : k.ammo ? `${k.unit} ${Rules.ammo(game, it)}/${Rules.ammoMax(game, it)}` : k.tempo ? `${k.tempo.unit} ${p.tempo}/${Rules.tempoMax(it)}` : it.trees.some(t => t.id === 'stormcaller' && t.done) ? `Hit ${it.hits % 10}/10` : '';
       const deal = (id, n, text) => `<span title="${text}"><img src="${Art.badge(id).toDataURL()}" alt="${text}">${n}</span>`;
       $('deals').innerHTML = (game.pact ? deal('charge', game.pact.left, `The Red Bargain: ${game.pact.left} hard waves to go`) : '') + (game.boon ? (b => deal(b.badge, game.boon.waves, `${b.name}: ${b.text}. Waves left: ${game.boon.waves}`))(DATA.boons[game.boon.id]) : '');
@@ -1732,7 +1733,7 @@
     const r = game.run, got = coop.kept, it = got?.prize;
     const found = got && (got.items.length || got.leaves) ? `<p>You also brought home ${[got.items.length && `${got.items.length} ${got.items.length === 1 ? 'item' : 'items'}`, got.leaves && leavesText(got.leaves)].filter(Boolean).join(' and ')}${got.lost ? `. Your bag was full, so ${got.lost} more became leaves` : ''}.</p>` : '';
     return `<h2>${r.won ? 'You did it together' : `The team fell on floor ${game.wave}`}</h2><p>${friends().map(m => `<b>${safe(m.name)}</b> beat ${m.kills}`).join(', ')}${r.won ? `, in ${clock(r.time)}` : ''}.</p>
-      ${r.won && it ? `<div class="outcome" style="--r:${tint(it)}"><img src="${iconUrl(it)}" alt=""><b>${Items.label(it)}</b><p>Level ${it.level}. ${Items.type(it).text}</p></div>` : r.won ? '<p>Fetching your prize…</p>' : `<p>Finish floor ${DATA.coop.floors} to win an Aura item each.</p>`}${found}<div class="acts"><button data-team="again">Back to the room</button><button data-team="quit">Leave the team</button></div>`;
+      ${r.won && it ? `<div class="outcome" style="--r:${tint(it)}"><img src="${iconUrl(it)}" alt=""><b>${Items.label(it)}</b><p>Level ${it.level}${it.floors ? `, with ${Math.round(Items.shine(it.floors) * 100)}% higher stats for finishing ${it.floors} floors` : ''}. ${Items.type(it).text}</p></div>` : r.won ? '<p>Fetching your prize…</p>' : `<p>Finish floor ${r.floors} to win an Aura item each.</p>`}${found}<div class="acts"><button data-team="again">Back to the room</button><button data-team="quit">Leave the team</button></div>`;
   }
   function showChoices() {
     const r = game.run, box = $('choices'), was = box.hidden;
@@ -1938,7 +1939,7 @@
       <dl>${factsOf(t).map(([a, b]) => `<div><dt>${a}</dt><dd>${b}</dd></div>`).join('')}</dl>
       <div class="acts"><button data-try="${t}">Try it in the training yard</button></div>
       <h4>Tiers at level ${level}</h4><table><thead><tr><th>Tier</th><th>Gear score</th><th>Open tree slots</th><th>Quirks</th></tr></thead><tbody>${DATA.rarities.map((r, i) => `<tr><td style="color:${r.colour}">${r.name}</td><td>${Items.score({ level, rarity: i })}</td><td>${r.trees}</td><td>${r.quirks || 'None'}${i === 4 ? ', plus a power' : ''}</td></tr>`).join('')}</tbody></table>
-      <p><b>Possible quirks</b> ${k.quirks.map(q => `${DATA.quirks[q].name} (${DATA.quirks[q].text.toLowerCase()})`).join(', ')}.</p>${where}
+      <p><b>Possible quirks</b> ${k.quirks.map(q => `${DATA.quirks[q].name} (${DATA.quirks[q].text.toLowerCase()})`).join(', ')}.</p>${where}${k.aura ? `<h4>${DATA.aura.branches[t].about} branch</h4><div class="aura"><p>Each step opens when you use that many Aura items at once, or more of them between you when you play with friends.</p><ul>${DATA.aura.branches[t].steps.map(s => `<li class="on"><i>${s.at}</i><span><b>${s.name}</b> ${s.text}</span></li>`).join('')}</ul></div>` : ''}
       <h4>Ethereal powers <small>${powers.length} of ${all.length} found</small></h4>
       <ul class="powers">${all.map(id => {
         const it = ethereal(t, id), p = Items.powerOf(it);
@@ -1947,7 +1948,7 @@
       <h4>Skill trees <small>${trees.length} of ${k.trees.length} found</small></h4>
       <ul class="powers">${k.trees.map(id => {
         const tree = DATA.trees[id];
-        return trees.includes(id) ? `<li><img src="${symbolUrl(id)}" alt=""><details data-tree="${id}" ${unfolded.has(t + id) ? 'open' : ''}><summary><b>${tree.name}</b> ${tree.element}</summary><ol>${tree.ups.map(u => `<li><b>${u.name}</b> ${u.text}</li>`).join('')}</ol></details><button data-try="${t}" data-tree="${id}">Try</button></li>` : `<li class="hid"><img src="${symbolUrl(id)}" alt=""><span>${tree.element === 'Earth' ? 'An' : 'A'} ${tree.element} tree you haven’t found</span></li>`;
+        return trees.includes(id) ? `<li><img src="${symbolUrl(id)}" alt=""><details data-tree="${id}" ${unfolded.has(t + id) ? 'open' : ''}><summary><b>${tree.name}</b> ${tree.element}</summary><ol>${tree.ups.map(u => `<li><b>${u.name}</b> ${u.text}</li>`).join('')}</ol></details><button data-try="${t}" data-tree="${id}">Try</button></li>` : `<li class="hid"><img src="${symbolUrl(id)}" alt=""><span>${['Earth', 'Aura'].includes(tree.element) ? 'An' : 'A'} ${tree.element} tree you haven’t found</span></li>`;
       }).join('')}</ul>`;
   }
   const unfolded = new Set(); // Trees left open while reading

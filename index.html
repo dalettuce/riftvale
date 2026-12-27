@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Riftvale Dungeon</title>
-<meta name="description" content="A top-down pixel dungeon crawler in your browser. Nine areas, 15 mobs, six bosses, 147 skill trees, co-op for up to four friends and a five-life challenge.">
+<meta name="description" content="A top-down pixel dungeon crawler in your browser. Nine areas, 15 mobs, six bosses, 240 skill trees, co-op for up to four friends and a five-life challenge.">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=Pixelify+Sans:wght@500;700&display=swap">
@@ -20,7 +20,7 @@ button{color:inherit;border:0;cursor:pointer;font-size:16px;min-height:44px}
 #teamBtn{background:var(--red)}#room{width:min(720px,calc(100vw - 20px));border-color:#7fdcff}#room[open]{overflow:auto;gap:14px}#room .doors,#room .modes{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}#room .doors>div{background:var(--stone);padding:14px;display:grid;gap:10px;align-content:space-between}#room label{display:grid;gap:4px;color:var(--soft)}#room input{min-height:48px;box-sizing:border-box;width:100%;font:700 26px "Atkinson Hyperlegible",sans-serif;letter-spacing:.25em;text-transform:uppercase;background:var(--dark);color:var(--ink);border:2px solid var(--edge);padding:0 12px}
 #room button{background:#2f6660;padding:6px 16px}#room button[data-room=go],#room .doors button{background:var(--red)}#room button:disabled{opacity:.6;cursor:default}#room .code{display:flex;justify-content:space-between;align-items:center;gap:12px}#room .code h2{font-size:28px}#room .code h2 b{font:700 38px "Atkinson Hyperlegible",sans-serif;letter-spacing:.12em;color:#7fdcff;margin-left:6px}#room .code p{color:var(--soft)}#room .say{color:var(--hot)}#room .acts{margin:0}
 #room .seats{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}#room .seats li{background:var(--stone);border:3px solid var(--edge);padding:12px 6px;display:grid;justify-items:center;align-content:center;gap:4px;text-align:center;min-height:140px;box-sizing:border-box}#room .seats img{height:69px;image-rendering:pixelated}#room .seats b{font-size:19px;overflow-wrap:anywhere}#room .seats span{color:var(--soft);font-size:14px;line-height:1.3}#room .seats .me{border-color:var(--hot)}#room .seats .free{border-style:dashed;background:none}
-#room .modes button{text-align:left;display:grid;gap:4px;align-content:start;padding:12px 14px;background:var(--stone);border:3px solid var(--edge);font:15px/1.4 "Atkinson Hyperlegible",sans-serif;opacity:1}#room .modes b{font-size:19px}#room .modes .on{border-color:var(--hot);background:#2f6660}#choices .outcome b{color:var(--r);font-size:24px}@media(max-width:560px){#room .seats{grid-template-columns:repeat(2,minmax(0,1fr))}#room .seats li{min-height:112px}#room .doors,#room .modes{grid-template-columns:minmax(0,1fr)}}
+#room .modes button{text-align:left;display:grid;gap:4px;align-content:start;padding:12px 14px;background:var(--stone);border:3px solid var(--edge);font:15px/1.4 "Atkinson Hyperlegible",sans-serif;opacity:1}#room .modes b{font-size:19px}#room .modes .on{border-color:var(--hot);background:#2f6660}#choices .outcome b{color:var(--r);font-size:24px}#room .floors{background:var(--stone);border:3px solid var(--edge);padding:12px 14px;display:grid;gap:8px}#room .floors>div{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}#room .floors>div>b{font-size:19px}#room .floors p{margin:0;color:var(--soft);font:15px/1.45 "Atkinson Hyperlegible",sans-serif}#room .floors p b,#room .count b{font-family:"Atkinson Hyperlegible",sans-serif;font-weight:700}#room .floors p b{color:#7fdcff}#room .count{display:flex;gap:6px;align-items:center;font:700 24px "Atkinson Hyperlegible",sans-serif}#room .count button{min-width:46px;min-height:46px;padding:0;font-size:26px}#room .count input{width:84px;min-height:46px;box-sizing:border-box;text-align:center;font:700 24px "Atkinson Hyperlegible",sans-serif}@media(max-width:560px){#room .seats{grid-template-columns:repeat(2,minmax(0,1fr))}#room .seats li{min-height:112px}#room .doors,#room .modes{grid-template-columns:minmax(0,1fr)}}
 .aura{margin:12px 0;padding:10px 12px;border:2px solid #7fdcff;border-image:linear-gradient(90deg,#7ff0c8,#7fdcff,#b98cf5,#ff9fdc) 1;background:#16303a}.aura p{margin:0 0 6px}.aura ul{margin:0;padding:0;list-style:none;display:grid;gap:4px}.aura li{display:grid;grid-template-columns:26px 1fr;gap:8px;opacity:.62}.aura li.on{opacity:1}.aura li i{font-style:normal;text-align:center;border:1px solid #6d8f95;align-self:start}.aura li.on i{background:#7fdcff;color:#10282b;border-color:#fff}
 </style>
 </head>
@@ -232,7 +232,7 @@ kbd{font:700 14px "Atkinson Hyperlegible",sans-serif;background:var(--stone);col
   <div><h2>Controls</h2><p><kbd>WASD</kbd> or arrows to move. Click, or <kbd>J</kbd> or <kbd>Space</kbd>, to attack. Right-click, <kbd>Shift</kbd> or <kbd>K</kbd> to dodge. <kbd>1</kbd> to <kbd>7</kbd> to use a slot: weapons come to hand, artefacts and pets go off at once. The scroll wheel swaps weapon, <kbd>E</kbd> to buy an upgrade, <kbd>I</kbd> for your bag, <kbd>G</kbd> for the mob gallery and <kbd>L</kbd> for the item gallery. <kbd>P</kbd> pauses and <kbd>M</kbd> mutes.</p></div>
   <div><h2>Unusual weapons</h2><p>The <b>anchor</b> spins for as long as you hold attack, and you run faster while it does. The <b>umbrella</b> blocks from the front whenever you aren’t attacking. For the <b>concertina</b>, wait for the shrinking ring to reach you, then play the next note. The <b>hivestaff</b> does its own chasing. <b>Bows</b> hit harder from far away, while <b>crossbows</b> suit crowds and armour.</p></div>
   <div><h2>Armour</h2><p>Every part of the body has three kinds of armour. Helmets, chestpieces, leggings and boots are the all-rounders. <b>Hoods, wizard hats, robes, kilts and sandals</b> are light: they protect less, but make you faster or feed your mana and stamina. <b>Warplates and sabatons</b> protect more and slow you down. <b>Waders</b> are for water, and take the edge off lava. Armour never uses up a slot, and the first piece you find goes on by itself. Its trees and ethereal powers keep you standing, and a few let you heal or run faster while you burn.</p></div>
-  <div><h2>Playing with friends</h2><p>Press <b>Play with friends</b>, open a room and share its code with up to three people. The leader picks <b>Own gear</b> or <b>Roguelite</b>. If someone goes down, stand next to them for two seconds to get them up. When everyone is down you lose one of the team’s three lives. Everybody gets their own loot, and an <b>Aura item</b> for beating the boss on floor 8. The more of you there are, the more Aura pieces the set needs, but everyone’s pieces count. The fight runs on the leader’s device, so they should keep the game open. Devices connect to each other directly, so only share codes with people you know.</p></div>
+  <div><h2>Playing with friends</h2><p>Press <b>Play with friends</b>, open a room and share its code with up to three people. The leader picks <b>Own gear</b> or <b>Roguelite</b>, and how many floors to play, from 10 up. If someone goes down, stand next to them for two seconds to get them up. When everyone is down you lose one of the team’s lives. You start with three, plus one for every ten floors past the first ten. Everybody gets their own loot, and an <b>Aura item</b> for beating the boss on the last floor. The longer the run, the better its stats. Every Aura item has a branch of its own, which opens step by step as you use more of them together. The more of you there are, the more Aura pieces the set needs, but everyone’s pieces count. The fight runs on the leader’s device, so they should keep the game open. Devices connect to each other directly, so only share codes with people you know.</p></div>
   <div><h2>Visitors</h2><p>Now and then <b>someone turns up between waves</b> with an offer: better gear, a bet, a meal or a dangerous bargain. Walk over to meet them, or let the next wave send them on their way. Everything stops while you decide.</p></div>
   <div><h2>Stamina and mana</h2><p>Swings and dodges use <b>stamina</b>, the blue bar. It refills quickly once you pause, and swings without enough of it do half damage. Artefacts, including the <b>fishing rod</b> that reels enemies in, as well as pets and dagger explosions, use <b>mana</b>, the purple bar, which refills slowly and with each hit you land.</p></div>
   <div><h2>Tiers and quirks</h2><p>Mobs come in the same five tiers as items, shown by the ring under them, and never drop gear above their own tier. Epic and better items have <b>one quirk</b>, and every ethereal also has a <b>power</b> that changes how it works. For weapons, armour, pets and fishing rods that power comes from the first skill tree, so two ethereal swords can play very differently. An ethereal pet uses its power as a special attack every few hits, and whenever you press its key. Neither can be rerolled, and nor can an item's first skill tree. The symbols under an item are its skill trees. You can equip several of the same item.</p></div>
@@ -241,30 +241,31 @@ kbd{font:700 14px "Atkinson Hyperlegible",sans-serif;background:var(--stone);col
   <div><h2>Outgrowing gear</h2><p>Stronger mobs drop stronger items. An item can only grow <b>5 levels</b> past the one it dropped at, so keep trying new kits. Breaking an old item down passes half of its XP to the weapon in your hand, or to the armour it would have replaced. Items you keep safe are left alone when you clear out the bag.</p></div>
 </section>
 </main>
-<script src="js/data.js?v=de94ff21"></script>
-<script src="js/foes.js?v=de94ff21"></script>
-<script src="js/bosses.js?v=de94ff21"></script>
-<script src="js/gear.js?v=de94ff21"></script>
-<script src="js/trees.js?v=de94ff21"></script>
-<script src="js/powers.js?v=de94ff21"></script>
-<script src="js/tales.js?v=de94ff21"></script>
-<script src="js/armour.js?v=de94ff21"></script>
-<script src="js/wardrobe.js?v=de94ff21"></script>
-<script src="js/aura.js?v=de94ff21"></script>
-<script src="js/items.js?v=de94ff21"></script>
-<script src="js/events.js?v=de94ff21"></script>
-<script src="js/rules.js?v=de94ff21"></script>
-<script src="js/party.js?v=de94ff21"></script>
-<script src="js/sync.js?v=de94ff21"></script>
-<script src="js/tutorial.js?v=de94ff21"></script>
-<script src="js/ethereals.js?v=de94ff21"></script>
-<script src="js/hero.js?v=de94ff21"></script>
-<script src="js/beasts.js?v=de94ff21"></script>
-<script src="js/auraart.js?v=de94ff21"></script>
-<script src="js/art.js?v=de94ff21"></script>
-<script src="js/bossart.js?v=de94ff21"></script>
-<script src="js/spectacle.js?v=de94ff21"></script>
-<script src="js/coop.js?v=de94ff21"></script>
-<script src="js/main.js?v=de94ff21"></script>
+<script src="js/data.js?v=e6bb5011"></script>
+<script src="js/foes.js?v=e6bb5011"></script>
+<script src="js/bosses.js?v=e6bb5011"></script>
+<script src="js/gear.js?v=e6bb5011"></script>
+<script src="js/trees.js?v=e6bb5011"></script>
+<script src="js/powers.js?v=e6bb5011"></script>
+<script src="js/tales.js?v=e6bb5011"></script>
+<script src="js/armour.js?v=e6bb5011"></script>
+<script src="js/wardrobe.js?v=e6bb5011"></script>
+<script src="js/aura.js?v=e6bb5011"></script>
+<script src="js/groves.js?v=e6bb5011"></script>
+<script src="js/items.js?v=e6bb5011"></script>
+<script src="js/events.js?v=e6bb5011"></script>
+<script src="js/rules.js?v=e6bb5011"></script>
+<script src="js/party.js?v=e6bb5011"></script>
+<script src="js/sync.js?v=e6bb5011"></script>
+<script src="js/tutorial.js?v=e6bb5011"></script>
+<script src="js/ethereals.js?v=e6bb5011"></script>
+<script src="js/hero.js?v=e6bb5011"></script>
+<script src="js/beasts.js?v=e6bb5011"></script>
+<script src="js/auraart.js?v=e6bb5011"></script>
+<script src="js/art.js?v=e6bb5011"></script>
+<script src="js/bossart.js?v=e6bb5011"></script>
+<script src="js/spectacle.js?v=e6bb5011"></script>
+<script src="js/coop.js?v=e6bb5011"></script>
+<script src="js/main.js?v=e6bb5011"></script>
 </body>
 </html>

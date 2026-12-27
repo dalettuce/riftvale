@@ -5,7 +5,9 @@ globalThis.Items = (() => {
   const ARMOUR = Object.keys(DATA.armourStats), PARTS = Object.keys(DATA.parts);
   // Artefacts and armour roll their own four stats.
   const statsOf = typeId => ({ artefact: ARTEFACT, armour: ARMOUR })[DATA.types[typeId].cls] || STATS;
-  const score = it => Math.round(10 * it.level * DATA.rarities[it.rarity].mult);
+  const score = it => Math.round(10 * it.level * DATA.rarities[it.rarity].mult * (1 + shine(it.floors)));
+  // How much stronger an Aura item is for having been won on a long run
+  const shine = floors => floors > DATA.coop?.least ? Math.min(DATA.aura.depth.most, (floors - DATA.coop.least) * DATA.aura.depth.each) : 0;
   const type = it => DATA.types[it.type];
   const plain = it => `${DATA.rarities[it.rarity].name} ${type(it).name}`;
   const isEthereal = it => it.rarity === DATA.rarities.length - 1;
@@ -17,7 +19,7 @@ globalThis.Items = (() => {
   const isArmour = it => !!it && type(it).cls === 'armour';
   // The boost only ethereals have. It stops working when the item is worn out, like its trees.
   // It comes from the first skill tree, so the same item can have six. Homemade trees fall back on the item's own signature.
-  const powerOf = it => !type(it).aura && DATA.powers[it.trees[0]?.id] || { ...DATA.signatures[it.type], is: it.type };
+  const powerOf = it => !type(it).aura && DATA.powers[it.trees[0]?.id] || (DATA.signatures[it.type] ? { ...DATA.signatures[it.type], is: it.type } : DATA.powers[type(it).trees[0]]);
   const signature = it => it && isEthereal(it) ? powerOf(it) : null;
   const sig = (it, is) => { const own = it && !worn(it) && signature(it); return own && own.is === is ? own : null; };
   // Armour only wears when you take a blow, so it needs far fewer points to last.
@@ -46,7 +48,9 @@ globalThis.Items = (() => {
   function addTree(it, rand) {
     // Some kinds always start with a tree that nothing else has.
     const all = type(it).trees, free = (it.trees.length || !type(it).lead ? all : all.slice(0, type(it).lead)).filter(id => !it.trees.some(t => t.id === id));
-    if (free.length) it.trees.push({ id: free[Math.floor(rand() * free.length)], done: 0 });
+    // The second tree of an Aura item is always its Aura tree.
+    const aura = it.trees.length === 1 && free.find(id => DATA.trees[id].element === 'Aura');
+    if (free.length) it.trees.push({ id: aura || free[Math.floor(rand() * free.length)], done: 0 });
   }
   function fillSlots(it, rand) { for (let i = DATA.rarities[it.rarity].trees - it.trees.length; i > 0; i--) addTree(it, rand); }
 
@@ -79,9 +83,13 @@ globalThis.Items = (() => {
   const equipped = g => [...g.slots.map(id => find(g, id)).filter(Boolean), ...wearing(g)];
   const bag = g => g.items.filter(i => !inUse(g, i.id));
 
+  // How many steps of its branch each Aura item in use has open. Working it out needs the whole team, so it's done once a turn by light.
+  const LIT = new WeakMap();
+  const opened = it => { const step = LIT.get(it); return step > 1 ? DATA.aura.branches[it.type].steps.filter(s => s.at <= step) : []; };
+  function light(g) { for (const m of g.team || [g]) { const step = auraStep(m); for (const it of m.items) if (type(it).aura) LIT.set(it, step && inUse(m, it.id) ? step : 0); } }
   // Returns the upgrades that are switched on for a trigger. Worn items have none.
   const upgrades = (it, trigger) => !it || worn(it) ? [] :
-    [...it.trees.flatMap(t => DATA.trees[t.id].ups.slice(0, t.done)), ...(signature(it)?.ups || [])].filter(u => u.trigger === trigger);
+    [...it.trees.flatMap(t => DATA.trees[t.id].ups.slice(0, t.done)), ...(signature(it)?.ups || []), ...opened(it)].filter(u => u.trigger === trigger);
   // Bonuses add together rather than multiplying.
   const bonus = (it, key) => upgrades(it, 'passive').reduce((n, u) => n + (u.effect[key] || 0), 0);
 
@@ -98,9 +106,9 @@ globalThis.Items = (() => {
   // How many steps of the set are on for whoever is asking. Without a piece of your own there's nothing to light up.
   const auraStep = g => auraPieces(g) && Math.max(1, Math.floor(auraTeam(g) * DATA.aura.full / auraWhole(g)));
   const auraPower = g => DATA.aura.base + DATA.aura.each * (Math.min(9, Math.max(1, auraStep(g))) - 1);
-  const AURA_KEYS = new Set(DATA.aura.steps.flatMap(s => Object.keys(s.aid || {})));
-  const auraAid = (g, key) => { if (!AURA_KEYS.has(key)) return 0; const step = auraStep(g); return DATA.aura.steps.reduce((n, s) => n + (step >= s.at && s.aid?.[key] || 0), 0); };
-  const aid = (g, key) => auraAid(g, key) + wearing(g).reduce((n, it) => n + bonus(it, key) + (!worn(it) && type(it).wear?.[key] || 0), quirk(g, key)) + Object.keys(g.stars || {}).reduce((n, s) => n + (DATA.stars[s]?.aid?.[key] || 0), 0) + (g.boon?.effect[key] || 0) + (GIFTS[key] ? (g.blessings?.[GIFTS[key]] || 0) * DATA.blessings[GIFTS[key]].each : 0);
+  // Things one player's armour does for the whole team. Two of the same don't add up: the best one counts.
+  const teamAid = (g, key) => Math.max(0, ...(g.team || [g]).map(m => m.player?.dead > 0 ? 0 : wearing(m).reduce((n, it) => n + bonus(it, key), 0)));
+  const aid = (g, key) => wearing(g).reduce((n, it) => n + bonus(it, key) + (!worn(it) && type(it).wear?.[key] || 0), quirk(g, key)) + Object.keys(g.stars || {}).reduce((n, s) => n + (DATA.stars[s]?.aid?.[key] || 0), 0) + (g.boon?.effect[key] || 0) + (GIFTS[key] ? (g.blessings?.[GIFTS[key]] || 0) * DATA.blessings[GIFTS[key]].each : 0);
   // Points of one armour stat over all four pieces, turned into a share that never quite reaches its limit
   const plating = (g, stat, curve) => { const n = wearing(g).reduce((a, it) => a + it.stats[stat] * (type(it).plate || 1) * (type(it).aura ? auraPower(g) : 1), 0); return curve.most * n / (n + curve.half); };
   const protection = g => plating(g, 'protection', DATA.armour.protect);
@@ -120,8 +128,10 @@ globalThis.Items = (() => {
   // One floor in each stretch of thirteen belongs to a boss. The challenge code picks the floor and the boss.
   function bossOn(floor, g) {
     if (!g?.run) return null;
-    // A co-op dungeon ends with a boss and has no others.
-    if (g.run.coop) return floor >= DATA.coop.floors ? Object.keys(DATA.bosses)[Math.floor(seeded(g.run.seed, 7000)() * Object.keys(DATA.bosses).length)] : null;
+    // A co-op dungeon ends with a boss. Long ones meet others on the way, but never just before the end.
+    const last = g.run.coop && Object.keys(DATA.bosses)[Math.floor(seeded(g.run.seed, 7000)() * Object.keys(DATA.bosses).length)];
+    if (last && floor >= g.run.floors) return last;
+    if (last && floor > g.run.floors - 5) return null;
     const every = DATA.run.bossEvery, block = Math.floor((floor - 1) / every), rand = seeded(g.run.seed, block + 7000), all = Object.keys(DATA.bosses);
     rand();
     const at = block * every + 5 + Math.floor(rand() * (every - 4));
@@ -130,13 +140,15 @@ globalThis.Items = (() => {
     const lap = n => { const roll = seeded(g.run.seed, 7900 + n); return all.map(id => [roll(), id]).sort((a, b) => a[0] - b[0]).map(o => o[1]); };
     const n = Math.floor(block / all.length), order = lap(n);
     if (n && lap(n - 1).at(-1) === order[0]) [order[0], order[1]] = [order[1], order[0]];
-    return order[block % all.length];
+    const at13 = block % all.length;
+    return order[at13] === last ? order[(at13 + 1) % all.length] : order[at13];
   }
   function stage(floor, g) {
     const boss = bossOn(floor, g);
     if (g?.run?.coop) {
-      const rand = seeded(g.run.seed, 7100), areas = Object.keys(DATA.areas), first = Math.floor(rand() * areas.length), next = (first + 1 + Math.floor(rand() * (areas.length - 1))) % areas.length;
-      return { ...(boss && { boss }), area: areas[floor <= DATA.coop.half ? first : next], step: floor <= DATA.coop.half ? floor : floor - 1 };
+      // A few floors in each area, going round all of them in an order that belongs to this run
+      const rand = seeded(g.run.seed, 7100), stay = DATA.coop.stay, areas = Object.keys(DATA.areas).map(a => [rand(), a]).sort((a, b) => a[0] - b[0]).map(o => o[1]);
+      return { ...(boss && { boss }), area: areas[Math.floor((floor - 1) / stay) % areas.length], step: (floor - 1) % stay + 1 };
     }
     if (boss) return { boss, area: stage(floor).area, step: stage(floor).step };
     const all = DATA.run.stages, lap = all.reduce((n, s) => n + s[1], 0);
@@ -171,7 +183,7 @@ globalThis.Items = (() => {
     return true;
   }
 
-  const mobLevel = g => (g.run?.coop === 'gear' ? g.run.base + g.wave - 1 : g.run ? DATA.run.level(g.wave) : DATA.areas[g.area].level + g.wave - 1) + (g.pact ? 4 : 0) + (g.boon?.effect.level || 0);
+  const mobLevel = g => (g.run?.coop === 'gear' ? g.run.base + Math.min(g.wave, 10) - 1 + Math.floor(Math.max(0, g.wave - 10) / 2) : g.run ? DATA.run.level(g.wave) : DATA.areas[g.area].level + g.wave - 1) + (g.pact ? 4 : 0) + (g.boon?.effect.level || 0);
   const dropLevel = (g, rand) => Math.min(DATA.maxLevel, 9 + Math.floor(mobLevel(g) * 0.9) + Math.floor(rand() * 3));
   // Armour comes in many kinds, so each one turns up half as often. Otherwise it would crowd everything else out.
   // Aura items only come from playing together, so nothing else ever rolls one.
@@ -355,10 +367,13 @@ globalThis.Items = (() => {
   const finished = it => !it.practice && it.trees.length > 0 && it.trees.every(t => t.done >= DATA.costs.length);
   const payer = g => g.items.filter(finished).reduce((a, b) => !a || b.xp > a.xp ? b : a, null);
   // What everybody gets for winning together: a mythic or ethereal Aura item near their own level, and one they don't have yet if there is one
-  function auraPrize(g, rand) {
+  const auraLuck = floors => Math.min(DATA.aura.depth.luckiest, DATA.aura.depth.ethereal + Math.max(0, floors - DATA.coop.least) * DATA.aura.depth.luck);
+  function auraPrize(g, rand, floors = DATA.coop.least) {
     const all = Object.keys(DATA.types).filter(t => DATA.types[t].aura), fresh = all.filter(t => !g.items.some(i => i.type === t)), from = fresh.length ? fresh : all;
     const best = equipped(g).map(it => it.level).sort((a, b) => b - a).slice(0, 4), level = Math.round(best.reduce((a, b) => a + b, 0) / Math.max(1, best.length)) + Math.floor(rand() * 4) - 1;
-    return make(g.nextItem++, from[Math.floor(rand() * from.length)], rand() < 0.22 ? 4 : 3, Math.max(5, Math.min(DATA.maxLevel, level)), rand);
+    const it = make(g.nextItem++, from[Math.floor(rand() * from.length)], rand() < auraLuck(floors) ? 4 : 3, Math.max(5, Math.min(DATA.maxLevel, level)), rand);
+    if (floors > DATA.coop.least) { it.floors = floors; resize(it); }
+    return it;
   }
   function openCache(g, rand, kind = 'any') {
     const cache = DATA.caches[kind];
@@ -382,6 +397,13 @@ globalThis.Items = (() => {
 
   const num = (v, max = 1e9) => Number.isFinite(v) && v > 0 ? Math.min(max, Math.floor(v)) : 0;
 
+  // Trees that used to be shared have been replaced by one of the item's own, which keeps the upgrades.
+  function regrow(raw) {
+    const trees = Array.isArray(raw.trees) ? raw.trees : [], swaps = Object.hasOwn(DATA.regrown, raw.type) ? DATA.regrown[raw.type] : {}, has = id => typeof id === 'string' && Object.hasOwn(swaps, id);
+    const glow = DATA.types[raw.type].aura && DATA.types[raw.type].trees.find(id => DATA.trees[id].element === 'Aura'), from = glow && trees.find(t => t && has(t.id)); // Older Aura items get their Aura tree
+    return trees.map(t => t && has(t.id) ? { ...t, id: t === from ? glow : from && swaps[t.id] === glow ? swaps[from.id] : swaps[t.id] } : t);
+  }
+
   // Rebuilds an item from saved data, dropping anything that isn't valid.
   function readItem(raw, id) {
     if (!raw || !Object.hasOwn(DATA.types, raw.type)) return null;
@@ -389,12 +411,12 @@ globalThis.Items = (() => {
       xp: num(raw.xp), hits: num(raw.hits), shots: num(raw.shots), casts: num(raw.casts), kills: num(raw.kills), wear: num(raw.wear), trees: [], quirks: [], stats: {} };
     it.born = Math.min(it.level, num(raw.born) || it.level);
     if (raw.practice) it.practice = true;
+    if (type(it).aura && num(raw.floors)) it.floors = num(raw.floors, DATA.coop.longest);
     // Artefacts used to have sharpness and sturdiness, so those points move to the stats that replaced them.
     const was = raw.stats || {}, old = { thrift: was.sharpness, quickness: was.sturdiness }, mine = statsOf(it.type);
     for (const s of mine) it.stats[s] = num(was[s] ?? old[s], Math.floor(score(it) * DATA.statCap));
     if (raw.keep) it.keep = true;
-    for (const t of Array.isArray(raw.trees) ? raw.trees : [])
-      if (t && type(it).trees.includes(t.id) && !it.trees.some(o => o.id === t.id)) it.trees.push({ id: t.id, done: num(t.done, 5) });
+    for (const t of regrow(raw)) if (t && type(it).trees.includes(t.id) && !it.trees.some(o => o.id === t.id)) it.trees.push({ id: t.id, done: num(t.done, 5) });
     if (!it.trees.length) it.trees.push({ id: type(it).trees[0], done: 0 });
     for (const q of Array.isArray(raw.quirks) ? raw.quirks : [])
       if (type(it).quirks.includes(q) && !it.quirks.includes(q) && it.quirks.length < DATA.rarities[it.rarity].quirks) it.quirks.push(q);
@@ -430,7 +452,7 @@ globalThis.Items = (() => {
       if (isEthereal(it)) g.seen[powerKey(it.type, it.trees[0].id)] = 1;
     }
   }
-  const readSeen = raw => Object.fromEntries((Array.isArray(raw) ? raw : []).filter(k => {
+  const readSeen = raw => Object.fromEntries((Array.isArray(raw) ? raw : []).map(k => String(k).replace(/^(\w+):(\w+)$/, (all, t, id) => Object.hasOwn(DATA.regrown, t) && Object.hasOwn(DATA.regrown[t], id) ? `${t}:${DATA.regrown[t][id]}` : all)).filter(k => {
     const [, t, mark, id] = /^(\w+)([:!])(\w+|\*)$/.exec(k) || [];
     return Object.hasOwn(DATA.types, t || '') && (id === '*' ? mark === '!' : DATA.types[t].trees.includes(id));
   }).map(k => [k, 1]));
@@ -443,6 +465,6 @@ globalThis.Items = (() => {
     return it;
   }
 
-  return { auraPieces, auraTeam, auraPrice, auraStep, auraPower, auraPrize, payer, spent, nextTree, fillSlots, powerKey, study, readSeen, sample, stage, seeded, offers, choose, tale, setLevel, statsOf, signature, powerOf, sig, outgrown, clearOut, keep, mobLevel, isWeapon, isArmour, wearing, equipped, inUse, aid, protection, maxMana, maxStamina, heir, kin, raise, dropLevel, slotCount, openSlots, unequip, practice, lessons, levelLimit, fromOldArtefact, plain, isEthereal, quirk, roll, bestTier, STATS, score, type, label, wearLimit, worn, make, starter, find, held, bag, upgrades, bonus,
+  return { light, shine, auraLuck, teamAid, auraPieces, auraTeam, auraPrice, auraStep, auraPower, auraPrize, payer, spent, nextTree, fillSlots, powerKey, study, readSeen, sample, stage, seeded, offers, choose, tale, setLevel, statsOf, signature, powerOf, sig, outgrown, clearOut, keep, mobLevel, isWeapon, isArmour, wearing, equipped, inUse, aid, protection, maxMana, maxStamina, heir, kin, raise, dropLevel, slotCount, openSlots, unequip, practice, lessons, levelLimit, fromOldArtefact, plain, isEthereal, quirk, roll, bestTier, STATS, score, type, label, wearLimit, worn, make, starter, find, held, bag, upgrades, bonus,
     loot, take, equip, breakDown, buy, canReroll, reroll, openTree, repair, levelUp, ascend, reforge, openCache, bless, blessing, maxHealth, readItem, num };
 })();

@@ -211,7 +211,7 @@
       on('Rising heat', 'Kills make you hit 25% harder for 4 s', 'onKill', { type: 'buff', buff: 'might', power: 0.25, time: 4 }),
       always('Searing light', 'Deal 25% more to burning enemies', { vs_burning: 0.25 }),
       on('Wildfire run', 'Kills make you 25% faster for 3 s', 'onKill', { type: 'buff', buff: 'haste', power: 0.25, time: 3 }),
-      on('Threefold flame', 'Every 2nd throw sends out three balls', 'onShoot', { type: 'fan' }, { every: 2 })]),
+      on('Hot streak', 'Every 3rd throw fires five jets of flame around you', 'onShoot', { type: 'star', count: 5, power: 18, length: 100, width: 7, status: 'burning', time: 3, dot: 7 }, { every: 3 })]),
     fullcourt: tree('Skybound', 'Gust', 'World’s End', [
       always('Lightfall', 'Balls bounce once more', { bounces: 1 }),
       always('Far flight', 'Balls fly 25% faster and further', { shotSpeed: 0.25 }),
@@ -401,13 +401,13 @@
       always('Tailwind', 'Bees fly 30% faster', { shotSpeed: 0.3 }),
       on('Recruits', 'Kills return 2 bees', 'onKill', { type: 'arrows', power: 2 }),
       on('Hive mind', 'Kills make you hit 20% harder for 4 s', 'onKill', { type: 'buff', buff: 'might', power: 0.2, time: 4 }),
-      on('Swarm', 'Every 2nd throw sends three bees', 'onShoot', { type: 'fan' }, { every: 2 })]),
+      on('Royal guard', 'Every 3rd throw calls four guard bees that circle you for 4 s', 'onShoot', { type: 'orbit', count: 4, power: 9, life: 4 }, { every: 3 })]),
     stingoperation: tree('Venomwing', 'Venom', 'Silent Swarm', [
       on('Venomous sting', 'Stings poison enemies for 3 s', 'onHit', { type: 'status', status: 'poisoned', time: 3, power: 3 }),
       always('Swelling', 'Deal 15% more to poisoned enemies', { vs_poisoned: 0.15 }),
       on('Paralysis', 'Every 14th sting stuns for 0.8 s', 'onHit', { type: 'stun', time: 0.8 }, { every: 14 }),
       on('Scatter', 'Dodging makes you 20% faster for 2 s', 'onDash', { type: 'buff', buff: 'haste', power: 0.2, time: 2 }),
-      on('Withering swarm', 'Every 4th sting withers for 2.5 s, so everything hurts them 25% more', 'onHit', { type: 'status', status: 'withered', time: 2.5 }, { every: 4 })]),
+      on('Burst sac', 'Kills burst into a cloud of venom that lasts 4 s', 'onKill', { type: 'field', power: 6, radius: 42, life: 4, status: 'poisoned', time: 3, there: true })]),
     emberwing: tree('Emberwing', 'Flame', 'Ember Swarm', [
       on('Fireflies', 'Stings set enemies alight for 2 s', 'onHit', { type: 'status', status: 'burning', time: 2, power: 4 }),
       always('Drawn to flame', 'Deal 15% more to burning enemies', { vs_burning: 0.15 }),
@@ -419,7 +419,7 @@
       always('Forked sky', 'Lightning jumps to one more enemy', { chains: 1 }),
       always('Quick wings', 'Bees return 25% faster', { reload: 0.25 }),
       on('Cloudborn', 'Getting hit leaves a small storm', 'onHurt', { type: 'storm', power: 7, life: 4 }),
-      on('Living storm', 'Every 4th sting calls lightning', 'onHit', { type: 'strike', power: 9 }, { every: 4 })]),
+      on('Living storm', 'Every 12th sting calls lightning on everything near you', 'onHit', { type: 'strikeAll', power: 12, radius: 110 }, { every: 12 })]),
     sunpollen: tree('Starpollen', 'Plasma', 'Star Garden', [
       always('Lucky clover', '12% chance to deal double damage', { crit: 0.12 }),
       on('Glitter', 'Every 6th sting throws out four sparks', 'onHit', { type: 'shards', power: 6, count: 4 }, { every: 6 }),
@@ -477,7 +477,7 @@
       always('Clear skies', 'It deals 25% more to chilled enemies', { vs_chilled: 0.25 }),
       on('Under wing', 'Getting hurt gives you a barrier that absorbs 12 damage', 'onHurt', { type: 'barrier', power: 12, time: 5 }),
       always('Swift wings', 'It rests 25% less between breaths', { petRest: 0.25 }),
-      on('Hailstorm', 'Every 2nd hit bursts into six shards of ice', 'onHit', { type: 'shards', power: 9, count: 6 }, { every: 2 })]),
+      on('Hailstorm', 'Every 2nd hit brings two great hailstones down', 'onHit', { type: 'meteor', power: 14, radius: 32, count: 2 }, { every: 2 })]),
     cloudheart: tree('Cloudheart', 'Thunder', 'Storm’s Child', [
       on('Spark', 'Every 4th hit calls lightning', 'onHit', { type: 'strike', power: 13 }, { every: 4 }),
       on('Raincloud', 'Its hits soak enemies for 3 s', 'onHit', { type: 'status', status: 'soaked', time: 3 }),
@@ -495,7 +495,7 @@
       on('Dark tide', 'Its kills recharge your artefacts by 1 s', 'onKill', { type: 'cool', power: 1 }),
       always('Nightfall', 'It deals 25% more to withered enemies', { vs_withered: 0.25 }),
       always('Tireless', 'It rests 25% less between breaths', { petRest: 0.25 }),
-      on('Falling star', 'Every 3rd hit plants a dark star, which bursts 1 s later', 'onHit', { type: 'fuse', power: 24, radius: 42, time: 1 }, { every: 3 })]),
+      on('Swallow the sun', 'Every 3rd hit opens a dark hole that drags enemies in', 'onHit', { type: 'well', power: 8, radius: 62, life: 1.5 }, { every: 3 })]),
     highwind: tree('Highwind', 'Gust', 'Sky Dancer', [
       on('Tailwind', 'Its kills make you 25% faster for 3 s', 'onKill', { type: 'buff', buff: 'haste', power: 0.25, time: 3 }),
       always('Swift wings', 'It rests 25% less between breaths', { petRest: 0.25 }),
@@ -503,7 +503,7 @@
       always('Keen talons', 'It deals 20% more damage', { damage: 0.2 }),
       on('Bladed wind', 'Dodging sets two blades circling you for 4 s', 'onDash', { type: 'orbit', count: 2, power: 9, life: 4 })]),
 
-    // ---------- Artefacts share these twelve, six each ----------
+    // ---------- Artefacts (the rest are in groves.js) ----------
     wellspring: tree('Wellspring', 'Wave', '', [
       always('Shallow cost', 'Costs 15% less mana', { castCost: 0.15 }),
       on('Cool draught', 'Casting heals you a little', 'onCast', { type: 'heal', power: 3 }),

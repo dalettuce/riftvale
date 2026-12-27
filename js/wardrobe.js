@@ -42,7 +42,7 @@
       on('Swoop', 'Dodging makes you 15% faster for 1.5 s', 'onDash', { type: 'buff', buff: 'haste', power: 0.15, time: 1.5 }),
       always('Night eyes', 'Shots hurt you 15% less', { resistShots: 0.15 }),
       on('Fresh hunt', 'Kills give 10 stamina', 'onKill', { type: 'stamina', power: 10 }),
-      always('Unheard', 'Stay untouchable for 0.15 s after a dodge', { dashSafe: 0.15 })]),
+      on('Talons', 'Every 3rd dodge makes you hit 45% harder for 1.5 s', 'onDash', { type: 'buff', buff: 'might', power: 0.45, time: 1.5 }, { every: 3 })]),
     wolfsong: tree('Wolfsong', 'Frost', 'Winter Wolf', [
       always('Thick fur', '+10 maximum health', { health: 10 }),
       on('Cold breath', 'Getting hurt chills nearby enemies for 3 s', 'onHurt', { type: 'status', status: 'chilled', time: 3, radius: 70 }),
@@ -68,7 +68,7 @@
       on('Drizzle', 'Casting anything leaves a puddle that soaks enemies and heals you like water', 'onCast', { type: 'puddle', life: 5 }, { wait: 1.5 }),
       always('Sweet rain', 'Water heals you for 3 health a second', { waterHeal: 3 }),
       always('Reflections', 'Mana refills 60% faster in water', { waterMana: 0.6 }),
-      always('Under the weather', 'Take 25% less damage in water', { waterResist: 0.25 })]),
+      on('Under the weather', 'Every 4th cast sends waves out on every side', 'onCast', { type: 'tide', count: 5, power: 11, push: 180 }, { every: 4 })]),
 
     // ---------- Robe ----------
     starlace: tree('Starlace', 'Plasma', 'Night Sky', [
@@ -82,7 +82,7 @@
       always('Snowed in', 'Take 3% less damage for each chilled enemy near you, up to 12%', { perChilled: 0.03 }),
       always('Clear head', 'Mana refills 20% faster', { mana: 0.2 }),
       on('Frozen moment', 'Getting hurt gives 12 mana', 'onHurt', { type: 'mana', power: 12 }),
-      on('Glass coat', 'Getting hurt gives you a barrier that absorbs 14 damage', 'onHurt', { type: 'barrier', power: 14, time: 8 }, { wait: 5 })]),
+      on('Glass coat', 'Every 3rd cast freezes the nearest enemy for 2 s', 'onCast', { type: 'stun', time: 2 }, { every: 3 })]),
     mothwing: tree('Mothwing', 'Void', 'Moonlit Moth', [
       always('Dusty wings', 'Move 4% faster', { speed: 0.04 }),
       on('Flutter', 'Dodging gives 3 mana', 'onDash', { type: 'mana', power: 3 }),
@@ -122,7 +122,7 @@
       on('Prickly', 'Getting hurt poisons the nearest enemy', 'onHurt', { type: 'status', status: 'poisoned', time: 4, power: 6 }),
       always('Picnic', 'Food heals 25% more', { food: 0.25 }),
       on('Overgrown', 'Dodging leaves moss that slows enemies', 'onDash', { type: 'moss', power: 2, radius: 24, life: 3 }, { wait: 1.5 }),
-      always('Rose garden', 'Moss you stand on heals 3 health a second', { mossRest: 3 })]),
+      on('Rose garden', 'Every 5th kill grows a ring of roses that heals you while you stand in it', 'onKill', { type: 'field', power: 0, radius: 36, life: 6, heal: 5, self: true }, { every: 5 })]),
     stormjig: tree('Stormjig', 'Thunder', 'Storm Dancer', [
       on('Quick step', 'Dodging recharges your artefacts by 0.3 s', 'onDash', { type: 'cool', power: 0.3 }),
       always('Keep the beat', 'Dodge recharges 10% faster', { dashWait: 0.1 }),
@@ -136,13 +136,13 @@
       always('Rubber soles', 'Move 30% faster in water', { water: 0.3 }),
       always('Clean water', 'Water heals you for 3 health a second', { waterHeal: 3 }),
       always('Still waters', 'Stamina refills 50% faster in water', { waterStamina: 0.5 }),
-      on('Breakwater', 'Getting hurt throws a wave out on every side', 'onHurt', { type: 'tide', count: 4, power: 8, push: 200 }, { wait: 3 })]),
+      on('Pond life', 'Getting hurt calls three frog spirits that jump on enemies. Ready every 5 s', 'onHurt', { type: 'spirits', count: 3, power: 8, hits: 3 }, { wait: 5 })]),
     bogwalker: tree('Bogwalker', 'Venom', 'Marsh Light', [
       always('Mudproof', 'Nothing can slow you', { slowproof: 1 }),
       on('Bog water', 'Getting hurt poisons the nearest enemy', 'onHurt', { type: 'status', status: 'poisoned', time: 4, power: 6 }),
       always('Used to it', 'Take 2% less damage for each effect on enemies near you, up to 12%', { perStatus: 0.02 }),
       always('Thick skin', '+10 maximum health', { health: 10 }),
-      on('Swamp gas', 'Getting hurt poisons everything around you', 'onHurt', { type: 'status', status: 'poisoned', time: 4, power: 7, radius: 80 })]),
+      on('Swamp gas', 'Every 4th kill goes up in a great burst of marsh gas', 'onKill', { type: 'boom', power: 22, radius: 50 }, { every: 4 })]),
     icewader: tree('Icewader', 'Frost', 'Frozen Lake', [
       on('Cold feet', 'Dodging chills enemies you pass', 'onDash', { type: 'status', status: 'chilled', time: 2.5, radius: 45 }),
       always('Patience', 'Standing still for a second heals 1.5 health a second', { stillHeal: 1.5 }),
@@ -156,7 +156,7 @@
       always('Quick, quick', 'Move 15% faster while you burn', { lavaSpeed: 0.15 }),
       on('Beach day', 'Dodging makes you 15% faster for 1.5 s', 'onDash', { type: 'buff', buff: 'haste', power: 0.15, time: 1.5 }),
       always('Tanned', '+10 maximum health', { health: 10 }),
-      always('Sunbathe', 'Burning heals you for 2 health a second', { lavaHeal: 2 })]),
+      on('Sandstorm', 'Every 4th dodge kicks up a sandstorm that follows you for 3 s', 'onDash', { type: 'field', power: 7, radius: 42, life: 3, follow: true }, { every: 4 })]),
     cloudstep: tree('Cloudstep', 'Gust', 'Cloud Nine', [
       always('Barely there', 'Dodges cost 15% less stamina', { dodge: 0.15 }),
       always('Drifting', 'Move 4% faster', { speed: 0.04 }),
@@ -176,7 +176,7 @@
       always('Heavy boots', 'Blows knock you back 40% less', { steady: 0.4 }),
       always('Full pack', '+20 maximum stamina', { maxStamina: 20 }),
       on('Forward', 'Getting hurt gives 20 stamina', 'onHurt', { type: 'stamina', power: 20 }),
-      always('Front line', 'Take 4% less damage for each enemy near you, up to 16%', { resistCrowd: 0.04 })]),
+      on('Parade ground', 'Every 3rd dodge shakes the ground hard around you', 'onDash', { type: 'quake', power: 14, radius: 62 }, { every: 3 })]),
     meteorite: tree('Meteorite', 'Plasma', 'Falling Star', [
       always('Star iron', '+10 maximum health', { health: 10 }),
       on('Crater', 'Getting hurt shakes the ground around you', 'onHurt', { type: 'quake', power: 8, radius: 45 }),
@@ -188,7 +188,7 @@
       always('Deep freeze', 'Take 3% less damage for each chilled enemy near you, up to 12%', { perChilled: 0.03 }),
       always('Slow and steady', '+10 maximum health', { health: 10 }),
       always('Unhurried', 'Take 10% less damage while you stand still', { resistStill: 0.1 }),
-      on('Calving', 'Getting hurt gives you a barrier that absorbs 14 damage', 'onHurt', { type: 'barrier', power: 14, time: 8 }, { wait: 5 })])
+      on('Calving', 'Every 3rd blow you take drops three blocks of ice on nearby enemies', 'onHurt', { type: 'meteor', power: 18, radius: 36, count: 3 }, { every: 3 })])
   });
 
   const POWERS = {

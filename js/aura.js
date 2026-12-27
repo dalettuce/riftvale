@@ -1,5 +1,6 @@
 // The Aura set: five items and four pieces of armour, won by playing together. Loads after wardrobe.js.
-// One piece is weaker than ordinary gear. Every other piece in the team makes all of them stronger, and a full set does something new.
+// One piece is weaker than ordinary gear. Every other piece in the team makes all of them stronger,
+// and opens the next step of the branch that belongs to each item.
 {
   const on = (name, text, trigger, effect, condition) => ({ name, text, trigger, effect, ...(condition && { condition }) });
   const always = (name, text, effect) => ({ name, text, trigger: 'passive', effect });
@@ -11,16 +12,11 @@
     base: 0.75, each: 0.1, full: 7,
     // Every extra player brings this many more pieces to each step's price
     perPlayer: 4,
-    // What each step gives to everyone wearing any of it. `aid` works like a quirk.
-    steps: [
-      { at: 2, name: 'Glimmer', text: 'Move 5% faster', aid: { speed: 0.05 } },
-      { at: 3, name: 'Shimmer', text: 'Take 6% less damage', aid: { resist: 0.06 } },
-      { at: 4, name: 'Afterglow', text: 'Artefacts recharge 10% faster, and you throw a second boomerang', aid: { recharge: 0.1 } },
-      { at: 5, name: 'Bright Heart', text: '+25 maximum health', aid: { health: 25 } },
-      { at: 6, name: 'Clear Light', text: 'Fire, poison and slowness wear off twice as fast', aid: { clear: 1 } },
-      { at: 7, name: 'Aurora', text: 'Ribbons of light circle you. Every 3 s they burst, hitting everything near you, wiping out enemy shots and healing you' }
-    ],
-    burst: { every: 3, radius: 92, power: 16, heal: 4 }
+    // Long runs win stronger pieces: this much more gear score for every floor past the shortest run
+    depth: { each: 0.015, most: 0.75, ethereal: 0.22, luck: 0.01, luckiest: 0.6 },
+    burst: { every: 3, radius: 92, power: 16, heal: 4 },
+    // Every Aura item has a branch of its own, about one thing. `at` is how many pieces open each step, playing alone.
+    branches: {}
   };
 
   const gear = (name, text, more) => ({ name, aura: true, lead: 1, text, ...more });
@@ -110,6 +106,73 @@
       always('Sure steps', 'Nothing can slow you', { slowproof: 1 }),
       always('Blink of an eye', 'Stay untouchable for 0.12 s after a dodge', { dashSafe: 0.12 })])
   });
+
+  const branch = (about, ...steps) => ({ about, steps: steps.map(([name, text, trigger, effect, condition], i) => ({ at: i + 2, name, text, trigger, effect, ...(condition && { condition }), element: 'Aura' })) });
+  DATA.aura.branches = {
+    auralance: branch('Damage',
+      ['Honed light', 'It deals 8% more damage', 'passive', { damage: 0.08 }],
+      ['Momentum', 'Its kills make you hit 12% harder for 4 s', 'onKill', { type: 'buff', buff: 'might', power: 0.12, time: 4 }],
+      ['Light leak', 'Every 6th hit fires a beam of light', 'onHit', { type: 'ray', power: 11, length: 110, width: 6 }, { every: 6 }],
+      ['Weak spots', '10% chance to deal double damage', 'passive', { crit: 0.1 }],
+      ['Giant slayer', 'It deals 20% more to monarchs and bosses', 'passive', { vs_monarch: 0.2 }],
+      ['Pillars of Dawn', 'Combos call down three pillars of light on the enemy and its neighbours', 'onFinisherHit', { type: 'meteor', power: 20, radius: 36, count: 3 }, { wait: 0.5 }]),
+    auraboomerang: branch('Numbers',
+      ['Warmed up', 'Throw 6% faster', 'passive', { swingSpeed: 0.06 }],
+      ['Chips of light', 'Every 5th hit throws out four splinters', 'onHit', { type: 'shards', power: 6, count: 4 }, { every: 5 }],
+      ['A matching pair', 'You throw a second boomerang', 'passive', { ammo: 1 }],
+      ['The more the merrier', 'It deals 4% more for each enemy near you, up to 16%', 'passive', { crowd: 0.04 }],
+      ['Straight back out', 'Its kills hand you a boomerang at once', 'onKill', { type: 'arrows', power: 1 }],
+      ['Northern Lights', 'Every 3rd throw sets three ribbons of light circling you for 5 s', 'onShoot', { type: 'orbit', count: 3, power: 13, life: 5 }, { every: 3 }]),
+    aurapulser: branch('Control',
+      ['Wider glow', 'Bursts reach 8% further', 'passive', { boomSize: 0.08 }],
+      ['Soft landing', 'Bursts chill enemies for 2 s', 'onBoom', { type: 'status', status: 'chilled', time: 2 }],
+      ['Trickle charge', 'Charges refill 12% faster', 'passive', { reload: 0.12 }],
+      ['Dazed', 'Bursts stun the first enemy they catch for 0.7 s. Ready every 2 s', 'onBoom', { type: 'stun', time: 0.7 }, { once: true, wait: 2 }],
+      ['Spare battery', 'Carry one more charge', 'passive', { ammo: 1 }],
+      ['Collapsing Star', 'Bursts fold in on themselves and drag everything to the middle. Ready every 4 s', 'onBoom', { type: 'after', wait: 0.45, power: 28, radius: 95, push: -260, stun: 0.6, there: true }, { once: true, wait: 4 }]),
+    auradome: branch('Protection',
+      ['Lingering', 'It lasts 10% longer', 'passive', { castTime: 0.1 }],
+      ['Welcome in', 'Casting gives your whole team a barrier that absorbs 8 damage', 'onCast', { type: 'barrier', power: 8, time: 8, all: true }],
+      ['Wider sky', 'It covers 10% more ground', 'passive', { castRange: 0.1 }],
+      ['Lighter roof', 'It costs 12% less mana', 'passive', { castCost: 0.12 }],
+      ['Safe and sound', 'Casting cuts what your whole team takes by 15% for 6 s', 'onCast', { type: 'buff', buff: 'guard', power: 0.15, time: 6, all: true }],
+      ['Keep Out', 'The dome throws enemies out six times, once a second', 'onCast', { type: 'pulses', count: 6, gap: 1, power: 7, radius: 92, push: 260, fixed: true }]),
+    aurahealer: branch('Recovery',
+      ['Fresh start', 'Casting gives everyone in your team 10 mana', 'onCast', { type: 'mana', power: 10, all: true }],
+      ['Early bird', 'It recharges 8% faster', 'passive', { castWait: 0.08 }],
+      ['On your feet', 'Casting makes your whole team 15% faster for 4 s', 'onCast', { type: 'buff', buff: 'haste', power: 0.15, time: 4, all: true }],
+      ['Deep breaths', 'Casting gives everyone in your team 30 stamina', 'onCast', { type: 'stamina', power: 30, all: true }],
+      ['Quick rounds', 'It recharges another 10% faster', 'passive', { castWait: 0.1 }],
+      ['Second Sunrise', 'Casting makes your whole team untouchable for 2 s', 'onCast', { type: 'safe', time: 2, all: true }]),
+    auracirclet: branch('Mana',
+      ['Bright spark', '+8 maximum mana', 'passive', { maxMana: 8 }],
+      ['Clear channel', 'Mana refills 8% faster', 'passive', { mana: 0.08 }],
+      ['Ready again', 'Artefacts recharge 8% faster', 'passive', { recharge: 0.08 }],
+      ['Loose change', 'Artefacts and pets cost 8% less mana', 'passive', { thrift: 0.08 }],
+      ['Shared thoughts', 'Casting anything gives your whole team 3 mana', 'onCast', { type: 'mana', power: 3, all: true }, { wait: 1 }],
+      ['Wide Awake', 'Every 5th cast recharges all your artefacts by 6 s', 'onCast', { type: 'cool', power: 6 }, { every: 5 }]),
+    auramantle: branch('Support',
+      ['Good heart', '+8 maximum health', 'passive', { health: 8 }],
+      ['Close together', 'Everyone in your team takes 3% less damage, you too', 'passive', { shelter: 0.03 }],
+      ['Shoulder to lean on', 'Getting hurt heals your whole team a little. Ready every 3 s', 'onHurt', { type: 'heal', power: 2, all: true }, { wait: 3 }],
+      ['Good news travels', 'Every 6th kill heals your whole team', 'onKill', { type: 'heal', power: 3, all: true }, { every: 6 }],
+      ['Under one roof', 'Getting hurt gives your whole team a barrier that absorbs 8 damage. Ready every 6 s', 'onHurt', { type: 'barrier', power: 8, time: 6, all: true }, { wait: 6 }],
+      ['Aurora', 'Ribbons of light circle you. Every 3 s they burst, hitting enemies, wiping out shots and healing everyone in your team close to you', 'passive', { aurora: 1 }]),
+    auragreaves: branch('Stamina',
+      ['Fresh legs', 'Stamina refills 6% faster', 'passive', { stamina: 0.06 }],
+      ['Extra gear', '+10 maximum stamina', 'passive', { maxStamina: 10 }],
+      ['Barely trying', 'Dodges cost 8% less stamina', 'passive', { dodge: 0.08 }],
+      ['Keep going', 'Kills refill 6 stamina', 'onKill', { type: 'stamina', power: 6 }],
+      ['Firm footing', 'Blows knock you back 25% less', 'passive', { steady: 0.25 }],
+      ['Light Double', 'Dodging leaves a double made of light behind you, which bursts a moment later. Ready every 1.5 s', 'onDash', { type: 'after', wait: 0.7, power: 24, radius: 62, push: 200, clear: true }, { wait: 1.5 }]),
+    aurastriders: branch('Speed',
+      ['Light feet', 'Move 4% faster', 'passive', { speed: 0.04 }],
+      ['Itching to go', 'Dodge again 6% sooner', 'passive', { dashWait: 0.06 }],
+      ['No stopping', 'Nothing can slow you', 'passive', { slowproof: 1 }],
+      ['Shake it off', 'Fire, poison and slowness wear off twice as fast', 'passive', { clear: 1 }],
+      ['Chase', 'Kills make you 12% faster for 2 s', 'onKill', { type: 'buff', buff: 'haste', power: 0.12, time: 2 }],
+      ['Tailwind', 'Everyone in your team moves 10% faster, you too', 'passive', { tailwind: 0.1 }])
+  };
 
   // What an ethereal piece does on top. These come from the kind of item, not from its first tree.
   Object.assign(DATA.signatures, {
