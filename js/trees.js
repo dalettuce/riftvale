@@ -17,35 +17,35 @@
       always('Forked sky', 'Lightning jumps to one more enemy', { chains: 1 }),
       on('Drowned thunder', 'Every hit on a soaked enemy calls lightning', 'onHit', { type: 'strike', power: 7 }, { targetHas: 'soaked' })]),
     tidecutter: tree('Tidecutter', 'Wave', 'Tidal Fury', [
-      on('Water blade', 'Finishers launch a blade that soaks', 'onFinisher', { type: 'blade', power: 14 }),
+      on('Water blade', 'Combos launch a blade that soaks', 'onFinisher', { type: 'blade', power: 14 }),
       always('Undertow', 'Deal 20% more to soaked enemies', { vs_soaked: 0.2 }),
       always('Long tide', 'Blades fly 60% further', { bladeRange: 0.6 }),
       on('Silver wake', 'Dodging leaves a puddle that soaks', 'onDash', { type: 'puddle', life: 4 }),
       on('High water', 'Every swing launches a water blade', 'onSwing', { type: 'blade', power: 9 })]),
     emberedge: tree('Emberedge', 'Flame', 'Last Ember', [
-      on('Kindle', 'Finishers set enemies alight for 3 s', 'onFinisherHit', { type: 'status', status: 'burning', time: 3, power: 7 }),
+      on('Kindle', 'Combos set enemies alight for 3 s', 'onFinisherHit', { type: 'status', status: 'burning', time: 3, power: 7 }),
       always('Stoke', 'Deal 20% more to burning enemies', { vs_burning: 0.2 }),
       on('Firewalker', 'Dodging makes you 30% faster for 2 s', 'onDash', { type: 'buff', buff: 'haste', power: 0.3, time: 2 }),
       on('Flashover', 'Kills explode', 'onKill', { type: 'boom', power: 14, radius: 36 }),
       on('Wildfire', 'Every hit sets enemies alight for 4 s', 'onHit', { type: 'status', status: 'burning', time: 4, power: 9 })]),
     duskblade: tree('Duskblade', 'Void', 'Eventide', [
       always('Gathering dark', 'Deal 20% more to enemies above 80% health', { healthy: 0.2 }),
-      on('Umbral mark', 'Finishers wither enemies for 3 s, so everything hurts them 25% more', 'onFinisherHit', { type: 'status', status: 'withered', time: 3 }),
+      on('Umbral mark', 'Combos wither enemies for 3 s, so everything hurts them 25% more', 'onFinisherHit', { type: 'status', status: 'withered', time: 3 }),
       on('Last light', 'Kills recharge your artefacts by 1 s', 'onKill', { type: 'cool', power: 1 }),
       always('Long shadow', 'Swings reach 20% further', { reach: 0.2 }),
       always('Nightfall', 'Hits finish off enemies below 20% health, or 7% for monarchs', { execute: 0.2 })]),
     winterguard: tree('Winterguard', 'Frost', 'Winter’s Oath', [
-      on('Rime shield', 'Finishers give you a barrier that absorbs 12 damage', 'onFinisher', { type: 'barrier', power: 12, time: 4 }),
-      on('Frostbite', 'Finishers chill enemies for 3 s', 'onFinisherHit', { type: 'status', status: 'chilled', time: 3 }),
+      on('Rime shield', 'Combos give you a barrier that absorbs 12 damage', 'onFinisher', { type: 'barrier', power: 12, time: 4 }),
+      on('Frostbite', 'Combos chill enemies for 3 s', 'onFinisherHit', { type: 'status', status: 'chilled', time: 3 }),
       always('Brittle bones', 'Deal 20% more to chilled enemies', { vs_chilled: 0.2 }),
       always('Snowblind', 'Take 12% less damage', { taken: -0.12 }),
-      on('Shattering blow', 'Finishers burst into shards of ice', 'onFinisherHit', { type: 'shards', power: 14, count: 8 })]),
+      on('Shattering blow', 'Combos burst into shards of ice', 'onFinisherHit', { type: 'shards', power: 14, count: 8 })]),
     mirrorblade: tree('Mirrorblade', 'Mind', 'Twinsoul', [
       always('Clear mind', '10% chance to deal double damage', { crit: 0.1 }),
       on('Turning thought', 'Swapping to it mid-fight makes you hit 25% harder for 3 s', 'onSwap', { type: 'buff', buff: 'might', power: 0.25, time: 3 }),
       always('Flowing form', 'Swing 12% faster', { swingSpeed: 0.12 }),
       always('Foresight', 'Another 10% chance to deal double damage', { crit: 0.1 }),
-      on('Reflection', 'A ghostly blade repeats every finisher', 'onFinisher', { type: 'ghost', power: 0.6 })]),
+      on('Reflection', 'A ghostly blade repeats every combo', 'onFinisher', { type: 'ghost', power: 0.6 })]),
 
     // ---------- Dagger ----------
     sparkthief: tree('Sparkthief', 'Plasma', 'Starstealer', [
@@ -87,7 +87,7 @@
 
     // ---------- Warhammer ----------
     aftershock: tree('Aftershock', 'Earth', 'Mountain Breaker', [
-      on('Tremor', 'Finishers shake the ground around you', 'onFinisher', { type: 'quake', power: 10, radius: 44 }),
+      on('Tremor', 'Combos shake the ground around you', 'onFinisher', { type: 'quake', power: 10, radius: 44 }),
       always('Wide fault', 'Quakes reach 35% further', { quakeSize: 0.35 }),
       always('Crushing weight', 'Deal 30% more to stunned enemies', { vs_stunned: 0.3 }),
       on('Shellbreaker', 'Breaking armour sets off a quake', 'onBreak', { type: 'quake', power: 18, radius: 52 }),
@@ -99,13 +99,13 @@
       on('Wrathwave', 'Getting hit throws enemies away', 'onHurt', { type: 'quake', power: 16, radius: 56 }),
       always('Nothing forgotten', 'Each hit in a row on the same enemy deals 14% more, up to 112%', { ramp: 0.14 })]),
     mosstrous: tree('Mosstrous', 'Nature', 'Mosstrous Mallet', [
-      on('Seedfall', 'Finishers grow moss that slows, holds and hurts enemies', 'onFinisherHit', { type: 'moss', power: 6, radius: 28, life: 5, under: true }),
+      on('Seedfall', 'Combos grow moss that slows, holds and hurts enemies', 'onFinisherHit', { type: 'moss', power: 6, radius: 28, life: 5, under: true }),
       always('Soft ground', 'Standing on your moss heals you', { mossHeal: 4 }),
       always('Deep roots', 'Moss spreads 30% wider, and hurts more the longer enemies stand in it, up to triple', { mossSize: 0.3, mossGrow: 1 }),
       on('Tangle', 'Every 5th hit roots an enemy for 1.2 s', 'onHit', { type: 'stun', time: 1.2 }, { every: 5 }),
       on('Overgrowth', 'Every hit grows moss that also drains 3% of an enemy’s health a second, or 1% from monarchs', 'onHit', { type: 'moss', power: 6, radius: 28, life: 4, under: true, drain: 0.03 })]),
     skybreaker: tree('Skybreaker', 'Thunder', 'Thunder Herald', [
-      on('Thunderclap', 'Finishers call lightning', 'onFinisherHit', { type: 'strike', power: 12 }),
+      on('Thunderclap', 'Combos call lightning', 'onFinisherHit', { type: 'strike', power: 12 }),
       always('Forked sky', 'Lightning jumps to one more enemy', { chains: 1 }),
       on('Rolling thunder', 'Breaking armour leaves a storm', 'onBreak', { type: 'storm', power: 10, life: 4 }),
       always('Charged swing', 'Swing 12% faster', { swingSpeed: 0.12 }),
@@ -113,15 +113,15 @@
     emberforge: tree('Emberforge', 'Flame', 'Eternal Forge', [
       on('Molten strike', 'Hits set enemies alight for 3 s', 'onHit', { type: 'status', status: 'burning', time: 3, power: 7 }),
       always('White heat', 'Deal 20% more to burning enemies', { vs_burning: 0.2 }),
-      on('Tempered', 'Finishers give you a barrier that absorbs 12 damage', 'onFinisher', { type: 'barrier', power: 12, time: 4 }),
+      on('Tempered', 'Combos give you a barrier that absorbs 12 damage', 'onFinisher', { type: 'barrier', power: 12, time: 4 }),
       always('Forgemaster', 'Deal 12% more damage', { damage: 0.12 }),
-      on('Eruption', 'Finishers explode', 'onFinisherHit', { type: 'boom', power: 26, radius: 42 })]),
+      on('Eruption', 'Combos explode', 'onFinisherHit', { type: 'boom', power: 26, radius: 42 })]),
     worldweight: tree('Worldweight', 'Void', 'Fallen Moon', [
-      on('Heavy air', 'Finishers drag nearby enemies in', 'onFinisher', { type: 'quake', power: 5, radius: 66, pull: true }),
+      on('Heavy air', 'Combos drag nearby enemies in', 'onFinisher', { type: 'quake', power: 5, radius: 66, pull: true }),
       always('Crushing dark', 'Deal 6% more for each enemy near you, up to 24%', { crowd: 0.06 }),
       on('Collapse', 'Kills wither everything nearby for 3 s', 'onKill', { type: 'status', status: 'withered', time: 3, radius: 80 }),
       always('Long reach', 'Swings reach 20% further', { reach: 0.2 }),
-      on('Event horizon', 'Finishers plant a dark star in the enemy, which bursts 1 s later', 'onFinisherHit', { type: 'fuse', power: 34, radius: 52, time: 1 })]),
+      on('Event horizon', 'Combos plant a dark star in the enemy, which bursts 1 s later', 'onFinisherHit', { type: 'fuse', power: 34, radius: 52, time: 1 })]),
 
     // ---------- Bow ----------
     galefletcher: tree('Gale Fletcher', 'Gust', 'Whispering Gale', [

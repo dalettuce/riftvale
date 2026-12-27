@@ -14,7 +14,7 @@ globalThis.Lessons = (() => {
   const STEPS = [
     { title: 'Find your feet', need: 3, text: t => `${t ? 'Drag the stick' : 'Use <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> or the arrow keys'} to walk. Step into each circle of light.`,
       spot: g => SPOTS[g.lesson.got], count: g => near(g.player, SPOTS[g.lesson.got] || { x: -99, y: 0 }, 14) ? 1 : 0 },
-    { title: 'Swing your sword', need: 6, text: t => `${t ? 'Tap <b>Attack</b>' : 'Click, or press <kbd>J</kbd> or <kbd>Space</kbd>,'} next to a straw dummy. Every third swing in a row is a finisher, and hits hardest.`,
+    { title: 'Swing your sword', need: 6, text: t => `${t ? 'Tap <b>Attack</b>' : 'Click, or press <kbd>J</kbd> or <kbd>Space</kbd>,'} next to a straw dummy. Every third swing in a row is a combo, and hits hardest.`,
       count: (g, ev) => seen(ev, 'damage') },
     { title: 'Dodge', need: 3, text: t => `The dummies throw straw now. ${t ? 'Tap <b>Dodge</b>' : 'Press <kbd>Shift</kbd> or <kbd>K</kbd>, or right-click,'} while you move, and nothing can hit you. Swings and dodges use the blue bar, your <b>stamina</b>. Pause for a moment and it refills.`,
       enter: g => { g.yard.spar = true; }, count: (g, ev) => seen(ev, 'dash') },

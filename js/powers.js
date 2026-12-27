@@ -10,10 +10,10 @@
 
   DATA.powers = {
     // Sword
-    stormcaller: charged('Tempest Unbound', 'Every 6 hits, your next finisher calls lightning on every enemy around you', 'onHit', 6, on('onFinisher', { type: 'strikeAll', power: 26, radius: 120 }, { charge: 6 })),
-    tidecutter: power('Rising Tide', 'Finishers send out a great wave that soaks enemies and carries them away', on('onFinisher', { type: 'tide', power: 12, push: 260 })),
+    stormcaller: charged('Tempest Unbound', 'Every 6 hits, your next combo calls lightning on every enemy around you', 'onHit', 6, on('onFinisher', { type: 'strikeAll', power: 26, radius: 120 }, { charge: 6 })),
+    tidecutter: power('Rising Tide', 'Combos send out a great wave that soaks enemies and carries them away', on('onFinisher', { type: 'tide', power: 12, push: 260 })),
     emberedge: power('Trail of Embers', 'Dodging leaves a line of fire behind you', on('onDash', { type: 'trail', power: 9, life: 3.5, status: 'burning' })),
-    duskblade: power('Harvest Moon', 'Finishers on enemies below half health throw a dark crescent through everything behind them', on('onFinisherHit', { type: 'crescent', power: 30 }, { targetLow: 0.5, wait: 0.2 })),
+    duskblade: power('Harvest Moon', 'Combos on enemies below half health throw a dark crescent through everything behind them', on('onFinisherHit', { type: 'crescent', power: 30 }, { targetLow: 0.5, wait: 0.2 })),
     winterguard: power('Glacier Heart', 'Getting hit freezes everything around you for 1.5 s. Ready every 4 s', on('onHurt', { type: 'nova', power: 24, radius: 80, stun: 1.5 }, { wait: 4 })),
     mirrorblade: classic('sword'),
     // Dagger
@@ -26,10 +26,10 @@
     // Warhammer
     aftershock: classic('hammer'),
     grudgeholder: power('Unbroken Oath', 'A blow that would beat you leaves you standing with 40% health, and throws everything back. Ready every 40 s', always({ defy: 40 })),
-    mosstrous: power('Bound by Root', 'Finishers bind nearby enemies together with roots for 3 s, so each feels half of what hurts the others', on('onFinisherHit', { type: 'link', time: 3 })),
+    mosstrous: power('Bound by Root', 'Combos bind nearby enemies together with roots for 3 s, so each feels half of what hurts the others', on('onFinisherHit', { type: 'link', time: 3 })),
     skybreaker: charged('Thunder Leap', 'After a dodge, your next blow calls lightning on everything around you', 'onDash', 1, on('onSwing', { type: 'strikeAll', power: 15, radius: 75 }, { charge: 1 })),
     emberforge: power('Molten Ground', 'Every blow leaves a pool of molten ground where it lands', on('onSwing', { type: 'field', power: 7, radius: 24, life: 3, status: 'burning', ahead: 30 })),
-    worldweight: power('Moonfall', 'Finishers open a small void that drags enemies in for 1.5 s', on('onFinisher', { type: 'well', power: 4, radius: 58, life: 1.5, ahead: 34 })),
+    worldweight: power('Moonfall', 'Combos open a small void that drags enemies in for 1.5 s', on('onFinisher', { type: 'well', power: 4, radius: 58, life: 1.5, ahead: 34 })),
     // Bow
     galefletcher: classic('bow'),
     frostmark: power('Glacial Spine', 'Every 4th arrow to hit raises a line of ice behind the enemy, chilling whatever it strikes', on('onHit', { type: 'line', power: 16, steps: 5, gap: 20, radius: 18, status: 'chilled', time: 3 }, { every: 4 })),

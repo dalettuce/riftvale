@@ -4,7 +4,7 @@ Object.assign(DATA, {
   types: {
     sword: {
       name: 'sword', cls: 'weapon', base: 10, stamina: 8, reach: 34, lunge: 90, arc: 1.4, swing: 0.22, from: 0.03, to: 0.15, drag: 0.45, front: 0.2,
-      text: 'Fast three-hit combo', swap: 'First swing is the finisher',
+      text: 'Fast. Every third hit is a combo', swap: 'First swing is a full combo',
       combo: [{ dmg: 1, push: 90, rest: 0.08 }, { dmg: 1, push: 90, rest: 0.08 }, { dmg: 2.4, push: 240, rest: 0.22 }],
       trees: ['stormcaller', 'tidecutter', 'emberedge', 'duskblade', 'winterguard', 'mirrorblade'], quirks: ['stormtouched', 'otterblood', 'showstopper']
     },
@@ -102,7 +102,7 @@ Object.assign(DATA, {
   quirks: {
     stormtouched: { name: 'Stormtouched', text: 'Lightning deals 25% more damage', effect: { storm: 0.25 } },
     otterblood: { name: 'Otterblood', text: 'Move 40% faster in water', effect: { water: 0.4 } },
-    showstopper: { name: 'Showstopper', text: 'Finishers deal 20% more damage', effect: { finisher: 0.2 } },
+    showstopper: { name: 'Showstopper', text: 'Combos deal 20% more damage', effect: { finisher: 0.2 } },
     quarryborn: { name: 'Quarryborn', text: 'Quakes deal 25% more damage', effect: { quake: 0.25 } },
     oxhearted: { name: 'Oxhearted', text: '+20 maximum health', effect: { health: 20 } },
     kingbreaker: { name: 'Kingbreaker', text: 'Deal 20% more damage to monarchs', effect: { monarch: 0.2 } },
@@ -119,9 +119,9 @@ Object.assign(DATA, {
   },
   // What makes an ethereal special. Artefacts use these as they are. Weapons and pets get a power from their first tree instead: see powers.js. The code for each is in rules.js: search for sig(
   signatures: {
-    sword: { name: 'Echoing Blade', text: 'When a finisher lands, a ghost of the swing hits everything again a moment later', power: 0.95, wait: 0.28 },
+    sword: { name: 'Echoing Blade', text: 'When a combo lands, a ghost of the swing hits everything again a moment later', power: 0.95, wait: 0.28 },
     dagger: { name: 'Storm of Knives', text: 'Its explosions throw knives in every direction', knives: 6, power: 9 },
-    hammer: { name: 'Rending Earth', text: 'Finishers send a crack racing forward through the ground, hitting everything on the way', steps: 5, gap: 24, radius: 22, power: 13 },
+    hammer: { name: 'Rending Earth', text: 'Combos send a crack racing forward through the ground, hitting everything on the way', steps: 5, gap: 24, radius: 22, power: 13 },
     bow: { name: 'Homeward Flight', text: 'Arrows pass through everything, then turn round and fly back to you through it all again', power: 0.6 },
     crossbow: { name: 'Splintering Light', text: 'Every bounce splits off another bolt', power: 0.5 },
     ball: { name: 'Boundless', text: 'Walls make it explode and fly off faster, up to 5 times a throw, without using up a bounce', walls: 5, power: 0.9, speed: 300 },
