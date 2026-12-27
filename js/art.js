@@ -617,6 +617,15 @@ globalThis.Art = (() => {
 
   // Badges for everything that can happen to a mob or the player. x is the main colour, w is white, d is a darker shade.
   const BADGE = {
+    heart: ['#ff5f86', '.xx...xx.|xwwx.xxxx|xwxxxxxxx|xxxxxxxxx|xxxxxxxxx|.xxxxxxx.|..xxxxx..|...xxx...|....x....'],
+    drop: ['#c08cf5', '....x....|...xxx...|...xxx...|..xxxxx..|.xxxxxxx.|.xwxxxxx.|.xwwxxxx.|..xwxxx..|...xxx...'],
+    dew: ['#9fd8ff', '....x....|...xxx...|...xxx...|..xxxxx..|.xxxxxxx.|.xwxxxxx.|.xwwxxxx.|..xwxxx..|...xxx...'],
+    leaf: ['#a9e36b', '......xxx|....xxxxx|..xxxxwxx|.xxxxwxx.|.xxxwxxx.|.xxwxxx..|.xwxxx...|.xxx.....|x........'],
+    root: ['#d9a066', '....x....|...xxx...|...xwx...|...xxx...|..xxxxx..|.xx.x.xx.|xx..x..xx|x..xx...x|...x.....'],
+    bark: ['#c98f5c', 'xxxxxxxxx|xwx.xx.xx|xwx.xx.xx|xxxxxx.xx|x.xxxxxxx|x.xx.xxxx|.xxx.xxx.|..xxxxx..|....x....'],
+    fruit: ['#ff8f6b', '....x.xx.|....xxx..|..xxxxx..|.xxxxxxx.|xxwxxxxxx|xxwxxxxxx|xxxxxxxxx|.xxxxxxx.|..xx.xx..'],
+    bough: ['#f7d86c', '.xx...xx.|xxxx.xxxx|.xxx.xxx.|...x.x...|.xx.x....|xxxxx.xx.|.xx.xxxxx|....x.xx.|....x....'],
+    canopy: ['#7fd6b4', '..xxxxx..|.xxwwxxx.|xxwxxxxxx|xxxxxxxxx|.xx.x.xx.|....x....|....x....|....x....|..xxxxx..'],
     soaked: ['#6fd8ec', '....x....|...xxx...|...xxx...|..xxxxx..|.xxxxxxx.|.xwxxxxx.|.xwwxxxx.|..xxxxx..|...xxx...'],
     chilled: ['#bfe6ff', '....x....|.x..x..x.|..x.x.x..|...xxx...|xxxxwxxxx|...xxx...|..x.x.x..|.x..x..x.|....x....'],
     tangled: ['#a4e060', '.......xx|..x..xxx.|...xxx...|xx..x..xx|.xxxxxxx.|....x....|..xxx..x.|.x..xxx..|x.....xx.'],

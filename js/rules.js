@@ -66,7 +66,7 @@ globalThis.Rules = (() => {
   }
 
   function travel(g, area) {
-    if (g.run || area === g.area && !g.arena || !Object.hasOwn(DATA.areas, area) || !isOpen(g, area)) return false;
+    if (g.run || g.arena && g.omen || area === g.area && !g.arena || !Object.hasOwn(DATA.areas, area) || !isOpen(g, area)) return false;
     g.progress[g.area].wave = g.wave;
     g.arena = null; g.won = false;
     g.area = area;
@@ -80,11 +80,11 @@ globalThis.Rules = (() => {
   }
 
   function create(save, seed = 1) {
-    const s = save || { items: [Items.starter(1)], slots: [1, null, null], armour: {}, look: { ...DATA.look }, held: 0, calm: 0, leaves: 0, kills: 0, looted: 0, dry: 0, area: 'deepspine', wave: 1, progress: noProgress(), found: ['sword'], custom: [], beaten: noneBeaten(), blessings: { heart: 0, quick: 0, sap: 0 }, stars: {}, nextItem: 2 };
+    const s = save || { items: [Items.starter(1)], slots: [1, null, null], armour: {}, look: { ...DATA.look }, held: 0, calm: 0, leaves: 0, kills: 0, looted: 0, dry: 0, area: 'deepspine', wave: 1, progress: noProgress(), found: ['sword'], custom: [], beaten: noneBeaten(), blessings: Object.fromEntries(Object.keys(DATA.blessings).map(k => [k, 0])), stars: {}, nextItem: 2 };
     return {
       ...s, seen: { ...s.seen }, time: 0, stop: 0, seed, events: [], nextId: 1,
       player: newPlayer(s), enemies: [], young: [], drops: [], storms: [], shots: [], puddles: [], moss: [], mossTick: 0,
-      foeShots: [], zones: [], fires: [], totems: [], wells: [], orbits: [], fields: [], wires: [], meteors: [], pets: [], later: [], rocks: [], waves: [], arena: null, won: false, sky: 3, queue: null, event: null, guest: s.guest ? { ...s.guest, ...standBy(START, s.area) } : null, spawnIn: s.guest ? DATA.eventOdds.stay : 1.5, depth: 0
+      foeShots: [], zones: [], fires: [], totems: [], wells: [], orbits: [], fields: [], wires: [], meteors: [], pets: [], later: [], rocks: [], waves: [], arena: null, won: false, sky: 3, queue: null, event: null, guest: s.guest ? { ...s.guest, ...standBy(START, s.area) } : null, spawnIn: s.omen ? 4 : s.guest ? DATA.eventOdds.stay : 1.5, depth: 0
     };
   }
 
@@ -286,7 +286,7 @@ globalThis.Rules = (() => {
   }
   function felled(g, e) {
     const b = DATA.bosses[e.kind], first = !g.stars[b.star];
-    g.won = true; g.zones = []; g.waves = []; g.foeShots = []; g.later = [];
+    g.won = true; g.omen = null; g.zones = []; g.waves = []; g.foeShots = []; g.later = [];
     g.stars[b.star] = true;
     g.player.shell = true;
     emit(g, 'felled', { x: e.x, y: e.y, id: e.kind, first });
@@ -393,7 +393,10 @@ globalThis.Rules = (() => {
     const rank = DATA.tiers[e.tier], xp = Math.round(mob(e).xp * rank.xp * (e.monarch ? DATA.monarch.xp : 1));
     for (const o of Items.equipped(g)) if (o !== item) o.xp += Math.round(xp / 2);
     item.xp += xp;
-    for (let i = (rank.leaves + (e.monarch ? DATA.monarch.leaves : 0)) * (1 + Items.aid(g, 'leaves')); i > 0; i--) g.drops.push({ x: e.x + (random(g) - 0.5) * 24 * (e.size - 0.8), y: e.y + (random(g) - 0.5) * 24 * (e.size - 0.8), t: 0 });
+    // Part of a leaf is a chance at a whole one.
+    let leaves = (rank.leaves + (e.monarch ? DATA.monarch.leaves : 0)) * (1 + Items.aid(g, 'leaves'));
+    if (leaves % 1) leaves = Math.floor(leaves + random(g));
+    for (let i = leaves; i > 0; i--) g.drops.push({ x: e.x + (random(g) - 0.5) * 24 * (e.size - 0.8), y: e.y + (random(g) - 0.5) * 24 * (e.size - 0.8), t: 0 });
     const found = g.run ? null : Items.loot(g, () => random(g), e);
     if (found) {
       if (!e.monarch) g.looted++;
@@ -1127,6 +1130,10 @@ globalThis.Rules = (() => {
       emit(g, 'defy', { x: p.x, y: p.y });
       nova(g, sworn, p, { radius: 95, power: 30, push: 300 }, COLOURS.Metal);
     }
+    if (p.hp <= 0 && g.blessings.last && !g.lastLeaf) {
+      g.lastLeaf = DATA.blessings.last.each; p.hp = Items.maxHealth(g) * 0.35; p.safe = 1.5; p.burning = 0;
+      emit(g, 'lastLeaf', { x: p.x, y: p.y });
+    }
     if (p.hp <= 0) die(g);
   }
   function die(g) {
@@ -1153,7 +1160,10 @@ globalThis.Rules = (() => {
           emit(g, 'respawn', {});
           return;
         }
-        if (g.arena) { leaveArena(g); emit(g, 'respawn', {}); return; }
+        if (g.arena) {
+          if (g.omen) { g.omen = null; g.wave = Math.max(1, g.wave - 1); } // He came to you, so it counts as any other fall
+          leaveArena(g); emit(g, 'respawn', {}); return;
+        }
         g.player = newPlayer(g);
         g.wave = Math.max(1, g.wave - 1);
         g.player.safe = 1.5;
@@ -1983,7 +1993,7 @@ globalThis.Rules = (() => {
   }
   function stepYard(g, dt) {
     const w = g.yard.wait, p = g.player;
-    DATA.yard.posts.forEach((_, i) => {
+    if (!g.yard.quiet) DATA.yard.posts.forEach((_, i) => {
       if (g.enemies.some(e => e.post === i)) w[i] = DATA.yard.back;
       else if ((w[i] -= dt) <= 0) stand(g, i);
     });
@@ -2006,6 +2016,8 @@ globalThis.Rules = (() => {
       nextFloor(g);
       return;
     }
+    // Once a boss is on the way, nothing else comes first.
+    if (g.omen) { if ((g.spawnIn -= dt) <= 0) enterArena(g, g.omen); return; }
     openRifts(g);
     g.spawnIn -= dt;
     // Walk up to a visitor to talk. They leave when the next wave comes.
@@ -2023,11 +2035,25 @@ globalThis.Rules = (() => {
     p.hp = Math.min(Items.maxHealth(g), p.hp + w.heal + Items.blessing(g, 'sap') + Items.aid(g, 'sap'));
     emit(g, 'clear', { wave: g.wave });
     g.duel = 0;
+    if (g.lastLeaf) g.lastLeaf--;
     if (g.boon && --g.boon.waves < 1) { g.boon = null; p.hp = Math.min(Items.maxHealth(g), p.hp); }
     if (g.pact && --g.pact.left < 1) { const { prize } = g.pact; g.pact = null; const it = Events.prize(g, prize, () => random(g)); emit(g, 'pactWon', { item: it }); }
     if (g.run) { nextFloor(g); return; }
     nextWave(g);
-    welcome(g, () => random(g));
+    if (!foretell(g)) welcome(g, () => random(g));
+  }
+  // Decides whether a boss comes for you after this wave
+  function foretell(g) {
+    if (g.pact) return false;
+    for (const [id, b] of Object.entries(DATA.bosses)) {
+      if (!b.omen || Items.mobLevel(g) < b.omen.level) continue;
+      g.quiet = (g.quiet || 0) + 1;
+      if (random(g) > Math.min(b.omen.most, (g.quiet - b.omen.quiet) * b.omen.each)) continue;
+      g.quiet = 0; g.omen = id; g.spawnIn = b.omen.warning;
+      emit(g, 'omen', { id });
+      return true;
+    }
+    return false;
   }
   function nextWave(g) {
     g.wave++;
@@ -2042,7 +2068,7 @@ globalThis.Rules = (() => {
 
   const toSave = g => ({
     version: 2, stars: g.stars, run: g.run || undefined, area: g.area, wave: g.wave, progress: { ...g.progress, [g.area]: { ...g.progress[g.area], wave: g.wave } }, found: [...g.found], seen: Object.keys(g.seen), custom: g.custom, beaten: g.beaten, blessings: { ...g.blessings }, leaves: g.leaves, kills: g.kills, looted: g.looted, dry: g.dry, held: g.held,
-    armour: Object.fromEntries(Object.entries(g.armour).filter(([, id]) => id).map(([part, id]) => [part, g.items.findIndex(i => i.id === id)])), look: g.look, calm: g.calm, met: g.met, pact: g.pact || undefined, boon: g.boon ? { id: g.boon.id, waves: g.boon.waves } : undefined, duel: g.duel || undefined,
+    armour: Object.fromEntries(Object.entries(g.armour).filter(([, id]) => id).map(([part, id]) => [part, g.items.findIndex(i => i.id === id)])), look: g.look, calm: g.calm, met: g.met, pact: g.pact || undefined, boon: g.boon ? { id: g.boon.id, waves: g.boon.waves } : undefined, duel: g.duel || undefined, omen: g.omen || undefined, quiet: g.quiet || undefined, lastLeaf: g.lastLeaf || undefined, taught: g.taught || undefined,
     guest: g.guest ? { id: g.guest.id, seed: g.guest.seed } : undefined,
     slots: g.slots.map(id => g.items.findIndex(i => i.id === id)), items: g.items.map(({ id, ...it }) => it)
   });
@@ -2078,7 +2104,7 @@ globalThis.Rules = (() => {
     const stars = Object.fromEntries(Object.keys(DATA.stars).filter(s => raw.stars && raw.stars[s]).map(s => [s, true]));
     const r = raw.run && typeof raw.run === 'object' ? raw.run : null;
     const run = r && { code: cleanCode(r.code), seed: n(r.seed, 4294967295), lives: Math.min(DATA.run.lives, n(r.lives)), time: Number.isFinite(r.time) ? Math.max(0, r.time) : 0, hp: n(r.hp, 2000), choose: !!r.choose, over: !!r.over || !n(r.lives), tampered: !!r.tampered };
-    const more = { stars, seen: Items.readSeen(raw.seen), look: readLook(raw.look), calm: n(raw.calm, 99), ...Events.read(raw, n), ...(run && { run }), beaten, area, wave: progress[area].wave, progress, custom: raw.run ? [] : unique, found,
+    const more = { stars, seen: Items.readSeen(raw.seen), look: readLook(raw.look), calm: n(raw.calm, 99), quiet: n(raw.quiet, 99), lastLeaf: n(raw.lastLeaf, 8), ...(!raw.run && typeof raw.omen === 'string' && Object.hasOwn(DATA.bosses, raw.omen) && { omen: raw.omen }), ...(raw.taught && { taught: true }), ...Events.read(raw, n), ...(run && { run }), beaten, area, wave: progress[area].wave, progress, custom: raw.run ? [] : unique, found,
       blessings: Object.fromEntries(Object.entries(DATA.blessings).map(([k, v]) => [k, n(b[k], v.max)])) };
     if (run) { more.wave = Math.max(1, n(raw.wave, 999)); more.area = Items.stage(more.wave).area; }
     if (raw.version === 1) {

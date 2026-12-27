@@ -18,7 +18,7 @@ globalThis.DATA = {
 
   // Every item has three tree slots. Its rarity says how many are open, and leaves open the rest. What lands in them is up to luck.
   treeSlots: 3,
-  leafCost: { repair: 3, reroll: 8, reforge: 15, open: 30, cache: 50, ascend: [35, 75, 150, 270] },
+  leafCost: { repair: 3, reroll: 8, reforge: 15, open: 30, ascend: [35, 75, 150, 270] },
   maxLevel: 99,
   // An item can only be levelled this far past the level it dropped at, so newer drops always win in the end.
   growth: 5,
@@ -26,7 +26,23 @@ globalThis.DATA = {
   blessings: {
     heart: { name: 'Heartwood', text: '+10 maximum health', max: 10, cost: n => 15 + 10 * n, each: 10 },
     quick: { name: 'Nimble bark', text: 'Dodge recharges 8% faster', max: 5, cost: n => 25 + 15 * n, each: 0.08 },
-    sap: { name: 'Sweet sap', text: 'Heal 8 more after each wave', max: 5, cost: n => 20 + 12 * n, each: 8 }
+    sap: { name: 'Sweet sap', text: 'Heal 8 more after each wave', max: 5, cost: n => 20 + 12 * n, each: 8 },
+    // The rest work like quirks: `aid` is the bonus they add to.
+    dew: { name: 'Morning dew', text: '+10 maximum mana', max: 5, cost: n => 20 + 12 * n, each: 10, aid: 'maxMana' },
+    spring: { name: 'Deep roots', text: 'Mana refills 8% faster', max: 5, cost: n => 25 + 15 * n, each: 0.08, aid: 'mana' },
+    wind: { name: 'Second wind', text: '+10 maximum stamina', max: 5, cost: n => 20 + 12 * n, each: 10, aid: 'maxStamina' },
+    bark: { name: 'Ironbark', text: 'Take 2% less damage', max: 5, cost: n => 40 + 25 * n, each: 0.02, aid: 'resist' },
+    fruit: { name: 'Ripe fruit', text: 'Food heals 15% more', max: 4, cost: n => 20 + 12 * n, each: 0.15, aid: 'food' },
+    bough: { name: 'Golden bough', text: 'Mobs drop 8% more leaves', max: 5, cost: n => 40 + 25 * n, each: 0.08, aid: 'leaves' },
+    reach: { name: 'Wide canopy', text: 'Leaves drift to you from 30% further away', max: 3, cost: n => 25 + 15 * n, each: 0.3, aid: 'magnet' },
+    last: { name: 'Last leaf', text: 'A blow that would fell you leaves you standing instead, once every 8 waves', max: 1, cost: () => 250, each: 8 }
+  },
+  // Caches always hold something rare or better, but only up to the best tier of mob you've beaten.
+  caches: {
+    any: { name: 'Leaf cache', text: 'Could be anything', cost: 50 },
+    weapon: { name: 'Weapon cache', text: 'Always a weapon', cost: 80, cls: ['weapon'] },
+    armour: { name: 'Armour cache', text: 'Always a piece of armour', cost: 80, cls: ['armour'] },
+    magic: { name: 'Charm cache', text: 'Always an artefact or a pet', cost: 80, cls: ['artefact', 'pet'] }
   },
   loot: { pity: 7, bag: 80, fresh: 0.5 },
   // Slots open as the player explores, up to 7.
@@ -61,7 +77,9 @@ globalThis.DATA = {
 
   // Boss fights. Each has a hall of its own, and the boss is as strong as the gear you bring.
   bosses: {
-    odrun: { name: 'Odrun Who Kneels', text: 'He holds up the ceiling of Deepspine. Hurting him brings some of it down', needs: { area: 'deepspine', wave: 10 }, minLevel: 12, tier: 3, star: 'cragheart',
+    odrun: { name: 'Odrun Who Kneels', text: 'He holds up the roof of the world. Hurting him brings some of it down', needs: { area: 'deepspine', wave: 10 }, minLevel: 12, tier: 3, star: 'cragheart',
+      // He turns up by himself between waves. The chance grows with every wave since he last came, and there's no turning him away.
+      omen: { level: 10, quiet: 5, each: 0.1, most: 0.6, warning: 6 },
       x: 320, y: 140, start: { x: 320, y: 270 }, hp: 1000, damage: 18, stone: 0.55, cracked: 1.6, rockHit: 0.05, hitsToStagger: 2, stagger: 3.4, rocks: 7,
       lines: ['Not yet.', 'A little longer.', 'Long enough.'] }
   },

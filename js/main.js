@@ -121,6 +121,8 @@
     launch: () => tone(120, 300, 0.12, 'square', 0.08),
     shatter: () => tone(300, 50, 0.2, 'square', 0.05),
     sheltered: () => tone(700, 1100, 0.12, 'triangle', 0.06),
+    omen: () => { tone(48, 26, 1.6, 'square', 0.1); tone(36, 60, 1.8, 'sawtooth', 0.06); },
+    lastLeaf: () => tone(392, 784, 0.5, 'triangle', 0.07),
     tremor: () => { tone(70, 24, 0.7, 'square', 0.1); tone(45, 20, 0.9, 'sawtooth', 0.07); },
     speak: () => tone(70, 55, 0.9, 'sawtooth', 0.07),
     boss: () => { tone(40, 90, 1.4, 'sawtooth', 0.09); tone(60, 45, 1.8, 'square', 0.04); },
@@ -227,9 +229,9 @@
     freeze: e => burst(e.x, e.y, ['#d6f1ff', '#fff'], 12, 70),
     heal: e => burst(e.x, e.y, ['#a9e36b'], 6, 40),
     empty: e => pop(e, 'arrow', true, 0.6),
-    tired: e => { if (performance.now() - puffed > 900) { puffed = performance.now(); pop(e, 'breath', true, 0.7); } },
+    tired: e => { puffAt = performance.now() / 1000; if (performance.now() - puffed > 900) { puffed = performance.now(); pop(e, 'breath', true, 0.7); } },
     noTarget: e => pop(e, 'target', true, 0.7),
-    noMana: e => pop(e, 'mana', true, 0.7),
+    noMana: e => { dryAt = performance.now() / 1000; pop(e, 'mana', true, 0.7); },
     move: e => pop({ x: e.x, y: e.y - 8 }, e.id),
     stolen: e => { burst(e.x, e.y, ['#f7d86c', '#c08cf5'], 12, 90); pop(e, 'mana', true); },
     refund: e => { burst(e.x, e.y, ['#c08cf5', '#f7d86c'], 24, 120); pop(e, 'mana'); },
@@ -245,6 +247,8 @@
     sheltered: e => pop(e, 'guard'),
     tremor: () => { shake = 10; },
     boss: e => { shake = 9; banner(DATA.bosses[e.id].name, 'Hit the boulders into him, and hide behind them'); note1.life = 4.5; },
+    omen: e => { shake = 9; banner('The ground is shaking', `${DATA.bosses[e.id].name.split(' ')[0]} is coming, and there’s no turning him away`); note1.life = 5; },
+    lastLeaf: e => { shake = 7; burst(e.x, e.y, ['#a9e36b', '#f7d86c', '#ffffff'], 40, 150); banner('Your last leaf holds', `It grows back in ${DATA.blessings.last.each} waves`); },
     speak: e => { shake = 8; speech = { x: e.x, y: e.y + 62, text: e.text, life: 2.6 }; },
     felled: e => {
       const star = DATA.stars[DATA.bosses[e.id].star];
@@ -616,10 +620,49 @@
     text = String(text).replace(/f(?=[fil])/g, 'f\u200c'); // The pixel font joins “fl” into something that reads as an A
     pen.strokeText(text, x, y); pen.fillStyle = col; pen.fillText(text, x, y);
   }
-  function meter(x, y, w, h, share, col, edge) {
-    pen.fillStyle = '#10181f'; pen.fillRect(x - edge, y - edge, w + edge * 2, h + edge * 2);
-    pen.fillStyle = '#4a2a3a'; pen.fillRect(x, y, w, h);
-    pen.fillStyle = col; pen.fillRect(x, y, w * Math.max(0, share), h);
+  // Remembers how full each bar was, so a blow can shake it and leave a pale strip where the health used to be.
+  const gauges = new WeakMap();
+  function gauge(who, key, share, dt) {
+    if (!gauges.has(who)) gauges.set(who, {});
+    const m = gauges.get(who)[key] ||= { at: share, ghost: share, hit: 0, wait: 0 };
+    if (share < m.at - 0.0005) { if (key === 'life') m.hit = Math.min(0.45, Math.max(m.hit, 0.2) + (m.at - share) * 1.5); if (m.wait <= 0) m.wait = 0.4; }
+    m.at = share; m.hit = Math.max(0, m.hit - dt); m.wait -= dt;
+    if (m.wait <= 0) m.ghost -= dt * Math.max(0.25, (m.ghost - share) * 4);
+    m.ghost = Math.max(share, m.ghost);
+    return m;
+  }
+  // [colour, highlight, shade]
+  const LIFE = { plain: ['#e8476f', '#ff8fa8', '#a82850'], burning: ['#ff8a2e', '#ffd07a', '#c24a12'], poisoned: ['#74c043', '#c4f08a', '#447a22'], withered: ['#a866d8', '#dcb2ff', '#6c3a96'],
+    chilled: ['#7cc6f2', '#dcf4ff', '#4585b5'], soaked: ['#4a92e0', '#a5d0ff', '#2b5c9e'], stunned: ['#e8bd3c', '#fff0a8', '#a47c1a'], tangled: ['#5f9d5a', '#a9d99a', '#38663a'] };
+  const ailing = e => LIFE[Object.keys(LIFE).find(k => k !== 'plain' && (k === 'stunned' ? e.state === 'stunned' : e[k] > 0))] || LIFE.plain;
+  // One chunky pixel bar. `hit` shakes it, `over` lays a second colour on top, such as a barrier.
+  function meter(x, y, w, h, m, cols, { text = '', size = h, over = 0, marks = [], tremble = 0 } = {}) {
+    const u = Math.max(1, Math.round(h / 9)), jolt = calm ? 0 : Math.max(m.hit * 9, tremble), now = performance.now() / 1000;
+    x = Math.round(x + Math.sin(now * 83) * jolt * u); y = Math.round(y + Math.cos(now * 97) * jolt * u * 0.6); w = Math.round(w); h = Math.round(h);
+    const part = (from, to, top, tall, col) => { const a = Math.round(w * Math.max(0, Math.min(1, from))), b = Math.round(w * Math.max(0, Math.min(1, to))); if (b > a) { pen.fillStyle = col; pen.fillRect(x + a, y + top, b - a, tall); } };
+    pen.fillStyle = '#10181f'; pen.fillRect(x - 2 * u, y - u, w + 4 * u, h + 2 * u); pen.fillRect(x - u, y - 2 * u, w + 2 * u, h + 4 * u);
+    part(0, 1, 0, h, '#35203a'); part(0, 1, 0, u, '#22142a');
+    part(m.at, m.ghost, 0, h, '#ffe9c4');
+    part(0, m.at, 0, h, cols[0]); part(0, m.at, 0, Math.max(u, Math.round(h * 0.28)), cols[1]); part(0, m.at, h - Math.max(u, Math.round(h * 0.22)), Math.max(u, Math.round(h * 0.22)), cols[2]);
+    if (over > 0) { part(0, over, 0, Math.max(u, Math.round(h * 0.45)), '#ffe9a8'); part(0, over, 0, u, '#ffffff'); }
+    for (const share of marks) { pen.fillStyle = '#10181f'; pen.fillRect(x + Math.round(w * share) - Math.ceil(u / 2), y, u, h); }
+    if (m.hit > 0.18) { pen.globalAlpha = Math.min(0.75, (m.hit - 0.18) * 3); part(0, m.at, 0, h, '#ffffff'); pen.globalAlpha = 1; }
+    if (text) label(text, x + w / 2, y + h / 2 + size * 0.35, size, '#ffffff');
+  }
+  // Your own three bars, in the corner of the screen
+  let dryAt = -9, puffAt = -9;
+  function drawMine(css, dt) {
+    const p = game.player, box = $('meters'), x = ($('hud').offsetLeft + box.offsetLeft) * css, y = ($('hud').offsetTop + box.offsetTop) * css, wide = box.offsetWidth * css, now = performance.now() / 1000;
+    const full = Items.maxHealth(game), mana = Items.maxMana(game), stamina = Items.maxStamina(game), share = Math.max(0, p.hp) / full, small = box.offsetWidth < 150;
+    const coin = (small ? 13 : 26) * css, left = x + coin + 5 * css, w = wide - coin - 7 * css, tall = (small ? 13 : 18) * css, thin = (small ? 7 : 12) * css, gap = (small ? 5 : 7) * css;
+    const row = (icon, at, h, m, cols, more) => { pen.imageSmoothingEnabled = false; pen.drawImage(Art.badge(icon), Math.round(x), Math.round(at + h / 2 - coin / 2), coin, coin); meter(left, at, w, h, m, cols, more); };
+    const life = gauge(p, 'life', share, dt), top = y + 2 * css;
+    const cols = p.burning > 0 ? LIFE.burning : p.slow > 0 ? LIFE.chilled : LIFE.plain, low = share < 0.25 && p.dead <= 0;
+    row('heart', top, tall, life, low && Math.sin(now * 9) > 0 && !calm ? [cols[1], '#ffffff', cols[0]] : cols, { text: small ? `${Math.ceil(Math.max(0, p.hp))}` : `${Math.ceil(Math.max(0, p.hp))} / ${full}`, size: tall * (small ? 0.85 : 0.78), over: p.barrier.t > 0 ? p.barrier.power / full : 0, tremble: low && running ? 0.7 : 0 });
+    const puffed = p.stamina < DATA.player.stamina.dash;
+    row('breath', top + tall + gap, thin, gauge(p, 'stamina', p.stamina / stamina, dt), puffed ? ['#8fa3bd', '#c9d6e6', '#5d6f88'] : ['#4aa8ff', '#a8d8ff', '#2a6cc0'], { text: small ? '' : `${Math.floor(p.stamina)}`, size: thin * 0.9, tremble: now - puffAt < 0.35 ? 2 : 0 });
+    const dry = now - dryAt < 0.45;
+    row('drop', top + tall + thin + gap * 2, thin, gauge(p, 'mana', p.mana / mana, dt), dry ? ['#ff5f86', '#ffb0c2', '#a82850'] : ['#a86bf0', '#dcbcff', '#6d3cb0'], { text: small ? '' : `${Math.floor(p.mana)}`, size: thin * 0.9, tremble: dry ? 2 : 0 });
   }
 
   function drawBars(dt) {
@@ -632,7 +675,7 @@
     const placed = [];
     for (const e of [...game.enemies].sort((a, b) => b.y - a.y)) {
       if (e.monarch || e.state === 'emerge') continue;
-      const off = wrongPlaces(e)[0], x = (e.x + off.x - cx) * k, y = (e.y + off.y - cy - top(e) - (e.kind === 'wickling' ? 7 : liftOf(e, 0))) * k, w = 62 * css, h = 6 * css;
+      const off = wrongPlaces(e)[0], x = (e.x + off.x - cx) * k, y = (e.y + off.y - cy - top(e) - (e.kind === 'wickling' ? 7 : liftOf(e, 0))) * k, w = 62 * css, h = Math.round(size * 0.92);
       if (x < -w || x > wide + w || y < 0 || y > high + 40) continue;
       const list = statuses(e), coin = badgeSize * css, tall = size * 1.5 + (list.length ? coin * 1.12 : 0) + h, span = 150 * css;
       let base = y;
@@ -643,19 +686,18 @@
       placed.push({ x, y: base, tall });
       let line = base - h - 2 * css;
       if (list.length) { badges(list, x, line + h - coin / 2, coin); line -= coin * 1.12; }
-      meter(x - w / 2, line, w, h, e.hp / e.maxHp, '#e8476f', 2 * css);
-      label(game.yard ? `${Math.ceil(e.hp)}` : `Lv ${e.level} ${mobName(e)} ${Math.ceil(e.hp)}`, x, line - 5 * css, size, e.tier ? DATA.rarities[e.tier].colour : '#ffffff');
+      meter(x - w / 2, line, w, h, gauge(e, 'life', e.hp / e.maxHp, dt), ailing(e), { text: `${Math.ceil(e.hp)}`, size: size * 0.88 });
+      if (e.kind !== 'dummy') label(`Lv ${e.level} ${mobName(e)}`, x, line - 5 * css, size, e.tier ? DATA.rarities[e.tier].colour : '#ffffff');
     }
     for (const [i, boss] of game.enemies.filter(e => e.monarch).entries()) {
-      const w = Math.min(wide * 0.62, 460 * css), x = wide / 2, y = (62 + i * 72) * css, big = size * 1.3;
+      const w = Math.min(wide * 0.62, 460 * css), x = wide / 2, y = ((over.clientWidth > 600 ? 82 : 60) + i * 78) * css, big = size * 1.3;
       label(boss.boss ? boss.name : `${boss.name}, ${mobName(boss)} Monarch`, x, y - 8 * css, big, boss.boss ? '#f7d86c' : DATA.rarities[boss.tier].colour, 'center', '"Pixelify Sans", monospace');
-      meter(x - w / 2, y, w, 11 * css, boss.hp / boss.maxHp, '#d8327f', 3 * css);
-      label(`${Math.ceil(boss.hp)} / ${boss.maxHp}`, x, y + 10 * css, size * 0.95, '#fff');
-      if (boss.boss) for (const share of [0.33, 0.66]) { pen.fillStyle = '#10181f'; pen.fillRect(x - w / 2 + w * share - css, y, 2 * css, 11 * css); }
-      badges([...(boss.boss ? [] : [{ id: 'trait_' + boss.trait, left: null }]), ...statuses(boss)], x, y + 29 * css, badgeSize * css);
+      meter(x - w / 2, y, w, 16 * css, gauge(boss, 'life', boss.hp / boss.maxHp, dt), ailing(boss), { text: `${Math.ceil(boss.hp)} / ${boss.maxHp}`, size: size, marks: boss.boss ? [0.33, 0.66] : [] });
+      badges([...(boss.boss ? [] : [{ id: 'trait_' + boss.trait, left: null }]), ...statuses(boss)], x, y + 36 * css, badgeSize * css);
     }
+    drawMine(css, dt);
     // A mark at the edge of the screen for every rift that's out of sight and still has mobs to send
-    if (!game.arena && !game.yard && (!game.queue || game.queue.length)) for (const r of game.rifts || []) {
+    if (!game.arena && !game.yard && !game.omen && (!game.queue || game.queue.length)) for (const r of game.rifts || []) {
       const x = (r.x - cx) * k, y = (r.y - cy) * k, pad = 20 * css;
       if (x > 0 && x < wide && y > 0 && y < high) continue;
       const a = Math.max(pad, Math.min(wide - pad, x)), b = Math.max(pad * 3.4, Math.min(high - pad, y)), s = (calm ? 8 : 8 + Math.sin(game.time * 5) * 1.5) * css;
@@ -709,6 +751,8 @@
       for (const [r, a] of [[22, 0.18], [15, 0.3], [8, 0.5]]) { ctx.globalAlpha = a; ctx.fillStyle = '#fff6c9'; ctx.beginPath(); ctx.ellipse(s.x, s.y, r + Math.sin(t * 3) * 1.5, r * 0.6, 0, 0, 7); ctx.fill(); }
       ctx.globalAlpha = 1;
     }
+    const goal = game.lesson && Lessons.spot(game);
+    if (goal) for (const [size, a] of [[20, 0.2], [14, 0.32], [7, 0.55]]) { ctx.globalAlpha = a; ctx.fillStyle = '#fff6c9'; ctx.beginPath(); ctx.ellipse(goal.x, goal.y, size + (calm ? 0 : Math.sin(t * 4) * 1.5), size * 0.6, 0, 0, 7); ctx.fill(); ctx.globalAlpha = 1; }
     for (const w of game.waves) for (const [col, wide] of [['#ff5c5c', 7], ['#ffd6a0', 2]]) { ctx.strokeStyle = col; ctx.lineWidth = wide; ctx.globalAlpha = 0.75; ctx.beginPath(); ctx.arc(w.x, w.y, w.r, 0, 7); ctx.stroke(); ctx.globalAlpha = 1; }
 
     for (const o of game.puddles) {
@@ -800,7 +844,7 @@
     ctx.globalAlpha = 1;
 
     [
-      ...(game.arena || game.yard ? [] : (game.rifts || []).map(r => ({ y: r.y + 18, f: () => drawRift(r, calm ? 0 : t) }))),
+      ...(game.arena || game.yard || game.omen ? [] : (game.rifts || []).map(r => ({ y: r.y + 18, f: () => drawRift(r, calm ? 0 : t) }))),
       ...game.rocks.map(o => ({ y: o.y, f: () => { const rock = Art.boulder(o.hp < 2); shadow(o.x, o.y + 9, 12); ctx.drawImage(rock, Math.round(o.x - 15), Math.round(o.y - 15 - (o.fly ? 5 : 0))); } })),
       { y: p.y, f: () => { drawPlayer(p, t); if (p.dead <= 0) alight(p, t, 12, 8); } },
       ...(game.guest ? [{ y: game.guest.y, f: () => drawGuest(game.guest, t) }] : []),
@@ -957,17 +1001,19 @@
 
   function areasHtml() {
     const cards = Object.entries(DATA.bosses).map(([id, b]) => {
-      const open = Rules.isOpen(game, id), here = game.arena === id;
-      const foot = here ? 'You are here' : open ? `${game.stars[b.star] ? 'Beaten. Fight again' : 'Fight'} at level ${Rules.bossLevel(game, id)}, to suit your gear` : `Reach wave ${b.needs.wave} in ${DATA.areas[b.needs.area].name} to open`;
-      return `<button data-boss="${id}" class="boss ${here ? 'here' : open ? '' : 'shut'}" aria-disabled="${!open || here}"><img src="${bossUrl(id)}" alt=""><b>${b.name}</b><span>${b.text}. Holds the ${DATA.stars[b.star].name}: ${DATA.stars[b.star].text.toLowerCase()}.</span><em>${foot}</em></button>`;
+      const here = game.arena === id, coming = game.omen === id, due = Items.mobLevel(game) >= b.omen.level;
+      const foot = here ? 'He is here' : coming ? 'He is on his way' : due ? `Turns up between waves, at level ${Rules.bossLevel(game, id)} to suit your gear. You can’t turn him away` : `Comes looking for you once mobs reach level ${b.omen.level}`;
+      return `<div class="boss ${here || coming ? 'here' : due || game.stars[b.star] ? '' : 'shut'}"><img src="${bossUrl(id)}" alt=""><b>${b.name}</b><span>${b.text}. Holds the ${DATA.stars[b.star].name}: ${DATA.stars[b.star].text.toLowerCase()}.</span><em>${foot}</em></div>`;
     }).join('');
     return cards + Object.entries(DATA.areas).map(([id, a]) => {
       const open = Rules.isOpen(game, id), here = id === game.area && !game.arena, wave = id === game.area ? game.wave : game.progress[id].wave;
       const foot = open ? `Wave ${wave}, level ${a.level + wave - 1} mobs${here ? '. You are here' : ''}` : `Reach wave ${a.needs.wave} in ${DATA.areas[a.needs.area].name} to open`;
-      return `<button data-area="${id}" class="${here ? 'here' : open ? '' : 'shut'}" aria-disabled="${!open || here}"><img src="${areaUrl(id)}" alt=""><b>${a.name}</b><span>${a.text}. Starts at level ${a.level}.</span><em>${foot}</em></button>`;
+      return `<button data-area="${id}" class="${here ? 'here' : open ? '' : 'shut'}" aria-disabled="${!open || here || !!(game.arena && game.omen)}"><img src="${areaUrl(id)}" alt=""><b>${a.name}</b><span>${a.text}. Starts at level ${a.level}.</span><em>${foot}</em></button>`;
     }).join('');
   }
 
+  const cap = s => s[0].toUpperCase() + s.slice(1);
+  const maker = { fresh() {} }; // Filled in by the tree maker, where there is one
   const symbols = it => `<span class="syms">${it.trees.map(t => `<img src="${symbolUrl(t.id)}" alt="" class="${t.done ? '' : 'dim'}">`).join('')}</span>`;
   const tint = it => DATA.rarities[it.rarity].colour;
   const leavesText = n => `${n} ${n === 1 ? 'leaf' : 'leaves'}`;
@@ -1035,24 +1081,70 @@
       ${treesHtml(it)}`;
   }
 
-  function shopHtml() {
-    const full = !game.slots.includes(null) && Items.bag(game).length >= DATA.loot.bag;
-    const offers = Object.entries(DATA.blessings).map(([k, b]) => {
-      const n = game.blessings[k], cost = b.cost(n), done = n >= b.max;
-      return { act: 'bless', v: k, name: b.name, text: b.text, can: !done && game.leaves >= cost, foot: done ? `${n}/${b.max}, complete` : `${cost} leaves (${n}/${b.max})` };
-    });
-    offers.push({ act: 'cache', v: '', name: 'Leaf cache', text: full ? 'Your bag is full' : `A random item, ${Items.bestTier(game) > 1 ? `rare to ${DATA.rarities[Items.bestTier(game)].name.toLowerCase()}. Beat higher mob tiers for better` : 'always rare. Beat epic mobs for better'}`, can: !full && game.leaves >= DATA.leafCost.cache, foot: `${DATA.leafCost.cache} leaves` });
-    return offers.map(o => `<button class="${o.can ? 'can' : ''}" data-act="${o.act}" data-v="${o.v}" aria-disabled="${!o.can}"><b>${o.name}</b><span>${o.text}</span><em>${o.foot}</em></button>`).join('');
+  // ---------- Leaf shop ----------
+  const GIFT_ICONS = { heart: 'heart', quick: 'haste', sap: 'heal', dew: 'dew', spring: 'root', wind: 'breath', bark: 'bark', fruit: 'fruit', bough: 'bough', reach: 'canopy', last: 'leaf' };
+  const CACHE_ICONS = { any: 'leaf', weapon: 'might', armour: 'guard', magic: 'mana' };
+  const badgeUrl = id => icons[`badge${id}`] ||= Art.badge(id).toDataURL();
+  const bagFull = () => !game.slots.includes(null) && Items.bag(game).length >= DATA.loot.bag;
+  const price = (cost, can) => `<em class="price ${can ? '' : 'short'}"><img src="${badgeUrl('leaf')}" alt="">${cost}<span class="sr"> leaves</span></em>`;
+  function drawShop() {
+    if (!$('grove').open) return;
+    const was = document.activeElement?.closest('#grove') ? { ...document.activeElement.dataset } : null, best = Items.bestTier(game), full = bagFull();
+    $('purse2').innerHTML = `<img src="${badgeUrl('leaf')}" alt="">${leavesText(game.leaves)}`;
+    $('shop').innerHTML = Object.entries(DATA.blessings).map(([k, b]) => {
+      const n = game.blessings[k], cost = b.cost(n), done = n >= b.max, can = !done && game.leaves >= cost;
+      return `<button class="gift ${done ? 'done' : can ? 'can' : ''}" data-gift="${k}" aria-disabled="${!can}" style="--c:${Art.badgeTint(GIFT_ICONS[k])}"><i class="gem"><img src="${badgeUrl(GIFT_ICONS[k])}" alt=""></i><b>${b.name}</b><span>${b.text}</span>
+        <u class="pips" role="img" aria-label="${n} of ${b.max} grown">${Array.from({ length: b.max }, (_, i) => `<s class="${i < n ? 'on' : ''}"></s>`).join('')}</u>${done ? '<em class="price">Fully grown</em>' : price(cost, can)}</button>`;
+    }).join('');
+    $('cacheNote').textContent = full ? 'Your bag is full, so make some room first.' : `Rare${best > 1 ? ` to ${DATA.rarities[best].name.toLowerCase()}` : ''}. Beat higher tiers of mob to find better things inside.`;
+    $('caches').innerHTML = Object.entries(DATA.caches).map(([k, c]) => { const can = !full && game.leaves >= c.cost; return `<button class="gift ${can ? 'can' : ''}" data-cache="${k}" aria-disabled="${!can}" style="--c:${Art.badgeTint(CACHE_ICONS[k])}"><i class="gem box"><img src="${badgeUrl(CACHE_ICONS[k])}" alt=""></i><b>${c.name}</b><span>${c.text}</span>${price(c.cost, can)}</button>`; }).join('');
+    if (was) [...$('grove').querySelectorAll('button')].find(b => was.gift ? b.dataset.gift === was.gift : was.cache && b.dataset.cache === was.cache)?.focus({ preventScroll: true });
   }
+  // Yggdrasil itself. It blossoms a little more with every gift you've bought.
+  let sparks = [];
+  function drawGrove(t) {
+    if (!$('grove').open) return;
+    const x = $('world').getContext('2d'), r = (k, a, b, w, h) => { x.fillStyle = k; x.fillRect(Math.round(a), Math.round(b), Math.round(w), Math.round(h)); }, noise = Art.noise;
+    ['#0d2030', '#102a38', '#143641', '#19434a', '#205253'].forEach((k, i) => r(k, 0, i * 20, 320, 21));
+    for (let i = 0; i < 34; i++) if (calm || (t * 0.6 + noise(i, 9)) % 1 < 0.75) r('#cfeee0', noise(i, 1) * 320, noise(i, 2) * 52, 1, 1);
+    for (let i = 0; i < 9; i++) { x.globalAlpha = 0.05; x.fillStyle = '#d8ffb0'; x.beginPath(); x.ellipse(160, 40, 150 - i * 13, 58 - i * 5, 0, 0, 7); x.fill(); } x.globalAlpha = 1;
+    r('#173a33', 0, 88, 320, 12); for (let i = 0; i < 64; i++) r(i % 3 ? '#2c5f42' : '#4f8a4c', i * 5, 87 - noise(i, 3) * 3, 3, 3);
+    // Trunk, roots and boughs
+    for (let y = 34; y < 92; y++) { const w = 13 + Math.max(0, y - 72) ** 1.45 * 0.55 + Math.max(0, 46 - y) * 0.5, sway = Math.sin(y * 0.16) * 1.6; r('#3c2620', 160 - w + sway - 1, y, w * 2 + 2, 1); r('#74503a', 160 - w + sway, y, w * 2, 1); r('#9a6d4a', 160 - w * 0.8 + sway, y, w * 0.45, 1); if (y % 5 < 2) r('#573a2c', 162 + sway, y, w * 0.5, 1); }
+    for (const side of [-1, 1]) for (let i = 0; i < 74; i++) { const y = 46 - i * 0.34 + Math.sin(i * 0.12) * 3, w = 6 - i * 0.055; r('#3c2620', 160 + side * (8 + i) - 1, y - 1, 3, w + 2); r('#74503a', 160 + side * (8 + i), y, 2, w); }
+    for (let i = 0; i < 150; i++) {
+      const a = noise(i, 5) * 6.28, d = Math.sqrt(noise(i, 6)), px = 160 + Math.cos(a) * d * 128, py = 25 + Math.sin(a) * d * 21 + (calm ? 0 : Math.sin(t * 1.1 + px * 0.05) * 1.2), s = 7 + noise(i, 7) * 9;
+      const k = py < 18 ? ['#6fae4e', '#a9e36b'] : py < 30 ? ['#4f8a46', '#7fbf56'] : ['#356640', '#4f8a46'];
+      r(k[0], px - s / 2, py - s / 3, s, s * 0.62); r(k[1], px - s / 2 + 1, py - s / 3, s - 4, 2);
+    }
+    // One blossom for every gift
+    const list = Object.entries(DATA.blessings).flatMap(([k]) => Array(game.blessings[k]).fill(Art.badgeTint(GIFT_ICONS[k])));
+    list.forEach((col, i) => { const a = noise(i, 15) * 6.28, d = Math.sqrt(noise(i, 16)) * 0.92, px = 160 + Math.cos(a) * d * 120, py = 25 + Math.sin(a) * d * 19, glow = calm ? 0.3 : 0.22 + Math.sin(t * 2 + i) * 0.1; x.globalAlpha = glow; r(col, px - 3, py - 3, 7, 7); x.globalAlpha = 1; r(col, px - 1, py - 1, 3, 3); r('#ffffff', px, py, 1, 1); });
+    if (!calm) for (let i = 0; i < 16; i++) { const f = (t * (0.06 + noise(i, 11) * 0.05) + noise(i, 12)) % 1; r(i % 4 ? '#a9e36b' : '#f7d86c', noise(i, 13) * 320 + Math.sin(t + i) * 8, 30 + f * 62, Math.sin(t * 3 + i) > 0 ? 3 : 2, 2); }
+    sparks = sparks.filter(s => (s.life -= 1 / 60) > 0);
+    for (const s of sparks) { s.x += s.vx / 60; s.y += s.vy / 60; s.vy += 1; r(s.col, s.x, s.y, 2, 2); }
+  }
+  function openShop() {
+    if (running) pause();
+    if (!$('grove').open) $('grove').showModal();
+    $('groveList').scrollTop = 0;
+    drawShop();
+  }
+  $('shopBtn').addEventListener('click', openShop);
+  $('visit').addEventListener('click', openShop);
+  $('grove').addEventListener('click', e => {
+    const b = e.target.closest('button');
+    if (!b || b.getAttribute('aria-disabled') === 'true') return;
+    if (b.dataset.shut) return $('grove').close();
+    if (b.dataset.cache) return openChest(b.dataset.cache);
+    if (!Items.bless(game, b.dataset.gift)) return;
+    SOUND.buy(); writeStore(); refresh();
+    if (!calm) for (let i = 0; i < 30; i++) sparks.push({ x: 160 + (Math.random() - 0.5) * 200, y: 20 + Math.random() * 20, vx: Math.random() * 60 - 30, vy: Math.random() * -50, life: 0.5 + Math.random() * 0.6, col: ['#fff6c9', Art.badgeTint(GIFT_ICONS[b.dataset.gift])][i % 2] });
+  });
 
-  // Bars and cooldowns move every frame, so they skip the HTML rebuild.
-  const fill = (id, share) => { $(id).firstElementChild.style.width = `${Math.max(0, Math.min(1, share)) * 100}%`; };
+  // Cooldowns move every frame, so they skip the HTML rebuild.
   function refreshBars() {
-    const p = game.player, k = DATA.player;
-    fill('life', p.hp / Items.maxHealth(game));
-    fill('stamina', p.stamina / Items.maxStamina(game));
-    fill('mana', p.mana / Items.maxMana(game));
-    $('stamina').classList.toggle('low', p.stamina < k.stamina.dash);
+    const p = game.player;
     for (const b of $('bar').querySelectorAll('.magic')) {
       const it = Items.find(game, game.slots[b.dataset.slot]);
       if (!it) continue;
@@ -1094,8 +1186,8 @@
     const locked = DATA.slots.more[game.slots.length - DATA.slots.start], runSlot = DATA.run.slots[game.slots.length - DATA.slots.start];
     $('nextSlot').textContent = game.run ? (runSlot ? `Slot ${game.slots.length + 1} opens on floor ${runSlot}.` : '') : locked ? `Slot ${game.slots.length + 1} opens at wave ${locked.wave} in ${DATA.areas[locked.area].name}.` : '';
     $('purse').textContent = leavesText(game.leaves);
-    $('shop').innerHTML = shopHtml();
-    $('areas').hidden = $('maker').hidden = $('treeBtn').hidden = $('reset').hidden = !!game.run;
+    drawShop();
+    for (const id of ['areas', 'maker', 'treeBtn', 'reset', 'learnBtn']) if ($(id)) $(id).hidden = !!game.run;
     if (!game.run) $('areaList').innerHTML = areasHtml();
     $('challenge').innerHTML = runHtml();
     showChoices();
@@ -1107,7 +1199,7 @@
   $('bar').addEventListener('pointerdown', e => { const b = e.target.closest('button'); if (!b || !running) return; usingMouse = false; useSlot(+b.dataset.slot); });
   $('areaList').addEventListener('click', e => {
     const b = e.target.closest('button');
-    if (!b || b.getAttribute('aria-disabled') === 'true' || !(b.dataset.boss ? Rules.fight(game, b.dataset.boss) : Rules.travel(game, b.dataset.area))) return;
+    if (!b || b.getAttribute('aria-disabled') === 'true' || !Rules.travel(game, b.dataset.area)) return;
     handleEvents(); writeStore(); refresh(); start();
   });
   // Nothing is broken down in bulk until every item has been listed. Pressing one spares it.
@@ -1138,13 +1230,16 @@
   // ---------- Leaf caches ----------
   // The item is already in the bag before the lid moves, so closing the box early never loses it.
   let chest = null;
-  function openChest() {
-    const it = Items.openCache(game, roll);
+  function openChest(kind) {
+    const it = Items.openCache(game, roll, kind);
     if (!it) return refresh();
+    showChest(it, kind);
+  }
+  function showChest(it, kind) {
     chosen = it.id; writeStore();
     const box = $('cache');
     // Better finds rattle for longer.
-    chest = { it, from: performance.now(), opens: 0.9 + it.rarity * 0.18, heard: 0, open: false, told: false, bits: [] };
+    chest = { it, kind, from: performance.now(), opens: 0.9 + it.rarity * 0.18, heard: 0, open: false, told: false, bits: [] };
     box.style.removeProperty('--r');
     box.innerHTML = '<canvas width="128" height="104" aria-hidden="true"></canvas><div id="found" aria-live="polite"></div>';
     if (!box.open) box.showModal();
@@ -1152,10 +1247,10 @@
     requestAnimationFrame(chestFrame);
   }
   function tellChest() {
-    const { it } = chest, full = !game.slots.includes(null) && Items.bag(game).length >= DATA.loot.bag, can = !full && game.leaves >= DATA.leafCost.cache;
+    const { it, kind } = chest, cost = DATA.caches[kind]?.cost, can = !bagFull() && game.leaves >= cost;
     chest.told = true;
     $('found').innerHTML = `<h2>${Items.label(it)}</h2><p>${Items.isEthereal(it) ? `${Items.plain(it)}, level` : 'Level'} ${it.level}, gear score ${Items.score(it)}</p>
-      <div class="acts"><button data-chest="again" ${can ? '' : 'disabled'}>Open another for ${DATA.leafCost.cache} leaves</button><button data-chest="done">Take it</button></div>`;
+      <div class="acts">${kind ? `<button data-chest="again" ${can ? '' : 'disabled'}>Open another for ${cost} leaves</button>` : ''}<button data-chest="done">Take it</button></div>`;
     $('found').querySelector('[data-chest=done]').focus({ preventScroll: true });
     refresh();
   }
@@ -1222,7 +1317,7 @@
   }
   $('cache').addEventListener('click', e => {
     const b = e.target.closest('[data-chest]');
-    if (b?.dataset.chest === 'again') return openChest();
+    if (b?.dataset.chest === 'again') return openChest(chest.kind);
     if (b) return $('cache').close();
     // A press anywhere else skips ahead to the opening.
     if (chest && !chest.told) chest.from = Math.min(chest.from, performance.now() - chest.opens * 1000);
@@ -1236,11 +1331,6 @@
     if (!b || b.getAttribute('aria-disabled') === 'true') return;
     if (running) pause();
     const v = b.dataset.v in DATA.parts ? b.dataset.v : +b.dataset.v;
-    if (b.dataset.act === 'bless' || b.dataset.act === 'cache') {
-      if (b.dataset.act === 'cache') return openChest();
-      if (Items.bless(game, b.dataset.v)) { SOUND.buy(); writeStore(); }
-      return refresh();
-    }
     if (b.dataset.act === 'clear') { sure = null; spared.clear(); drawDoomed(); $('doomed').showModal(); return; }
     if (b.dataset.act !== 'scrap') sure = null;
     const did = {
@@ -1283,7 +1373,7 @@
     game = next; TreeMaker.install(game.run ? [] : game.custom);
     chosen = null; note1.life = 0; speech = null; bits = []; words = [];
     cam.x = game.player.x - W / 2; cam.y = game.player.y - H / 2;
-    newDraft(); refresh();
+    maker.fresh(); refresh();
   }
   // One challenge code hides a secret, written on the floor where you start. The words are scrambled so that reading the code doesn't spoil it.
   const SECRET = JSON.parse(atob('WyJXSE9NQURFTUUiLCAiRHJlYW1lZCB1cCBieSIsICJMRVRUVUNFIiwgIk1haW4gY29kZXIiLCAiQ0xBVURFIl0='));
@@ -1602,13 +1692,14 @@
     $('stage').scrollIntoView({ block: 'start', behavior: calm ? 'auto' : 'smooth' });
   }
   function leaveYard() {
-    const home = away;
-    document.body.classList.remove('inYard');
+    const home = away, lesson = !!game.lesson;
+    document.body.classList.remove('inYard'); $('coach').hidden = true;
     use(home); away = null; lastUi = lastHud = lastAlmanac = '';
     pause(); refresh(); drawAlmanac();
-    $('almanac').scrollIntoView();
+    (lesson ? $('stage') : $('almanac')).scrollIntoView({ block: lesson ? 'nearest' : 'start' });
   }
   function drawYard() {
+    if (game.lesson) { $('yard').innerHTML = ''; return; }
     if (!away || !trying) return;
     const { type, tree, power } = trying, k = DATA.types[type], it = game.items.at(-1), seen = away.seen;
     const choice = (id, label, list, value, name) => `<label>${label}<select data-yard="${id}"><option value="">None</option>${list.map(v => `<option value="${v}" ${v === value ? 'selected' : ''}>${name(v)}</option>`).join('')}</select></label>`;
@@ -1624,6 +1715,50 @@
     if (act === 'spar') { game.yard.spar = !game.yard.spar; drawYard(); start(); }
   });
   $('yard').addEventListener('change', e => enterYard({ ...trying, [e.target.dataset.yard]: e.target.value || undefined }));
+  // ---------- Tutorial ----------
+  const slim = matchMedia('(max-width:640px) and (orientation:portrait)');
+  const placeCoach = () => slim.matches ? $('stage').after($('coach')) : $('cover').before($('coach'));
+  slim.addEventListener('change', placeCoach); placeCoach();
+  function learn() {
+    const home = away || game;
+    if (home.run) return;
+    const g = Lessons.begin({ ...home.look });
+    trying = null; hits = [];
+    use(g); away = home;
+    document.body.classList.add('inYard');
+    drawYard(); drawCoach(); start();
+  }
+  function drawCoach(cheer) {
+    const s = Lessons.now(game), l = game.lesson, touch = matchMedia('(pointer:coarse)').matches;
+    $('coach').hidden = !s;
+    if (!s) return;
+    $('coach').className = cheer ? 'cheer' : '';
+    $('coach').innerHTML = `<div class="row"><b>${s.title}</b><span>${l.at + 1} of ${Lessons.STEPS.length}</span></div><p>${s.text(touch)}</p>
+      <div class="row"><u class="pips" role="img" aria-label="${l.got} of ${s.need} done">${Array.from({ length: s.need }, (_, i) => `<s class="${i < l.got ? 'on' : ''}"></s>`).join('')}</u>${s.button && !cheer ? `<button data-coach="unlock">${s.button}</button>` : ''}<button data-coach="leave">Leave</button></div>`;
+  }
+  $('coach').addEventListener('click', e => {
+    const act = e.target.closest('button')?.dataset.coach;
+    if (act === 'leave') leaveYard();
+    if (act === 'unlock') buyNext();
+  });
+  function teach(dt) {
+    const what = Lessons.step(game, game.events, dt);
+    if (what === 'more') { tone(520, 700, 0.08, 'triangle', 0.05); drawCoach(); }
+    if (what === 'done') { [0, 4, 7].forEach((n, i) => setTimeout(() => tone(523 * 2 ** (n / 12), 523 * 2 ** (n / 12), 0.2, 'triangle', 0.06), 80 * i)); drawCoach(true); }
+    if (what === 'next') drawCoach();
+    if (what === 'end') graduate();
+  }
+  // The first time through ends with a rare item. After that, it's just practice.
+  function graduate() {
+    leaveYard();
+    if (game.taught) { banner('Still got it', 'You already have your gift from the first time'); return start(); }
+    const types = Object.keys(DATA.types), it = Items.make(game.nextItem++, types[Math.floor(Math.random() * types.length)], 1, Items.dropLevel(game, roll), roll);
+    if (!Items.take(game, it)) game.items.push(it);
+    game.taught = true; $('learn').hidden = true; writeStore(); refresh();
+    showChest(it);
+  }
+  $('learnBtn').addEventListener('click', learn);
+  $('learn').addEventListener('click', learn);
   // Damage over the last four seconds, or since the first hit if that was sooner
   function measure() {
     if (!hits.length) return;
@@ -1645,116 +1780,18 @@
   ];
   $('guide').innerHTML = GUIDE.map(([id, name, text]) => `<li><img src="${Art.badge(id).toDataURL()}" alt=""><span><b>${name}</b> ${text}</span></li>`).join('');
 
-  // ---------- Tree maker ----------
-  let draft = null, treeNote = '';
-  const START = [
-    { name: 'Warm up', trigger: 'passive', effect: { damage: 0.1 } }, { name: '', trigger: 'passive', effect: {} }, { name: '', trigger: 'passive', effect: {} }, { name: '', trigger: 'passive', effect: {} }, { name: '', trigger: 'passive', effect: {} }
-  ];
-  function newDraft() { draft = { id: null, ...TreeMaker.clean({ type: 'sword', name: 'My first tree', element: 'Mind', ups: START }, 0), id: null }; treeNote = ''; drawMaker(); }
-  const cap = s => s[0].toUpperCase() + s.slice(1);
-  const pick = (key, label, options, value, more = '') => `<label>${label}<select data-key="${key}" ${more}>${options.map(([v, name]) => `<option value="${v}" ${v === value ? 'selected' : ''}>${name}</option>`).join('')}</select></label>`;
-  const number = (key, f, value) => { const by = f.unit === '%' ? 100 : 1; return `<label>${f.label}${f.unit ? `, ${f.unit}` : ''}<input type="number" data-key="${key}" min="${f.min}" max="${f.max}" step="${f.step || 1}" value="${+(value * by).toFixed(1)}"></label>`; };
-
-  function upgradeForm(u, n) {
-    const T1 = TreeMaker.TRIGGERS, type = draft.type, passive = u.trigger === 'passive', key = passive ? Object.keys(u.effect)[0] : u.effect.type;
-    const what = passive ? TreeMaker.passivesFor(type).map(p => [p, TreeMaker.PASSIVES[p].name]) : TreeMaker.effectsFor(type, u.trigger).map(p => [p, TreeMaker.EFFECTS[p].name]);
-    const c = u.condition || {}, when = c.every ? 'every' : c.targetHas || '';
-    const fields = passive ? number('amount', TreeMaker.PASSIVES[key], u.effect[key]) : Object.entries(TreeMaker.EFFECTS[key].fields).map(([f, rule]) => rule.options ? pick(`f_${f}`, rule.label, rule.options.map(o => [o, cap(o)]), u.effect[f]) : number(`f_${f}`, rule, u.effect[f])).join('');
-    const only = passive || T1[u.trigger].cast ? '' : pick('only', 'But only', [['', 'Every time'], ['every', 'Once every few times'], ...(T1[u.trigger].target ? TreeMaker.STATUS.map(s => [s, `If the enemy is ${s}`]) : [])], when);
-    return `<fieldset data-n="${n}"><legend>Upgrade ${n + 1} <small>${DATA.costs[n]} XP</small></legend><label>Name<input data-key="name" maxlength="24" value="${esc(u.name)}"></label>
-      ${pick('trigger', 'When', TreeMaker.triggersFor(type).map(t => [t, T1[t].name]), u.trigger)}${pick('what', 'What happens', what, key)}${fields}${only}${c.every ? number('every', { label: 'How often', min: 2, max: 20 }, c.every) : ''}<p>${esc(u.text)}</p></fieldset>`;
-  }
-  const esc = s => s.replace(/[&<>"]/g, c => `&#${c.charCodeAt(0)};`);
-
-  function drawMaker() {
-    const mine = game.custom, was = document.activeElement?.closest('#makerForm') && [document.activeElement.closest('fieldset')?.dataset.n, document.activeElement.dataset.key];
-    $('mine').innerHTML = mine.map(t => `<button data-make="edit" data-v="${t.id}" class="${t.id === draft.id ? 'on' : ''}"><img src="${elementUrl(t.element)}" alt="">${esc(t.name)}</button>`).join('') + `<button data-make="new" ${mine.length >= TreeMaker.max ? 'disabled' : ''}>New tree</button>`;
-    $('makerForm').innerHTML = `<div class="treeTop"><label>Tree name<input data-key="name" maxlength="24" value="${esc(draft.name)}"></label>${pick('type', 'For', Object.entries(DATA.types).map(([id, k]) => [id, cap(k.name)]), draft.type, draft.id ? 'disabled' : '')}${pick('element', 'Element', TreeMaker.ELEMENTS.map(e => [e, e]), draft.element)}</div>
-      <div class="upForms">${draft.ups.map(upgradeForm).join('')}</div>
-      <div class="acts"><button data-make="save">Save tree</button><button data-make="try">Save and try it, fully unlocked</button><button data-make="code">Copy as code</button>${draft.id ? `<button data-make="delete">${sure === draft.id ? 'Really delete it?' : 'Delete'}</button>` : ''}</div><p role="status">${esc(treeNote)}</p>`;
-    if (was) (was[0] === undefined ? $('makerForm').querySelector(`.treeTop [data-key="${was[1]}"]`) : $('makerForm').querySelector(`[data-n="${was[0]}"] [data-key="${was[1]}"]`))?.focus({ preventScroll: true });
-  }
-
-  // Rebuilds the draft from the form, letting the tree maker correct anything out of range.
-  function readForm() {
-    const top = k => $('makerForm').querySelector(`.treeTop [data-key="${k}"]`).value;
-    const ups = [...$('makerForm').querySelectorAll('fieldset')].map((f, n) => {
-      const get = k => f.querySelector(`[data-key="${k}"]`)?.value, old = draft.ups[n], trigger = get('trigger'), what = get('what'), effect = {}, passive = trigger === 'passive';
-      const same = passive === (old.trigger === 'passive') && what === (passive ? Object.keys(old.effect)[0] : old.effect.type);
-      if (passive) { const rule = TreeMaker.PASSIVES[what]; effect[what] = rule && same ? parseFloat(get('amount')) / (rule.unit === '%' ? 100 : 1) : NaN; }
-      else {
-        effect.type = what;
-        if (same) for (const [k, rule] of Object.entries(TreeMaker.EFFECTS[what].fields)) effect[k] = rule.options ? get(`f_${k}`) : parseFloat(get(`f_${k}`)) / (rule.unit === '%' ? 100 : 1);
-      }
-      const only = get('only'), condition = only === 'every' ? { every: parseFloat(get('every')) || 3 } : only ? { targetHas: only } : undefined;
-      return { name: get('name'), trigger, effect, condition };
-    });
-    draft = { ...TreeMaker.clean({ type: top('type'), name: top('name'), element: top('element'), ups }, 0), id: draft.id };
-  }
-  function saveDraft() {
-    if (!draft.id) {
-      if (game.custom.length >= TreeMaker.max) { treeNote = `You can keep ${TreeMaker.max} trees. Delete one first.`; return false; }
-      let n = 1;
-      while (game.custom.some(t => t.id === `my${n}`)) n++;
-      draft.id = `my${n}`;
-      game.custom.push(draft);
-    } else game.custom[game.custom.findIndex(t => t.id === draft.id)] = draft;
-    TreeMaker.install(game.custom);
-    treeNote = `Saved. New ${DATA.types[draft.type].name} drops can now come with ${draft.name}.`;
-    writeStore();
-    return true;
-  }
-  $('makerForm').addEventListener('change', () => { readForm(); sure = null; treeNote = draft.id ? 'Changed. Save to keep it.' : ''; drawMaker(); });
-  $('makerForm').addEventListener('submit', e => e.preventDefault());
-  $('maker').addEventListener('pointerdown', () => running && pause());
-  $('maker').addEventListener('click', async e => {
-    const b = e.target.closest('[data-make]');
-    if (!b) return;
-    const act = b.dataset.make;
-    if (act === 'new') { newDraft(); return; }
-    if (act === 'edit') { draft = structuredClone(game.custom.find(t => t.id === b.dataset.v)); treeNote = ''; drawMaker(); return; }
-    readForm();
-    if (act === 'save') { saveDraft(); draft = structuredClone(draft); }
-    if (act === 'try' && saveDraft()) {
-      const it = Items.practice(game, draft.id);
-      draft = structuredClone(draft);
-      if (!it) treeNote = 'Your bag is full. Break something down first.';
-      else { writeStore(); openGear(); chosen = it.id; }
-    }
-    if (act === 'code') {
-      const code = TreeMaker.code(draft);
-      try { await navigator.clipboard.writeText(code); treeNote = 'Copied. Paste it into DATA.trees in js/trees.js.'; } catch { $('code').value = code; treeNote = 'Copying is blocked here, so the code is in the save box at the bottom.'; }
-    }
-    if (act === 'delete') {
-      if (sure !== draft.id) sure = draft.id;
-      else { removeTree(draft.id); sure = null; newDraft(); treeNote = 'Deleted.'; }
-    }
-    refresh(); drawMaker();
-  });
-  // Items that had the tree fall back to the game's first tree for their type.
-  function removeTree(id) {
-    game.custom = game.custom.filter(t => t.id !== id);
-    TreeMaker.install(game.custom);
-    for (const it of game.items) {
-      it.trees = it.trees.filter(t => t.id !== id);
-      if (!it.trees.length) it.trees = [{ id: Items.type(it).trees[0], done: 0 }];
-      Items.fillSlots(it, roll);
-    }
-    writeStore();
-  }
-  newDraft();
-  $('treeBtn').addEventListener('click', () => { if (running) pause(); $('maker').scrollIntoView({ behavior: calm ? 'auto' : 'smooth' }); });
   $('bagBtn').addEventListener('click', openGear);
   $('runBtn').addEventListener('click', () => { if (running) pause(); $('runs').scrollIntoView({ behavior: calm ? 'auto' : 'smooth' }); });
   $('mobBtn').addEventListener('click', openGallery);
 
-  function handleEvents() {
+  function handleEvents(dt = 0) {
     let save = false;
+    if (game.lesson) { teach(dt); if (!game.lesson) return; }
     for (const e of game.events) {
       if (game.yard && e.type === 'damage') hits.push({ at: game.time, dmg: e.dmg });
       EFFECT[e.type]?.(e);
       SOUND[e.type]?.(e);
-      if (['kill', 'leaf', 'pickup', 'swap', 'clear', 'respawn', 'eat', 'slot', 'travel', 'felled', 'floor', 'death', 'runOver', 'guest', 'event', 'pactWon', 'pactLost'].includes(e.type)) save = true;
+      if (['kill', 'leaf', 'pickup', 'swap', 'clear', 'respawn', 'eat', 'slot', 'travel', 'felled', 'floor', 'death', 'runOver', 'guest', 'event', 'pactWon', 'pactLost', 'omen', 'lastLeaf'].includes(e.type)) save = true;
       if (e.type === 'runOver') { running = false; keepBest(); }
       if (e.type === 'floor' || e.type === 'event') { running = false; $('cover').hidden = true; keys.clear(); holding.clear(); }
     }
@@ -1778,9 +1815,12 @@
     $('coverTitle').textContent = 'Paused';
     $('coverText').textContent = game.yard ? 'Nothing in here counts. Your own game is waiting where you left it.' : game.run ? `Challenge ${game.run.code}, floor ${game.wave}, ${game.run.lives} ${game.run.lives === 1 ? 'life' : 'lives'} left. ${game.kills} mobs beaten.` : game.arena ? `${DATA.bosses[game.arena].name}. Hit the boulders into him, and stand behind one when the floor shakes.` : `${DATA.areas[game.area].name}, wave ${game.wave}. Best here: ${game.progress[game.area].best}. ${game.kills} creatures defeated.`;
     $('play').textContent = 'Carry on';
+    $('learn').hidden = !newcomer();
     $('cover').hidden = !!(game.event || game.run?.choose || game.run?.over);
     writeStore(); drawKeep();
   }
+  const newcomer = () => !game.run && !game.yard && !game.taught && game.kills < 30;
+  $('learn').hidden = !newcomer();
   $('play').addEventListener('click', start);
 
   const note = text => { $('saveNote').textContent = text; };
@@ -1905,12 +1945,12 @@
     if (running) {
       owed += dt;
       while (owed >= STEP) { Rules.step(game, readInput(), STEP); owed -= STEP; }
-      handleEvents();
-      if (game.yard) measure();
+      handleEvents(dt);
+      if (game.yard && !game.lesson) measure();
     }
     draw(now / 1000, running ? dt : 0.001);
     refresh();
-    if (!running && !game.yard) { drawGallery(); drawAlmanac(); drawMirror(now / 1000); }
+    if (!running && !game.yard) { drawGallery(); drawAlmanac(); drawMirror(now / 1000); drawGrove(now / 1000); }
     requestAnimationFrame(frame);
   }
   requestAnimationFrame(frame);

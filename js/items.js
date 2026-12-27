@@ -88,7 +88,8 @@ globalThis.Items = (() => {
   // Adds up a quirk's effect across everything equipped. Worn out items don't count.
   const quirk = (g, key) => equipped(g).reduce((n, it) => worn(it) ? n : it.quirks.reduce((a, q) => a + (DATA.quirks[q].effect[key] || 0), n), 0);
   // Quirks, what your armour is made for, the passive upgrades on it, and any meal or gift that hasn't run out yet
-  const aid = (g, key) => wearing(g).reduce((n, it) => n + bonus(it, key) + (!worn(it) && type(it).wear?.[key] || 0), quirk(g, key)) + (g.boon?.effect[key] || 0);
+  const GIFTS = Object.fromEntries(Object.entries(DATA.blessings).filter(([, b]) => b.aid).map(([k, b]) => [b.aid, k]));
+  const aid = (g, key) => wearing(g).reduce((n, it) => n + bonus(it, key) + (!worn(it) && type(it).wear?.[key] || 0), quirk(g, key)) + (g.boon?.effect[key] || 0) + (GIFTS[key] ? (g.blessings?.[GIFTS[key]] || 0) * DATA.blessings[GIFTS[key]].each : 0);
   // Points of one armour stat over all four pieces, turned into a share that never quite reaches its limit
   const plating = (g, stat, curve) => { const n = wearing(g).reduce((a, it) => a + it.stats[stat] * (type(it).plate || 1), 0); return curve.most * n / (n + curve.half); };
   const protection = g => plating(g, 'protection', DATA.armour.protect);
@@ -316,10 +317,12 @@ globalThis.Items = (() => {
   }
 
   const cacheRarity = (g, rand) => 1 + roll(DATA.rarities.slice(1, Math.max(1, bestTier(g)) + 1).map(r => r.weight), rand);
-  function openCache(g, rand) {
-    if (!g.slots.includes(null) && bag(g).length >= DATA.loot.bag) return null;
-    if (!pay(g, DATA.leafCost.cache)) return null;
-    const it = make(g.nextItem++, anyType(rand), cacheRarity(g, rand), dropLevel(g, rand), rand);
+  function openCache(g, rand, kind = 'any') {
+    const cache = DATA.caches[kind];
+    if (!cache || !g.slots.includes(null) && bag(g).length >= DATA.loot.bag) return null;
+    if (!pay(g, cache.cost)) return null;
+    const fits = cache.cls && Object.keys(DATA.types).filter(t => cache.cls.includes(DATA.types[t].cls));
+    const it = make(g.nextItem++, fits ? fits[Math.floor(rand() * fits.length)] : anyType(rand), cacheRarity(g, rand), dropLevel(g, rand), rand);
     take(g, it);
     return it;
   }
