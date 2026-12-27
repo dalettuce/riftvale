@@ -1,0 +1,94 @@
+// Co-op without any networking: turns a list of players into one game that they all share.
+// Loads after rules.js, and has no browser calls, so bots can test it in Node.
+DATA.coop = {
+  most: 4, floors: 8, half: 4, lives: 3, help: 2, // Seconds a friend has to stand beside you
+  modes: {
+    gear: { name: 'Own gear', text: 'Everyone brings what they’re wearing. Mobs match the team, and you keep the loot, leaves and XP.' },
+    rogue: { name: 'Roguelite', text: 'Everyone starts with a plain sword and picks a reward after each floor. Nothing you bring counts, and only the prize comes home.' }
+  }
+};
+globalThis.Party = (() => {
+  // What each player keeps to themselves. Everything else in a game belongs to the whole team.
+  const OWN = ['items', 'slots', 'armour', 'held', 'look', 'name', 'custom', 'blessings', 'stars', 'leaves', 'kills', 'looted', 'dry', 'found', 'seen', 'beaten', 'calm', 'met', 'boon', 'oaths', 'lastLeaf', 'nextItem', 'taught', 'progress',
+    'player', 'shots', 'storms', 'orbits', 'fields', 'wires', 'meteors', 'totems', 'wells', 'domes', 'moss', 'mossTick', 'pets', 'drops', 'later', 'home', 'prize', 'seat'];
+  const SHARED = ['enemies', 'young', 'foeShots', 'zones', 'fires', 'rocks', 'waves', 'puddles', 'queue', 'rifts', 'riftsFor', 'events', 'time', 'stop', 'seed', 'area', 'arena', 'wave', 'spawnIn', 'won', 'exit', 'guest', 'event', 'omen', 'pact', 'duel', 'sky', 'wind', 'god',
+    'team', 'nextId', 'quiet', 'lastBoss', 'yard', 'skip', 'depth', 'wiped'];
+  // Reads and writes go straight through to the shared object.
+  const link = (to, world, keys) => { for (const key of keys) Object.defineProperty(to, key, { enumerable: true, configurable: true, get: () => world[key], set: v => { world[key] = v; } }); return to; };
+
+  const gearLevel = g => { const all = Items.equipped(g).map(i => i.level); return (all.reduce((a, b) => a + b, 0) / Math.max(1, all.length) - 9) / 0.9; };
+
+  // One player's side of the game, tied to the world they share with the rest
+  function join(world, kit, seat) {
+    const m = { seat };
+    for (const key of OWN) if (key !== 'seat' && kit[key] !== undefined) m[key] = kit[key];
+    link(m, world, SHARED);
+    m.run = link({ hp: 0, choose: false }, world.run, ['code', 'seed', 'lives', 'time', 'over', 'won', 'coop', 'base', 'tampered']);
+    return m;
+  }
+
+  // Players are { name, look, save }, where save is their main game as it was written down. Returns everyone's side of the game, the leader's first.
+  function start(players, { mode, seed }) {
+    const homes = players.map(p => Rules.create(Rules.readSave(p.save), 1)), world = Rules.create(null, seed >>> 0);
+    const base = 3 + Math.max(1, Math.round(homes.reduce((n, g) => n + gearLevel(g), 0) / homes.length));
+    world.run = { code: 'TEAM', seed: seed >>> 0, lives: DATA.coop.lives, time: 0, over: false, won: false, coop: mode, base };
+    world.wave = 1; world.team = null;
+    const team = players.map((p, seat) => {
+      const kit = mode === 'gear' ? homes[seat] : Rules.create(null, 1);
+      kit.name = Rules.cleanName(p.name).trim() || `Player ${seat + 1}`; kit.look = homes[seat].look; kit.taught = true;
+      const m = join(world, kit, seat);
+      m.home = Rules.create(Rules.readSave(p.save), 1);
+      m.custom = [];
+      return m;
+    });
+    world.team = team;
+    world.area = Items.stage(1, team[0]).area;
+    for (const m of team) { m.player = Rules.freshPlayer(m); m.player.x += (m.seat - (team.length - 1) / 2) * 18; m.drops = []; }
+    return team;
+  }
+
+  // Someone left. Their character goes, and the rest carry on.
+  function leave(team, seat) {
+    const left = team.filter(m => m.seat !== seat);
+    team[0].team = left; // Shared, so it reaches everyone
+    return left;
+  }
+
+  // What a player takes home. Items they brought are matched by their place in the save.
+  function haul(m) {
+    const gear = m.run.coop === 'gear', home = m.home;
+    const out = { prize: m.prize ? strip(m.prize) : null, kills: 0 };
+    if (!gear) return out;
+    const old = new Set(home.items.map(i => i.id));
+    return { ...out, kills: Math.max(0, m.kills - home.kills), leaves: Math.max(0, m.leaves - home.leaves), stars: Object.keys(m.stars).filter(s => !home.stars[s]),
+      grown: home.items.map((was, at) => { const now = m.items.find(i => i.id === was.id); return now ? [at, Math.max(0, now.xp - was.xp), Math.max(0, now.hits - was.hits), Math.max(0, now.kills - was.kills), Math.max(0, now.wear - was.wear)] : null; }).filter(o => o && o.slice(1).some(Boolean)),
+      loot: m.items.filter(i => !old.has(i.id)).map(strip) };
+  }
+  const strip = ({ id, ...it }) => it;
+
+  // Adds a haul to the player's own game. Everything in it came over the network, so all of it is checked.
+  function bank(g, h) {
+    const n = Items.num, got = { items: [], prize: null, lost: 0, leaves: 0 };
+    if (!h || typeof h !== 'object') return got;
+    g.kills += n(h.kills, 5000); got.leaves = n(h.leaves, 5000); g.leaves += got.leaves;
+    for (const row of Array.isArray(h.grown) ? h.grown.slice(0, 200) : []) {
+      const it = Array.isArray(row) && g.items[row[0]];
+      if (it) { it.xp += n(row[1], 1e6); it.hits += n(row[2], 1e5); it.kills += n(row[3], 5000); it.wear += n(row[4], 1e5); }
+    }
+    for (const s of Array.isArray(h.stars) ? h.stars : []) if (typeof s === 'string' && Object.hasOwn(DATA.stars, s)) g.stars[s] = true;
+    const add = raw => {
+      const it = Items.readItem(raw, g.nextItem++);
+      if (!it) return null;
+      if (Items.take(g, it)) return it;
+      // No room, so it's broken down where it stands
+      got.lost++; g.leaves += DATA.rarities[it.rarity].scrap;
+      return null;
+    };
+    // The prize goes in first, and never gets broken down for want of a space.
+    if (h.prize) { const it = Items.readItem(h.prize, g.nextItem++); if (it && !Items.take(g, it)) g.items.push(it); got.prize = it; }
+    for (const raw of Array.isArray(h.loot) ? h.loot.slice(0, 60) : []) { const it = add(raw); if (it) got.items.push(it); }
+    return got;
+  }
+
+  return { start, leave, haul, bank, join, OWN, SHARED, gearLevel };
+})();

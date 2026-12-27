@@ -120,6 +120,8 @@ globalThis.Items = (() => {
   // One floor in each stretch of thirteen belongs to a boss. The challenge code picks the floor and the boss.
   function bossOn(floor, g) {
     if (!g?.run) return null;
+    // A co-op dungeon ends with a boss and has no others.
+    if (g.run.coop) return floor >= DATA.coop.floors ? Object.keys(DATA.bosses)[Math.floor(seeded(g.run.seed, 7000)() * Object.keys(DATA.bosses).length)] : null;
     const every = DATA.run.bossEvery, block = Math.floor((floor - 1) / every), rand = seeded(g.run.seed, block + 7000), all = Object.keys(DATA.bosses);
     rand();
     const at = block * every + 5 + Math.floor(rand() * (every - 4));
@@ -132,6 +134,10 @@ globalThis.Items = (() => {
   }
   function stage(floor, g) {
     const boss = bossOn(floor, g);
+    if (g?.run?.coop) {
+      const rand = seeded(g.run.seed, 7100), areas = Object.keys(DATA.areas), first = Math.floor(rand() * areas.length), next = (first + 1 + Math.floor(rand() * (areas.length - 1))) % areas.length;
+      return { ...(boss && { boss }), area: areas[floor <= DATA.coop.half ? first : next], step: floor <= DATA.coop.half ? floor : floor - 1 };
+    }
     if (boss) return { boss, area: stage(floor).area, step: stage(floor).step };
     const all = DATA.run.stages, lap = all.reduce((n, s) => n + s[1], 0);
     let left = (floor - 1) % lap;
@@ -140,7 +146,7 @@ globalThis.Items = (() => {
   // Everyone who plays the same challenge code is offered the same rewards.
   const seeded = (seed, floor) => { let n = (Math.imul(seed ^ (floor * 7919), 2654435761) ^ 1013904223) >>> 0; return () => ((n = (Math.imul(n, 1664525) + 1013904223) >>> 0) >>> 8) / 16777216; };
   function offers(g) {
-    const floor = g.wave - 1, rand = seeded(g.run.seed, floor), boss = !!stage(floor, g).boss, out = [], used = [];
+    const floor = g.wave - 1, rand = seeded(g.run.seed + (g.seat || 0) * 977, floor), boss = !!stage(floor, g).boss, out = [], used = [];
     const types = ORDINARY, weapons = types.filter(t => DATA.types[t].cls === 'weapon');
     const perks = Object.keys(DATA.run.perks), items = floor % 3 || boss ? 2 : 1;
     while (out.length < items) {
@@ -165,7 +171,7 @@ globalThis.Items = (() => {
     return true;
   }
 
-  const mobLevel = g => (g.run ? DATA.run.level(g.wave) : DATA.areas[g.area].level + g.wave - 1) + (g.pact ? 4 : 0) + (g.boon?.effect.level || 0);
+  const mobLevel = g => (g.run?.coop === 'gear' ? g.run.base + g.wave - 1 : g.run ? DATA.run.level(g.wave) : DATA.areas[g.area].level + g.wave - 1) + (g.pact ? 4 : 0) + (g.boon?.effect.level || 0);
   const dropLevel = (g, rand) => Math.min(DATA.maxLevel, 9 + Math.floor(mobLevel(g) * 0.9) + Math.floor(rand() * 3));
   // Armour comes in many kinds, so each one turns up half as often. Otherwise it would crowd everything else out.
   // Aura items only come from playing together, so nothing else ever rolls one.
@@ -193,7 +199,7 @@ globalThis.Items = (() => {
   }
 
   // ---------- Slots ----------
-  const slotCount = g => g.run ? DATA.slots.start + DATA.run.slots.filter(f => g.wave >= f).length : DATA.slots.start + DATA.slots.more.filter(m => g.progress[m.area].best >= m.wave).length;
+  const slotCount = g => g.run && g.run.coop !== 'gear' ? DATA.slots.start + DATA.run.slots.filter(f => g.wave >= f).length : DATA.slots.start + DATA.slots.more.filter(m => g.progress[m.area].best >= m.wave).length;
   function openSlots(g) {
     const before = g.slots.length;
     while (g.slots.length < slotCount(g)) g.slots.push(null);
