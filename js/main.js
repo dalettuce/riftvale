@@ -1095,7 +1095,7 @@
     $('nextSlot').textContent = game.run ? (runSlot ? `Slot ${game.slots.length + 1} opens on floor ${runSlot}.` : '') : locked ? `Slot ${game.slots.length + 1} opens at wave ${locked.wave} in ${DATA.areas[locked.area].name}.` : '';
     $('purse').textContent = leavesText(game.leaves);
     $('shop').innerHTML = shopHtml();
-    $('areas').hidden = $('maker').hidden = $('treeBtn').hidden = $('saves').hidden = !!game.run;
+    $('areas').hidden = $('maker').hidden = $('treeBtn').hidden = $('reset').hidden = !!game.run;
     if (!game.run) $('areaList').innerHTML = areasHtml();
     $('challenge').innerHTML = runHtml();
     showChoices();
@@ -1278,8 +1278,8 @@
     try { localStorage.setItem(BEST, JSON.stringify(all)); } catch {}
   }
   // Swaps the whole game over to another save, with the skill trees that belong to it
-  function use(next) {
-    writeStore();
+  function use(next) { writeStore(); swapTo(next); }
+  function swapTo(next) {
     game = next; TreeMaker.install(game.run ? [] : game.custom);
     chosen = null; note1.life = 0; speech = null; bits = []; words = [];
     cam.x = game.player.x - W / 2; cam.y = game.player.y - H / 2;
@@ -1779,31 +1779,122 @@
     $('coverText').textContent = game.yard ? 'Nothing in here counts. Your own game is waiting where you left it.' : game.run ? `Challenge ${game.run.code}, floor ${game.wave}, ${game.run.lives} ${game.run.lives === 1 ? 'life' : 'lives'} left. ${game.kills} mobs beaten.` : game.arena ? `${DATA.bosses[game.arena].name}. Hit the boulders into him, and stand behind one when the floor shakes.` : `${DATA.areas[game.area].name}, wave ${game.wave}. Best here: ${game.progress[game.area].best}. ${game.kills} creatures defeated.`;
     $('play').textContent = 'Carry on';
     $('cover').hidden = !!(game.event || game.run?.choose || game.run?.over);
-    writeStore();
+    writeStore(); drawKeep();
   }
   $('play').addEventListener('click', start);
 
   const note = text => { $('saveNote').textContent = text; };
+  // ---------- Save files ----------
+  // One file holds everything: the main game, a challenge run and the best score. A save code is the same thing as text.
+  const UNDO = 'pixelrifts-undo', KEYS = { main: KEY, run: RUN, best: BEST };
+  const put = (key, value) => { if (value) localStorage.setItem(key, JSON.stringify(value)); else localStorage.removeItem(key); };
+  const pack = () => ({ riftvale: 1, saved: new Date().toISOString(), main: game.run ? readKey(KEY) : Rules.toSave(game), run: game.run ? Rules.toSave(game) : readKey(RUN), best: readKey(BEST) });
+  // Reading a save puts its homemade trees in place, so the player's own have to go back afterwards.
+  const peek = raw => { try { return Rules.readSave(raw); } catch { return null; } finally { TreeMaker.install(game.run ? [] : game.custom); } };
+  const whole = v => Number.isFinite(+v) ? Math.max(0, Math.floor(+v)) : 0;
+  const cleanBest = raw => raw?.top ? { top: { code: Rules.cleanCode(raw.top.code), floor: whole(raw.top.floor), kills: whole(raw.top.kills), time: whole(raw.top.time) } } : null;
+  const toCode = data => btoa(Array.from(new TextEncoder().encode(JSON.stringify(data)), b => String.fromCharCode(b)).join(''));
+  function fromCode(text) {
+    const raw = atob(text.replace(/\s/g, ''));
+    try { return JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(Uint8Array.from(raw, c => c.charCodeAt(0)))); } catch { return JSON.parse(raw); } // Older codes were plain text
+  }
+  // Takes the text of a save file or a save code. Older codes hold only one game, so whatever they leave out stays as it is.
+  function unpack(text) {
+    let data;
+    try { data = text.trim().startsWith('{') ? JSON.parse(text) : fromCode(text); } catch { return null; }
+    if (!data || typeof data !== 'object') return null;
+    if (data.riftvale > 1) return { newer: true };
+    const now = pack(), next = data.riftvale ? data : data.run ? { ...now, run: data } : { ...now, main: data };
+    const main = next.main && peek(next.main), run = next.run && peek(next.run);
+    if (next.main && !main || !main && !run?.run) return null;
+    return { saved: data.riftvale ? Date.parse(data.saved) : NaN, main, raw: { main: next.main, run: run?.run ? next.run : null, best: cleanBest(next.best) } };
+  }
+  const describe = (main, run) => {
+    const best = main && Object.values(main.progress).reduce((n, p) => Math.max(n, p.best), 1);
+    return (main ? `${DATA.areas[main.area].name}, wave ${main.wave}. Best wave ${best}, ${main.kills.toLocaleString('en-GB')} mobs beaten, ${main.items.length} ${main.items.length === 1 ? 'item' : 'items'} and ${main.leaves.toLocaleString('en-GB')} leaves.` : 'A new game.')
+      + (run && !run.over ? ` Also floor ${run.wave} of challenge ${run.code}.` : '');
+  };
+  const runOf = raw => { const s = raw && peek(raw); return s?.run ? { ...s.run, wave: s.wave } : null; };
+  function bring(raw) {
+    const main = peek(raw.main), run = raw.run && peek(raw.run);
+    put(KEYS.run, run?.run ? raw.run : null); put(KEYS.best, cleanBest(raw.best));
+    if (main) Rules.readSave(raw.main); // Its own trees have to be in place while the game is built
+    else TreeMaker.install([]);
+    swapTo(Rules.create(main, Date.now() >>> 0));
+    writeStore();
+  }
+  const keepUndo = () => { try { put(UNDO, pack()); return true; } catch { return false; } };
+  function drawKeep() {
+    if (game.yard) return;
+    let works = true;
+    try { localStorage.setItem('pixelrifts-test', '1'); localStorage.removeItem('pixelrifts-test'); } catch { works = false; }
+    const now = pack();
+    $('keepNow').innerHTML = `<b>This device:</b> ${describe(now.main && peek(now.main), runOf(now.run))}${works ? '' : ' <b>This browser isn’t keeping saves, so download a file before you close the page.</b>'}`;
+    $('undo').hidden = !readKey(UNDO);
+  }
+  $('keepBtn').addEventListener('click', () => { if (running) pause(); drawKeep(); $('keep').scrollIntoView({ behavior: calm ? 'auto' : 'smooth' }); });
+  $('saveFile').addEventListener('click', async () => {
+    if (running) pause();
+    const d = new Date(), two = n => String(n).padStart(2, '0');
+    const file = new File([JSON.stringify(pack())], `riftvale-save-${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}.json`, { type: 'application/json' });
+    // On a tablet or phone the share sheet is the surest way to a file: it can go to Files, AirDrop or a message.
+    if (matchMedia('(pointer:coarse)').matches && navigator.canShare?.({ files: [file] })) {
+      try { await navigator.share({ files: [file] }); note('Save file ready. Open it here on any device to carry on.'); return; }
+      catch (e) { if (e.name === 'AbortError') return; }
+    }
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(file); a.download = file.name; a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+    note(`Look for ${file.name} in your downloads.`);
+  });
+  let waiting = null;
+  function offer(text, what) {
+    if (running) pause();
+    const next = unpack(text);
+    if (!next) return note(`That ${what} isn’t a Riftvale save, so nothing has changed.${what === 'code' ? ' Check that you copied all of it.' : ''}`);
+    if (next.newer) return note('That save comes from a newer version of the game. Reload the page and try again.');
+    waiting = next.raw;
+    const now = pack(), when = Number.isFinite(next.saved) ? ` from ${new Date(next.saved).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' })}` : '';
+    $('swap').innerHTML = `<h2>Open this save?</h2><dl><div><dt>The save you’re opening${when}</dt><dd>${describe(next.main, runOf(next.raw.run))}</dd></div><div><dt>On this device now</dt><dd>${describe(now.main && peek(now.main), runOf(now.run))}</dd></div></dl><p>It replaces what’s on this device. You can undo that afterwards.</p><div class="acts"><button data-swap="yes">Open it</button><button data-swap="no" autofocus>Keep what I have</button></div>`;
+    $('swap').showModal();
+  }
+  $('swap').addEventListener('click', e => {
+    const b = e.target.closest('[data-swap]');
+    if (!b) return;
+    $('swap').close();
+    if (b.dataset.swap === 'no') return note('Nothing has changed.');
+    if (!keepUndo()) return note('This browser has no room for saves, so nothing has changed.');
+    bring(waiting); $('code').value = ''; drawKeep(); note('Save opened. Press Play to carry on.');
+  });
+  $('openFile').addEventListener('click', () => $('pickFile').click());
+  $('pickFile').addEventListener('change', async e => {
+    const file = e.target.files[0];
+    e.target.value = '';
+    if (!file) return;
+    let text = '';
+    if (file.size < 3e6) try { text = await file.text(); } catch {}
+    offer(text, 'file');
+  });
   $('copy').addEventListener('click', async () => {
-    const code = btoa(JSON.stringify(Rules.toSave(game)));
+    const code = toCode(pack());
     try { await navigator.clipboard.writeText(code); note('Copied. Paste it somewhere safe.'); }
     catch { $('code').value = code; $('code').select(); note('Copy the code from the box.'); }
   });
-  $('load').addEventListener('click', () => {
-    let save = null;
-    try { save = Rules.readSave(JSON.parse(atob($('code').value.trim()))); } catch {}
-    if (!save) TreeMaker.install(game.custom); // A broken code mustn't take the player's own trees with it
-    if (!save) return note('That code isn’t a Riftvale save. Check that you copied all of it.');
-    game = Rules.create(save, Date.now() >>> 0); chosen = null;
-    newDraft(); writeStore(); refresh(); $('code').value = ''; note('Save loaded.');
+  $('load').addEventListener('click', () => offer($('code').value, 'code'));
+  $('undo').addEventListener('click', () => {
+    const was = readKey(UNDO);
+    if (!was || !keepUndo()) return;
+    bring(was); drawKeep(); note('Undone. Press Undo again to switch back.');
   });
   $('reset').addEventListener('click', () => {
     if (!resetArmed) { resetArmed = true; $('reset').textContent = 'Erase progress?'; setTimeout(() => { resetArmed = false; $('reset').textContent = 'Start again'; }, 4000); return; }
     resetArmed = false; $('reset').textContent = 'Start again';
+    const kept = keepUndo();
     TreeMaker.install([]);
-    game = Rules.create(null, Date.now() >>> 0); chosen = null; newDraft();
-    writeStore(); refresh(); note('Progress erased.');
+    swapTo(Rules.create(null, Date.now() >>> 0));
+    writeStore(); drawKeep(); note(kept ? 'Progress erased. Press Undo if you change your mind.' : 'Progress erased.');
   });
+  drawKeep();
 
   // ---------- Loop ----------
   const STEP = 1 / 120;
