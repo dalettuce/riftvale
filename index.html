@@ -33,7 +33,7 @@ header p{color:var(--soft)}
 #hud{align-items:flex-start}#meters{width:min(36%,250px);height:58px;flex:none}
 #hud span:last-child{margin-left:auto}
 #cover{position:absolute;inset:0;display:grid;place-content:center;justify-items:center;gap:8px;text-align:center;background:#10282bd9;padding:12px}
-#cover[hidden]{display:none}
+#cover [hidden],#cover[hidden]{display:none}@media(max-width:600px){#cover:has(#naming:not([hidden])) #coverText{display:none}#cover{gap:5px}#cover:has(#naming:not([hidden])){grid-template-columns:auto auto;justify-content:center}#cover:has(#naming:not([hidden])) :is(#coverTitle,#naming){grid-column:1/-1}}#xpNote{margin:12px 0 0}#naming{display:grid;gap:6px;justify-items:center;margin-bottom:4px}#nameRow{display:flex;align-items:center;gap:10px;color:var(--soft)}.myName{width:230px;box-sizing:border-box;min-height:44px;font:18px "Atkinson Hyperlegible",sans-serif;background:var(--dark);color:var(--ink);border:3px solid var(--edge);padding:0 12px}#naming .myName{text-align:center}
 #cover b{font-size:clamp(24px,5vw,40px);line-height:1.1}
 #play{background:var(--red);padding:6px 30px;font-size:22px;box-shadow:0 4px 0 #8f1f45;margin-top:4px}
 #learn{background:#2f6660;padding:4px 22px}#learn[hidden]{display:none}
@@ -71,12 +71,12 @@ h3 img{width:22px;image-rendering:pixelated;vertical-align:-4px;margin-right:6px
   <div id="hud"><div id="meters" role="img" aria-label="Health, stamina and mana"></div><span id="xp">0 XP</span><span id="leaves">0 leaves</span><span id="deals"></span><span id="wave">Wave 1</span><span id="count">Hit 0/10</span></div>
   <div id="bar"></div>
   <div id="coach" aria-live="polite" hidden></div>
-  <div id="cover"><b id="coverTitle">The rift is open</b><p id="coverText">Kilnbacks shrug off hits to the face. Watch the blue bar: dodging and swinging use stamina. Mobs drop food when you’re hurt, and better gear the further you get.</p><button id="play">Play</button><button id="learn" hidden>Learn to play</button></div>
+  <div id="cover"><b id="coverTitle">The rift is open</b><p id="coverText">Lava Tortoises shrug off hits to the face. Watch the blue bar: dodging and swinging use stamina. Mobs drop food when you’re hurt, and better gear the further you get.</p><label id="naming" hidden>What should we call you?<input class="myName" maxlength="16" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Pick a username"></label><button id="play">Play</button><button id="learn" hidden>Learn to play</button></div>
 </div>
 <dialog id="doomed" aria-label="Break down items"></dialog>
 <dialog id="swap" aria-label="Open this save?"></dialog>
 <dialog id="grove" aria-labelledby="groveTitle"><div class="canopy"><canvas id="world" width="320" height="100" aria-hidden="true"></canvas><h2 id="groveTitle">Yggdrasil</h2><p id="purse2" role="status"></p><button data-shut="1" aria-label="Close the leaf shop">✕</button></div>
-  <div id="groveList"><div class="top"><h3>Gifts</h3><p>They last for good</p></div><div id="shop"></div><div class="top"><h3>Caches</h3><p id="cacheNote"></p></div><div id="caches"></div></div></dialog>
+  <div id="groveList"><div class="top"><h3>Gifts</h3><p>They last for good</p></div><div id="shop"></div><div class="top"><h3>Caches</h3><p id="cacheNote"></p></div><div id="caches"></div><p id="xpNote" class="soft"></p></div></dialog>
 <dialog id="cache" aria-label="Leaf cache"></dialog>
 <div id="choices" role="dialog" aria-label="Make a choice" hidden></div>
 <div id="nav"><button id="bagBtn">Bag</button><button id="shopBtn">Leaf shop</button><button id="lookBtn">Your looks</button><button id="runBtn">Challenge</button><button id="keepBtn">Your save</button><button id="learnBtn">Tutorial</button><button id="itemBtn">Item gallery</button><button id="mobBtn">Mob gallery</button></div>
@@ -108,10 +108,10 @@ dialog{width:min(560px,calc(100vw - 24px));max-height:calc(100dvh - 24px);box-si
 #doomed ul{list-style:none;margin:0;padding:0;display:grid;gap:6px;overflow:auto;min-height:90px;align-content:start}#doomed li button{width:100%;display:flex;align-items:center;gap:12px;text-align:left;padding:6px 12px;background:var(--stone);border:0;border-left:5px solid var(--r);font:15px/1.3 "Atkinson Hyperlegible",sans-serif}#doomed li img{width:34px;image-rendering:pixelated}#doomed li span{flex:1;min-width:0;display:grid}#doomed li b{color:var(--r);font-size:17px}#doomed li :is(em,u){font-style:normal;text-decoration:none;color:var(--soft)}#doomed li u{color:#ff9fb6}#doomed .spared u{color:var(--hot)}#doomed .spared img,#doomed .spared span{opacity:.6}.acts .danger{background:var(--red)}
 .tree{margin-top:20px}.tree .top{margin-top:0}#trees{margin-top:22px;scroll-margin-top:12px}#trees>p{color:var(--soft)}#trees>.top p b{color:var(--hot);font-size:19px}.tree .top .acts{margin:0;align-items:center}.slot{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;justify-content:space-between;margin-top:20px;padding:14px;border:3px dashed #2f6660;color:var(--soft)}
 #cache{border-color:var(--r,#2f6660);text-align:center;transition:border-color .3s}#cache::backdrop{background:#0a171af2}#cache canvas{width:100%;max-width:448px;margin:0 auto;image-rendering:pixelated}#found{min-height:132px}.slot .acts{margin:0}
-#grove{width:min(900px,calc(100vw - 20px));padding:0;border-color:#7fbf56;gap:0!important}#grove .canopy{position:relative;flex:none}#world{display:block;width:100%;image-rendering:pixelated;max-height:34dvh;object-fit:cover}
-#groveTitle{position:absolute;left:16px;top:10px;font-size:32px;text-shadow:0 3px 0 var(--dark),2px 0 0 var(--dark),-2px 0 0 var(--dark),0 -2px 0 var(--dark)}#purse2{position:absolute;left:14px;bottom:10px;background:var(--dark);border:3px solid #7fbf56;padding:2px 12px;font:700 19px "Atkinson Hyperlegible",sans-serif;display:flex;gap:8px;align-items:center}#purse2 img{width:26px;image-rendering:pixelated}
+#grove{width:min(900px,calc(100vw - 20px));padding:0;border-color:#e0b040;gap:0!important}#grove .canopy{position:relative;flex:none}#world{display:block;width:100%;image-rendering:pixelated;max-height:34dvh;object-fit:cover}
+#groveTitle{position:absolute;left:16px;top:10px;font-size:32px;text-shadow:0 3px 0 var(--dark),2px 0 0 var(--dark),-2px 0 0 var(--dark),0 -2px 0 var(--dark)}#purse2{position:absolute;left:14px;bottom:10px;background:var(--dark);border:3px solid #e0b040;padding:2px 12px;font:700 19px "Atkinson Hyperlegible",sans-serif;display:flex;gap:8px;align-items:center}#purse2 img{width:26px;image-rendering:pixelated}
 #grove [data-shut]{position:absolute;right:10px;top:10px;width:44px;background:var(--dark);border:3px solid var(--edge);font-family:inherit}
-#groveList{overflow:auto;padding:4px 16px 18px;background:linear-gradient(#17393a,#10282b)}#groveList .top p{color:var(--soft)}
+#groveList{overflow:auto;padding:4px 16px 18px;background:linear-gradient(#3b2d2a,#10282b 220px)}#groveList .top p{color:var(--soft)}
 #shop,#caches{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:10px}#caches{grid-template-columns:repeat(auto-fill,minmax(190px,1fr))}
 .gift{position:relative;display:grid;grid-template-columns:52px minmax(0,1fr);gap:2px 12px;align-content:start;text-align:left;padding:10px;background:#1d4244;border:3px solid #2f6660;font:15px/1.35 "Atkinson Hyperlegible",sans-serif}.gift.can{border-color:var(--c);box-shadow:inset 0 0 22px color-mix(in srgb,var(--c) 22%,transparent)}.gift.can:hover{background:#275658;transform:translateY(-2px)}.gift.done{background:#2b4a34;border-color:#7fbf56}.gift[aria-disabled=true]{cursor:default}
 .gem{grid-row:1/4;width:52px;height:52px;background:var(--dark);border:3px solid var(--c);border-radius:50%;display:grid;place-items:center}.gem.box{border-radius:6px}.gem img{width:39px;image-rendering:pixelated}.gift b{font-size:18px}.gift>span{color:var(--soft)}.gift .pips{grid-column:2;margin-top:4px}
@@ -210,7 +210,7 @@ kbd{font:700 14px "Atkinson Hyperlegible",sans-serif;background:var(--stone);col
   <details><summary>Use a code instead</summary><div id="saves"><button id="copy">Copy save code</button><input id="code" aria-label="Save code to load" placeholder="Paste a code" autocomplete="off"><button id="load">Load</button></div></details>
   <div class="acts"><button id="undo" hidden>Undo</button><button id="reset">Start again</button></div>
   <p id="saveNote" role="status"></p></div></section>
-<section id="looks"><div class="top"><h2>Your looks</h2><div class="acts"><button id="shuffle">Surprise me</button><button id="plain">Back to the start</button></div></div><div id="wardrobe"><canvas id="mirror" width="26" height="28" role="img" aria-label="How you look now"></canvas><div id="lookList"></div></div></section>
+<section id="looks"><div class="top"><h2>Your looks</h2><label id="nameRow">Username<input class="myName" maxlength="16" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Pick a username"></label><div class="acts"><button id="shuffle">Surprise me</button><button id="plain">Back to the start</button></div></div><div id="wardrobe"><canvas id="mirror" width="26" height="28" role="img" aria-label="How you look now"></canvas><div id="lookList"></div></div></section>
 <section id="gear">
   <div><div class="top"><h2>Equipped</h2><p id="purse"></p></div><div id="slots"></div><p class="soft" id="nextSlot"></p>
   <div class="top"><h2>Armour</h2><p id="guardNote"></p></div><div id="worn"></div>
@@ -233,20 +233,22 @@ kbd{font:700 14px "Atkinson Hyperlegible",sans-serif;background:var(--stone);col
   <div><h2>Outgrowing gear</h2><p>Stronger mobs drop stronger items. An item can only grow <b>5 levels</b> past the one it dropped at, so keep trying new kits. Breaking an old item down passes half of its XP to the weapon in your hand, or to the armour it would have replaced. Items you keep safe are left alone when you clear out the bag.</p></div>
 </section>
 </main>
-<script src="js/data.js?v=cef07577"></script>
-<script src="js/gear.js?v=cef07577"></script>
-<script src="js/trees.js?v=cef07577"></script>
-<script src="js/powers.js?v=cef07577"></script>
-<script src="js/tales.js?v=cef07577"></script>
-<script src="js/armour.js?v=cef07577"></script>
-<script src="js/wardrobe.js?v=cef07577"></script>
-<script src="js/items.js?v=cef07577"></script>
-<script src="js/events.js?v=cef07577"></script>
-<script src="js/rules.js?v=cef07577"></script>
-<script src="js/tutorial.js?v=cef07577"></script>
-<script src="js/ethereals.js?v=cef07577"></script>
-<script src="js/hero.js?v=cef07577"></script>
-<script src="js/art.js?v=cef07577"></script>
-<script src="js/main.js?v=cef07577"></script>
+<script src="js/data.js?v=0e3b8e61"></script>
+<script src="js/gear.js?v=0e3b8e61"></script>
+<script src="js/trees.js?v=0e3b8e61"></script>
+<script src="js/powers.js?v=0e3b8e61"></script>
+<script src="js/tales.js?v=0e3b8e61"></script>
+<script src="js/armour.js?v=0e3b8e61"></script>
+<script src="js/wardrobe.js?v=0e3b8e61"></script>
+<script src="js/items.js?v=0e3b8e61"></script>
+<script src="js/events.js?v=0e3b8e61"></script>
+<script src="js/rules.js?v=0e3b8e61"></script>
+<script src="js/tutorial.js?v=0e3b8e61"></script>
+<script src="js/ethereals.js?v=0e3b8e61"></script>
+<script src="js/hero.js?v=0e3b8e61"></script>
+<script src="js/beasts.js?v=0e3b8e61"></script>
+<script src="js/art.js?v=0e3b8e61"></script>
+<script src="js/spectacle.js?v=0e3b8e61"></script>
+<script src="js/main.js?v=0e3b8e61"></script>
 </body>
 </html>

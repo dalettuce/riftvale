@@ -13,28 +13,37 @@ globalThis.Art = (() => {
   const hero = (...how) => (dressUp ||= HeroArt({ canvas, blend, TINT, REGAL, INK }))(...how);
 
   // The tortoise is worked out pixel by pixel, so it can face 16 ways and stay crisp.
-  function tortoise(face, heat, pace, look, bare = false, big = 1) {
+  // heat: 0 cold, 1 warm, 2 blazing. pace: 0 to 3. tuck: how far its head has pulled in, or -1 to stretch it out.
+  function tortoise(face, heat, pace, look, bare = false, big = 1, tuck = 0) {
     big = Math.round(big * 20) / 20;
     const dir = ((Math.round(face / (Math.PI / 8)) % 16) + 16) % 16;
-    const key = `t${dir}${heat}${pace}${look}${bare}${big}`;
+    const key = `t${dir}${heat}${pace}${look}${bare}${big}${tuck}`;
     if (cache[key]) return cache[key];
-    const small = look === 'young', size = small ? 0.5 : big, n = big > 1 ? Math.ceil(23 * big) * 2 : 44, c = canvas(n, n), x = c.getContext('2d');
-    const a = dir * Math.PI / 8, cos = Math.cos(a), sin = Math.sin(a), k = pace ? 1.6 : -1.6;
+    const small = look === 'young', size = small ? 0.5 : big, n = big > 1 ? Math.ceil(23 * big) * 2 : 46, c = canvas(n, n);
+    const a = dir * Math.PI / 8, cos = Math.cos(a), sin = Math.sin(a), stride = [1.9, 0, -1.9, 0][pace % 4], head = 12.4 - tuck * 2.2;
     const inside = (u, v, cu, cv, ru, rv) => ((u - cu) / ru) ** 2 + ((v - cv) / rv) ** 2 < 1;
-    const glow = ['#5b2c2f', '#ff8f3d', '#fff0b0'][heat];
+    const lava = [['#5b2c2f', '#43222a'], ['#ff8f3d', '#d9472f'], ['#fff6c9', '#ffc24d']][heat];
     const at = (px, py) => {
       const dx = (px + 0.5 - n / 2) / size, dy = (py + 0.5 - n / 2) / size;
-      const u = dx * cos + dy * sin, v = -dx * sin + dy * cos, light = -dx * 0.6 - dy;
-      if (inside(u, v, 13, 2.6, 1.3, 1.1) || inside(u, v, 13, -2.6, 1.3, 1.1)) return '#1b1524';
-      if (!small && !bare && inside(u, v, 8.5, 0, 3.4, 9.5) && u > 7.2) return light > 2 ? '#fdf6e0' : '#c9bfae';
-      if (inside(u, v, 0, 0, 10.5, 9)) {
-        if (Math.abs(v) < 0.75 || Math.abs(Math.abs(u) - 4.4) < 0.75) return glow;
-        return light > 5 ? '#c4624a' : light > -4 ? '#98423d' : '#6f2f38';
+      const u = dx * cos + dy * sin, v = -dx * sin + dy * cos, light = -dx * 0.6 - dy, g = noise(Math.round(u * 1.3) + 50, Math.round(v * 1.3) + 50);
+      for (const e of [2.5, -2.5]) if (inside(u, v, head + 1, e, 1.3, 1.1)) return heat > 1 ? '#fff6c9' : '#1b1524';
+      if (!small && !bare && u > head - 5 && inside(u, v, head - 4, 0, 3.4, 9.5)) return Math.abs(v) > 7.6 ? '#ffe9c0' : light > 2 ? '#fdf6e0' : g > 0.75 ? '#a99e8e' : '#c9bfae';
+      if (inside(u, v, 0, 0, 10.8, 9.4)) {
+        // Six-sided plates of cooled rock, with lava moving between them and a vent in the middle
+        const vent = Math.hypot(u + 0.5, v);
+        if (!small && vent < 2.3) return heat ? (vent < 1.2 ? '#fffbe0' : lava[0]) : '#43222a';
+        const seam = Math.min(Math.abs(Math.abs(v) - 3.3 - Math.sin(u * 0.9) * 0.7), Math.abs(u) > 1 ? Math.abs(Math.abs(u) - 4.8 + Math.sin(v * 0.8) * 0.6) : 9, vent - 2.3);
+        if (seam < 0.85) return (u * 0.7 + pace * 2 + 40) % 6 < 3 ? lava[0] : lava[1];
+        // Spikes along the ridge
+        if (!small && Math.abs(v) < 1.2 && Math.abs(Math.abs(u + 0.5) - 6.6) < 1.6) return '#f0a35e';
+        return light > 5 ? (g > 0.6 ? '#d9785a' : '#b85a48') : light > 0 ? (g > 0.8 ? '#a94a40' : '#8f3f3c') : light > -5 ? '#6f2f38' : '#54252f';
       }
-      if (inside(u, v, 12, 0, 4.4, 4)) return light > -8 ? '#f0a35e' : '#c9763f';
-      if (inside(u, v, 6 + k, 9, 3.2, 2.8) || inside(u, v, -6 - k, 9, 3.2, 2.8) ||
-          inside(u, v, 6 - k, -9, 3.2, 2.8) || inside(u, v, -6 + k, -9, 3.2, 2.8) ||
-          inside(u, v, -11.5, 0, 3, 1.4)) return '#c9763f';
+      if (inside(u, v, head, 0, 4.4, 4)) return u > head + 2.6 && Math.abs(v) < 1 ? '#c9763f' : light > -8 ? (g > 0.8 ? '#ffc48a' : '#f0a35e') : '#c9763f';
+      for (const [x, y, way] of [[6, 9.4, 1], [-6.4, 9.4, -1], [6, -9.4, -1], [-6.4, -9.4, 1]]) {
+        if (inside(u, v, x + stride * way + 2.2, y, 1.5, 2.2)) return '#ffe9c0';
+        if (inside(u, v, x + stride * way, y, 3.4, 2.9)) return g > 0.75 ? '#e59a5c' : '#c9763f';
+      }
+      if (inside(u, v, -12, stride * 0.7, 3.6, 1.5)) return u < -13.6 ? lava[0] : '#c9763f';
       return null;
     };
     return cache[key] = paint(c, at, look);
@@ -69,116 +78,9 @@ globalThis.Art = (() => {
       if (Math.abs(v - 0.5) < 1.6 && Math.abs(u) < 13) return Math.abs(u) > 11 ? '#f0d58a' : '#a8703e';
       if (v >= 9 && v < 15 && Math.abs(u) < 1.6) return u < 0 ? '#a8703e' : '#7a4a3a';
       return null;
-    },
-    wickling(u, v, s) {
-      const lit = s.lit, sway = s.pace ? 1 : -1;
-      if (oval(u, v, 0, -11, 1.6, 1.6)) return '#8a6a3a';
-      if (Math.abs(u) < 5 - (v + 9) * -0.8 && v >= -10 && v < -6) return u < -1 ? '#d9b25f' : '#a87a35';
-      if (oval(u, v, -2.4, -0.5, 1, 1.5) || oval(u, v, 2.4, -0.5, 1, 1.5)) return INK;
-      if (oval(u, v, 0, 0, 7, 7)) {
-        if (!lit) return u + v < -4 ? '#7d929b' : '#526771';
-        return oval(u, v, 0, 1.5, 4, 4.6) ? '#fffbe0' : u + v < -3 ? '#ffe27a' : '#ffb03f';
-      }
-      if (v >= 6 && v < 8.5 && Math.abs(u) < 5) return '#a87a35';
-      if (v >= 8 && v < 13 && Math.abs(Math.abs(u) - 2.5 + sway * (v - 8) * 0.25) < 1.1) return lit ? '#ff8f3d' : '#526771';
-      return null;
-    },
-    mossmother(u, v, s) {
-      const slam = s.pose === 'windup' ? -7 : s.pace ? 1 : -1, n = noise(Math.round(u) + 40, Math.round(v) + 40);
-      if (oval(u, v, -5, -13, 4.4, 2.8) || oval(u, v, 6, -14, 3.4, 2.4)) return n > 0.8 ? '#ffe9e0' : v < -14 ? '#f0657e' : '#c33f5c';
-      if ((Math.abs(u + 5) < 1.2 || Math.abs(u - 6) < 1.2) && v > -13 && v < -8) return '#f4ead2';
-      if (oval(u, v, -3.2, -1, 1.3, 1.8) || oval(u, v, 3.2, -1, 1.3, 1.8)) return INK;
-      if (Math.abs(u) < 2.2 && Math.abs(v - 3) < 0.7) return INK;
-      if (oval(u, v, 0, 1, 6.6, 5.4)) return '#d9cf9b';
-      if (oval(u, v, -14, 4 + slam, 4.4, 6) || oval(u, v, 14, 4 - (s.pose === 'windup' ? 7 : slam), 4.4, 6)) return n > 0.6 ? '#7fae52' : '#4f7f45';
-      if (oval(u, v, 0, 0, 14, 12)) return n > 0.78 ? '#b9dc74' : u + v < -7 ? '#7fae52' : u + v < 6 ? '#5f9149' : '#41703f';
-      if (oval(u, v, -6, 12, 4, 2.6) || oval(u, v, 6, 12, 4, 2.6)) return '#41703f';
-      return null;
-    },
-    magpie(u, v, s) {
-      const lift = s.pose === 'windup' ? -6 : 0, step = s.pace ? 1.2 : -1.2;
-      if (oval(u, v, 2.6, -9, 1.2, 1.4)) return '#fff';
-      if (u > 4 && u < 11 && Math.abs(v + 7.5) < 2.4 - (u - 4) * 0.33) return v < -7.5 ? '#8b93a3' : '#4b5262';
-      if (oval(u, v, 1, -8, 5.4, 5)) return v < -10 ? '#4c5c80' : '#2f3b58';
-      if (oval(u, v, 9, 1 + lift, 3.6, 4.6)) return u + v < 9 + lift ? '#a9b4bd' : '#75828e';
-      if (oval(u, v, 3, 2.5, 4.4, 5)) return '#f4ead2';
-      if (u < -5 && u > -20 && Math.abs(v - 4 - (u + 5) * 0.5) < 2.2) return v < 2 + (u + 5) * 0.5 + 1.4 ? '#4fa3a0' : '#2c6470';
-      if (oval(u, v, -5, -1, 2.6, 4)) return '#f4ead2';
-      if (oval(u, v, -1, 1.5, 8.4, 8)) return u + v < -5 ? '#4c5c80' : u + v < 5 ? '#2f3b58' : '#222a41';
-      if (oval(u, v, -4, 10 + step, 2.6, 2.4) || oval(u, v, 4, 10 - step, 2.6, 2.4)) return '#75828e';
-      return null;
-    },
-    // A reveller frozen mid-dance: paper mask, party hat, trailing scarf
-    stillwight(u, v, s) {
-      const sway = s.pace ? 1 : -1, reach = s.pose === 'windup' ? 4 : 0, n = noise(Math.round(u) + 90, Math.round(v) + 90);
-      if (oval(u, v, 1, -17.5, 1.8, 1.8)) return '#ffffff';
-      if (v > -17 && v < -9 && Math.abs(u - 1) < (v + 17) * 0.55) return Math.floor((v + u + 40) / 2) % 2 ? '#e8476f' : '#f7d86c';
-      if (oval(u, v, -1.6, -5.4, 1, 1.5) || oval(u, v, 3.4, -5.4, 1, 1.5)) return INK;
-      if (Math.abs(u - 1) < 2 && Math.abs(v + 1.8 - Math.abs(u - 1) * -0.5) < 0.6) return INK;
-      if (oval(u, v, 1, -4.8, 5.4, 5)) return u + v < -6 ? '#ffffff' : '#d9e6f7';
-      if (v > -0.5 && v < 2.4 && Math.abs(u) < 5.6) return '#e8476f';
-      if (u < -4 && u > -13 && Math.abs(v - 1 - sway * 0.5 - (u + 4) * -0.25 * sway) < 1.4) return '#c33f5c';
-      if (oval(u, v, 8 + reach, 3 - reach, 4, 1.8) || oval(u, v, -7, 5, 3, 1.8)) return '#a9c8ef';
-      if (v >= 2 && v < 14 - (Math.floor(u + 20 + sway) % 3) * 1.6 && Math.abs(u) < 5 + v * 0.18) return n > 0.8 ? '#ffffff' : u < -2 ? '#bcd6f5' : u < 3 ? '#8fb2e3' : '#6a8bc4';
-      return null;
-    },
-    // A hooded collector with a scale in one hand and a coin for an eye
-    tollkeeper(u, v, s) {
-      const bob = s.pace ? 0.8 : -0.8, up = s.pose === 'windup' ? -5 : 0;
-      if (oval(u, v, 1.4, -8, 2.4, 2.4)) return oval(u, v, 0.8, -8.6, 1, 1) ? '#fff6c9' : '#f7d86c';
-      if (oval(u, v, 1.2, -7.6, 4.6, 4.4)) return INK;
-      if (oval(u, v, 0, -8.5, 7.2, 7.4) && v < -3) return u + v < -11 ? '#9a86d8' : u < 3 ? '#6c57ad' : '#4b3b82';
-      if (Math.abs(u - 11) < 0.7 && v > -7 + up && v < 5 + up) return '#f7d86c';
-      if (Math.abs(v + 6.5 - up) < 0.7 && Math.abs(u - 11) < 5) return '#f7d86c';
-      if (oval(u, v, 6.6, -1 + up + bob, 2.4, 1.5) || oval(u, v, 15.4, -1 + up - bob, 2.4, 1.5)) return '#d9a93f';
-      if (oval(u, v, 8.4, 3 + up, 2.6, 1.8)) return '#8fd6c4';
-      if (Math.abs(u) < 1.2 && v > -2 && v < 11) return '#f7d86c';
-      if (v >= -4 && v < 13 - (Math.floor(u + 21 - bob) % 4) * 1.2 && Math.abs(u) < 5.4 + (v + 4) * 0.28) return u < -3 ? '#8571c6' : u < 4 ? '#5d4a9c' : '#43346f';
-      return null;
-    },
-    // A lizard with a pair of ears like gramophone horns
-    echolisk(u, v, s) {
-      const open = s.pose === 'windup' ? 1.6 : 0, step = s.pace ? 1 : -1;
-      for (const side of [-1, 1]) {
-        const a = u * side - 9, b = v + 8;
-        if (oval(a, b, 0, 0, 5.4 + open, 6.4 + open)) return oval(a, b, 0.6, 0, 1.6, 2) ? INK : Math.floor(Math.hypot(a - 0.6, b) + 0.5) % 3 ? '#e58b5c' : '#ffd9a0';
-      }
-      if (oval(u, v, -2.6, -4, 1.3, 1.7) || oval(u, v, 2.6, -4, 1.3, 1.7)) return u * u < 6 && v < -4 ? '#ffffff' : INK;
-      if (Math.abs(u) < 2.6 + open && Math.abs(v - 0.6) < 0.6 + open) return open ? '#c33f5c' : INK;
-      if (oval(u, v, 0, -2.6, 6.4, 5.6)) return u + v < -6 ? '#8f86d9' : '#6a5fb8';
-      if (oval(u, v, 0, 6, 3.4, 4.4)) return '#ffd9a0';
-      if (oval(u, v, 0, 6, 6.4, 6)) return u < -1 ? '#6a5fb8' : '#50468f';
-      if (u > 4 && u < 15 && Math.abs(v - 10 + (u - 4) * 0.4 * step) < 2.4 - (u - 4) * 0.16) return '#50468f';
-      if (oval(u, v, -4.5, 12 + step * 0.6, 2.8, 2) || oval(u, v, 4.5, 12 - step * 0.6, 2.8, 2)) return '#3d3570';
-      return null;
-    },
-    // A cloud-bellied dragon with wide wings
-    skywyrm(u, v, s) {
-      const flap = s.pose === 'windup' ? -6 : s.pose === 'rest' || s.pose === 'stunned' ? 5 : s.pace ? -3 : 3, w = Math.abs(u) - 5;
-      if (oval(u, v, -2.4, -7, 1, 1.5) || oval(u, v, 2.4, -7, 1, 1.5)) return INK;
-      if (oval(u, v, 0, -3.6, 2.8, 1.8)) return '#fff3d6';
-      if (Math.abs(Math.abs(u) - 4.4 + (v + 11) * 0.3) < 1.1 && v < -9 && v > -15) return '#f7d86c';
-      if (oval(u, v, 0, -6.4, 5.6, 5)) return u + v < -9 ? '#9fe0f0' : '#5fb4d6';
-      if (oval(u, v, 0, 4, 3.6, 6)) return '#ffffff';
-      if (oval(u, v, 0, 3, 6, 8)) return u < -2 ? '#5fb4d6' : '#3f8fb8';
-      if (w > -1 && w < 15) { const top = -2 + flap * w / 15, deep = 8 - w * 0.35 - (Math.floor(w) % 5) * 0.8; if (v > top && v < top + deep) return v < top + 1.6 ? '#3f8fb8' : Math.floor(w) % 5 === 0 ? '#8fd6e8' : '#d5f4fb'; }
-      if (Math.abs(u - Math.sin(v * 0.5) * 2) < 2.6 - (v - 9) * 0.2 && v > 9 && v < 20) return v > 16 ? '#f7d86c' : '#3f8fb8';
-      return null;
-    },
-    // A fox made of folded glass
-    parallax(u, v, s) {
-      const step = s.pace ? 1 : -1, glow = s.pose === 'windup';
-      const face = Math.abs(u) + Math.abs(v + 4) * 0.9;
-      if (Math.abs(Math.abs(u) - 2.6) < 1 && Math.abs(v + 4.5) < 1) return glow ? '#ffffff' : INK;
-      if (oval(u, v, 0, 0.4, 1.3, 1)) return INK;
-      if (v < -7 && v > -17 && Math.abs(Math.abs(u) - 5) < (v + 17) * 0.36) return Math.abs(u) < 5 ? '#ffc7ec' : '#b795f0';
-      if (face < 9 && v < 3) return u < -1 ? (v < -5 ? '#ffffff' : '#bdf3ff') : v < -5 ? '#8fd9f2' : '#d9c2ff';
-      if (Math.abs(u) + Math.abs(v - 7) * 0.8 < 7.5) return u + v < 6 ? '#8fd9f2' : u > 2 ? '#9a86d8' : '#b795f0';
-      if (u > 4 && u < 17 && Math.abs(v - 5 + (u - 4) * 0.7) < 3.4 - Math.abs(u - 11) * 0.32) return u > 12 ? '#ffffff' : u > 8 ? '#ffc7ec' : '#b795f0';
-      if (Math.abs(Math.abs(u) - 3.6 - step * 0.4) < 1.3 && v > 9 && v < 14) return '#6f8fd0';
-      return null;
     }
   };
+  Object.assign(CREATURE, BeastArt({ noise, oval, INK }));
 
   // Odrun, drawn big: down on one knee, with both arms up against the ceiling. mood is hold, strike or hurt.
   function odrun(mood, phase, look) {
@@ -218,13 +120,17 @@ globalThis.Art = (() => {
     return v < -6 && n > 0.45 ? '#7fae52' : u + v < -7 ? '#b9ccc0' : u + v < 6 ? '#8ba59a' : '#5f7b73';
   }, '');
 
+  const STILL = { lit: true, walk: 0, breath: 0, wind: 0, hit: false, down: false, dive: false, look: 0 };
   function creature(kind, flip, s, look, big = 1) {
+    s = { ...STILL, ...s };
+    if (kind === 'wickling') big *= 0.84; // Imps are small
     big = Math.round(big * 20) / 20;
-    const key = `c${kind}${flip}${s.lit}${/windup|rest|stunned/.test(s.pose) && s.pose}${s.pace}${look}${big}`;
+    const key = `c${kind}${flip}${s.lit}${s.walk}${s.breath}${s.wind}${s.hit}${s.down}${s.dive}${s.look}${s.pose === 'windup'}${look}${big}`;
     if (cache[key]) return cache[key];
-    const n = Math.ceil((kind === 'skywyrm' ? 23 : 22) * Math.max(1, big) * (big > 1 ? 1.03 : 1)) * 2;
+    const n = Math.ceil((ROOMY[kind] || 23) * Math.max(1, big) * (big > 1 ? 1.03 : 1)) * 2;
     return cache[key] = paint(canvas(n, n), (i, j) => CREATURE[kind]((i + 0.5 - n / 2) / big * (flip ? -1 : 1), (j + 0.5 - n / 2) / big, s), look);
   }
+  const ROOMY = { skywyrm: 25, magpie: 24, tollkeeper: 24 };
 
   // Areas share the same tiles and swap the colours.
   const PALETTE = {
@@ -654,6 +560,16 @@ globalThis.Art = (() => {
     recharge: ['#ff8f3d', '..xxxxx..|.xx...xx.|xx.....xx|xx.......|xx....x..|xx...xxx.|.xx.xxxxx|..x...x..|......x..'],
     flare: ['#ffb03f', '....x....|...xxx...|...xwx...|....x....|.x.....x.|xxx...xxx|xwx...xwx|.x.....x.|.........'],
     lantern: ['#ffb03f', '...xxx...|....x....|..xxxxx..|.xxwwwxx.|.xwwwwwx.|.xwwwwwx.|.xxwwwxx.|..xxxxx..|...xxx...'],
+    star: ['#7ff0d0', '....x....|....x....|...xxx...|..xxwxx..|xxxwwwxxx|..xxwxx..|...xxx...|....x....|....x....'],
+    erupt: ['#ff8f3d', 'x...x...x|..x.x.x..|...xxx...|x..xwx..x|..xxwxx..|..xxwxx..|.xxxwxxx.|.xxxwxxx.|xxxxxxxxx'],
+    vanish: ['#ffb03f', '...x.x...|.x.....x.|...xxx...|x.x...x.x|..x.w.x..|x.x...x.x|...xxx...|.x.....x.|...x.x...'],
+    fissure: ['#b9dc9f', 'xx.....xx|xxx....xx|xxxx..xxx|xxx..xxxx|xxxx..xxx|xx..xxxxx|xxx..xxxx|xxxx..xxx|xxx..xxxx'],
+    icepath: ['#bfe9ff', '....x....|....x....|.x.xwx...|.x.xwx.x.|xwxxwx.x.|xwxxwxxwx|xwxxwxxwx|xwxxwxxwx|xxxxxxxxx'],
+    shower: ['#f7d86c', '.xx...xx.|xwwx.xwwx|xwwx.xwwx|.xx...xx.|....x....|...xxx...|..xwwwx..|..xwwwx..|...xxx...'],
+    boom: ['#ffb469', '..x...x..|.x..x..x.|x..x.x..x|x.x...x.x|x.x.w.x.x|x.x...x.x|x..x.x..x|.x..x..x.|..x...x..'],
+    thunder: ['#9df3ff', '.xxxxxxx.|xxxxxxxxx|.xxxxxxx.|...xx....|..xx.....|.xxxxx...|...xx....|..xx.....|..x......'],
+    burst: ['#d9a8ff', 'x...x...x|.x..x..x.|..x...x..|....w....|xx.www.xx|....w....|..x...x..|.x..x..x.|x...x...x'],
+    whirl: ['#8fe0d8', '..xxxxx..|.x.....x.|x..xxx..x|...x...x.|.x.x.x.x.|.x...x...|x..xxx..x|.x.....x.|..xxxxx..'],
     spores: ['#c9ee82', '..xxx....|.xxxxx...|.xxwxx.x.|..xxx.xxx|.......x.|..x......|.xxx..xx.|..x..xxxx|......xx.'],
     ripple: ['#f7d86c', '..xxxxx..|.x.....x.|x..xxx..x|x.x...x.x|x.x.w.x.x|x.x...x.x|x..xxx..x|.x.....x.|..xxxxx..'],
     darts: ['#7fd6d2', '......xxx|....xxxxx|...xxwxx.|..xxwxxx.|..xwxxx..|..wxxx...|.w.......|w........|.........'],
@@ -698,7 +614,7 @@ globalThis.Art = (() => {
     const own = Items.isEthereal(it) && DATA.trees[it.trees[0].id].element, first = own && it.trees[0].id, wyrm = it.type === 'wyrm', turn = wyrm ? Math.cos(face) < 0 : Math.round(face / (Math.PI / 8)) & 15;
     const key = `pet${it.type}${own}${first}${turn}${hot}${step}`;
     if (cache[key]) return cache[key];
-    const base = wyrm ? creature('skywyrm', turn, { lit: true, pose: 'hunt', pace: step }, '', 0.6) : tortoise(face, hot ? 2 : 1, step, 'young');
+    const base = wyrm ? creature('skywyrm', turn, { walk: step * 2 }, '', 0.6) : tortoise(face, hot ? 2 : 1, step, 'young');
     if (!own) return cache[key] = base;
     const n = base.width, data = base.getContext('2d').getImageData(0, 0, n, n).data;
     const at = (i, j) => { const k = (j * n + i) * 4; return data[k + 3] < 128 ? null : `#${[0, 1, 2].map(o => data[k + o].toString(16).padStart(2, '0')).join('')}`; };

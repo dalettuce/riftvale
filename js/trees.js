@@ -427,7 +427,7 @@
       always('Busy season', 'Each bee stings once more', { stings: 1 }),
       on('Pollination', 'Every 6th sting plants a star, which bursts 1 s later', 'onHit', { type: 'fuse', power: 18, radius: 40, time: 1 }, { every: 6 })]),
 
-    // ---------- Pet Kilnback ----------
+    // ---------- Pet tortoise ----------
     oldfaithful: tree('Stoneguard', 'Metal', 'Hearth Guardian', [
       on('Watchful', 'Its hits cut damage you take by 15% for 2 s', 'onHit', { type: 'buff', buff: 'guard', power: 0.15, time: 2 }),
       always('Swift paws', 'It runs 30% faster', { petSpeed: 0.3 }),
@@ -465,7 +465,7 @@
       always('Winter coat', 'It deals 20% more damage', { damage: 0.2 }),
       on('Icicles', 'Every hit throws out six ice shards', 'onHit', { type: 'shards', power: 9, count: 6 })]),
 
-    // ---------- Skywyrm hatchling ----------
+    // ---------- Drake hatchling ----------
     sunscale: tree('Sunscale', 'Flame', 'Sun’s Heir', [
       on('Warm breath', 'Its hits set enemies alight for 3 s', 'onHit', { type: 'status', status: 'burning', time: 3, power: 5 }),
       always('Kindled', 'It deals 25% more to burning enemies', { vs_burning: 0.25 }),

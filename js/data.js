@@ -42,7 +42,10 @@ globalThis.DATA = {
     any: { name: 'Leaf cache', text: 'Could be anything', cost: 50 },
     weapon: { name: 'Weapon cache', text: 'Always a weapon', cost: 80, cls: ['weapon'] },
     armour: { name: 'Armour cache', text: 'Always a piece of armour', cost: 80, cls: ['armour'] },
-    magic: { name: 'Charm cache', text: 'Always an artefact or a pet', cost: 80, cls: ['artefact', 'pet'] }
+    magic: { name: 'Charm cache', text: 'Always an artefact or a pet', cost: 80, cls: ['artefact', 'pet'] },
+    // These are paid for in XP, by an item that has finished all its trees and has no other use for it.
+    veteran: { name: 'Veteran crate', text: 'Rare or better, bought with spare XP', xp: 3000 },
+    ethereal: { name: 'Ethereal crate', text: 'Always an ethereal', xp: 50000, rarity: 4 }
   },
   loot: { pity: 7, bag: 80, fresh: 0.5 },
   // Slots open as the player explores, up to 7.
@@ -55,7 +58,7 @@ globalThis.DATA = {
 
   // Each area has its own wave count. A mob's level is the area's first level plus the wave.
   areas: {
-    deepspine: { name: 'Deepspine', text: 'A hollow mountain, warm with Kilnbacks', level: 1, mobs: {
+    deepspine: { name: 'Deepspine', text: 'A hollow mountain, warm with Lava Tortoises', level: 1, mobs: {
       kilnback: { from: 1, weight: 4 }, wickling: { from: 2, weight: 3 }, mossmother: { from: 4, weight: 2 }, magpie: { from: 5, weight: 2 } } },
     stillwinter: { name: 'Stillwinter', text: 'A town frozen in the middle of its festival', level: 10, needs: { area: 'deepspine', wave: 8 }, mobs: {
       stillwight: { from: 1, weight: 4 }, wickling: { from: 1, weight: 2 }, kilnback: { from: 3, weight: 2 }, magpie: { from: 4, weight: 2 } } },
@@ -77,7 +80,7 @@ globalThis.DATA = {
 
   // Boss fights. Each has a hall of its own, and the boss is as strong as the gear you bring.
   bosses: {
-    odrun: { name: 'Odrun Who Kneels', text: 'He holds up the roof of the world. Hurting him brings some of it down', needs: { area: 'deepspine', wave: 10 }, minLevel: 12, tier: 3, star: 'cragheart',
+    odrun: { name: 'Odrun, Mountain Guardian', text: 'He holds up the roof of the world. Hurting him brings some of it down', needs: { area: 'deepspine', wave: 10 }, minLevel: 12, tier: 3, star: 'cragheart',
       // He turns up by himself between waves. The chance grows with every wave since he last came, and there's no turning him away.
       omen: { level: 10, quiet: 5, each: 0.1, most: 0.6, warning: 6 },
       x: 320, y: 140, start: { x: 320, y: 270 }, hp: 1000, damage: 18, stone: 0.55, cracked: 1.6, rockHit: 0.05, hitsToStagger: 2, stagger: 3.4, rocks: 7,
@@ -138,46 +141,51 @@ globalThis.DATA = {
   mobs: {
     kilnback: {
       guide: { does: 'Winds up, then charges in a straight line', resists: 'Hits to the face, until its armour breaks', weak: 'Strikes from behind, two hammer blows, or charging into a wall' },
-      name: 'Kilnback', gear: { hammer: 24, anchor: 22, pet: 16, sword: 14, totem: 12, ball: 12, chest: 22, boots: 10 }, hp: 80, speed: 36, turn: 2.3, radius: 9, damage: 20, xp: 50,
+      name: 'Lava Tortoise', gear: { hammer: 24, anchor: 22, pet: 16, sword: 14, totem: 12, ball: 12, chest: 22, boots: 10 }, hp: 80, speed: 36, turn: 2.3, radius: 9, damage: 20, xp: 50,
       moves: [
         { id: 'charge', name: 'Charge', level: 1, text: 'Barrels at you in a straight line' },
         { id: 'cinder', name: 'Cinder trail', level: 9, text: 'Its charge leaves the ground burning' },
+        { id: 'erupt', name: 'Eruption', level: 14, text: 'When it stops, its shell throws lava all around it' },
         { id: 'recharge', name: 'Turnabout', level: 19, text: 'Misses, turns and charges again' }],
       chargeSpeed: 205, chargeTime: 0.95, windup: 0.6, stun: 1.5, rest: 0.8, frontAngle: 1.05
     },
     wickling: {
       guide: { does: 'Keeps its distance and throws embers you can swat', resists: 'All damage while lit', weak: 'Water, water blades and Gale Fletcher arrows, which put it out' },
-      name: 'Wickling', gear: { sword: 22, dagger: 20, umbrella: 22, staff: 18, lens: 18, wyrm: 9, helmet: 8, hat: 11, hood: 9, sandals: 9, robe: 7 }, hp: 36, speed: 50, radius: 6, damage: 13, xp: 40,
+      name: 'Lantern Imp', gear: { sword: 22, dagger: 20, umbrella: 22, staff: 18, lens: 18, wyrm: 9, helmet: 8, hat: 11, hood: 9, sandals: 9, robe: 7 }, hp: 36, speed: 50, radius: 6, damage: 13, xp: 40,
       moves: [
         { id: 'ember', name: 'Ember', level: 1, text: 'Throws an ember you can swat' },
         { id: 'flare', name: 'Flare', level: 8, text: 'Throws three at once' },
+        { id: 'vanish', name: 'Vanish', level: 13, text: 'Hops away in a puff when you get close, and leaves a flame behind' },
         { id: 'lantern', name: 'Falling lantern', level: 17, text: 'Drops fire where you are standing' }],
       avoids: ['water', 'moss'], near: 80, far: 135, windup: 0.45, wait: 2, shotSpeed: 125, litTaken: 0.4, snuffTime: 5
     },
     mossmother: {
       guide: { does: 'Slams the ground and heals nearby mobs', resists: 'Lightning and moss', weak: 'Cold, which also stops the healing. Eight bolts overload and stun it' },
-      name: 'Mossmother', gear: { hammer: 26, beehive: 24, quickroot: 20, bow: 16, totem: 14, leggings: 11, waders: 12, chest: 7, robe: 7 }, hammerTree: 'mosstrous', hp: 150, speed: 24, radius: 11, damage: 26, xp: 90,
+      name: 'Moss Golem', gear: { hammer: 26, beehive: 24, quickroot: 20, bow: 16, totem: 14, leggings: 11, waders: 12, chest: 7, robe: 7 }, hammerTree: 'mosstrous', hp: 150, speed: 24, radius: 11, damage: 26, xp: 90,
       windup: 0.85, moves: [
-        { id: 'slam', name: 'Slam', level: 1, text: 'Pounds the ground around her' },
+        { id: 'slam', name: 'Slam', level: 1, text: 'Pounds the ground around it hard enough to shake it' },
+        { id: 'fissure', name: 'Fissure', level: 9, text: 'The slam splits the ground open towards you' },
         { id: 'spores', name: 'Spore lob', level: 11, text: 'Lobs three bursting spores from a distance' },
         { id: 'ripple', name: 'Ripple', level: 22, text: 'A second, wider slam follows the first' }],
       slam: 42, rest: 1, healEvery: 4.5, heal: 0.1, healRange: 95, absorb: 8, overload: { hp: 0.2, monarch: 0.06 }, coldTaken: 1.3, mossTaken: 0.5
     },
     magpie: {
       guide: { does: 'Punches up close and throws back what it catches, up to two arrows', resists: 'Arrows from the front, until its hands are full', weak: 'Swords and hammers, which deal 25% more' },
-      name: 'Magpie Golem', gear: { bow: 24, crossbow: 26, rod: 18, wyrm: 14, horn: 14, dagger: 16, boots: 9, sabatons: 10, helmet: 8, warplate: 9 }, hp: 105, speed: 44, radius: 9, damage: 18, xp: 70,
+      name: 'Iron Raven', gear: { bow: 24, crossbow: 26, rod: 18, wyrm: 14, horn: 14, dagger: 16, boots: 9, sabatons: 10, helmet: 8, warplate: 9 }, hp: 105, speed: 44, radius: 9, damage: 18, xp: 70,
       windup: 0.45, rest: 0.7, moves: [
-        { id: 'punch', name: 'Punch', level: 1, text: 'Swings a stone fist' },
+        { id: 'punch', name: 'Punch', level: 1, text: 'Lunges with an iron wing' },
         { id: 'darts', name: 'Feather darts', level: 10, text: 'Fans three feathers from range' },
-        { id: 'swoop', name: 'Swoop', level: 18, text: 'Leaps onto the spot where you stood' }],
+        { id: 'swoop', name: 'Swoop', level: 18, text: 'Leaps onto the spot where you stood' },
+        { id: 'whirl', name: 'Feather storm', level: 26, text: 'Lands in a spin that flings feathers every way' }],
       reach: 32, avoids: ['moss'], catchAngle: 1.4, catchMax: 2, dart: 0.6, throwSpeed: 210, meleeTaken: 1.25
     },
     stillwight: {
       guide: { does: 'Only moves while you move, dodge or swing', resists: 'Cold, which never slows it', weak: 'Patience. Stand still to freeze it and get your breath back' },
-      name: 'Stillwight', gear: { concertina: 26, ball: 22, crossbow: 18, bell: 18, umbrella: 16, chest: 10, robe: 9, leggings: 9, hood: 9 }, hp: 88, speed: 74, radius: 8, damage: 20, xp: 75,
+      name: 'Frost Phantom', gear: { concertina: 26, ball: 22, crossbow: 18, bell: 18, umbrella: 16, chest: 10, robe: 9, leggings: 9, hood: 9 }, hp: 88, speed: 74, radius: 8, damage: 20, xp: 75,
       moves: [
         { id: 'grasp', name: 'Grasp', level: 1, text: 'Reaches for you up close' },
         { id: 'frostbite', name: 'Frostbite', level: 14, text: 'Its touch slows you for 2 s' },
+        { id: 'icepath', name: 'Ice path', level: 18, text: 'Ice spikes run on past the spot it reached for' },
         { id: 'lurch', name: 'Lurch', level: 22, text: 'Closes in twice as fast while you dodge' }],
       windup: 0.5, reach: 30, rest: 0.9, slow: 2
     },
@@ -187,6 +195,7 @@ globalThis.DATA = {
       moves: [
         { id: 'toll', name: 'Toll', level: 1, text: 'A coin that takes 25 mana and 20 stamina' },
         { id: 'double', name: 'Double toll', level: 25, text: 'Throws two coins, one after the other' },
+        { id: 'shower', name: 'Coin shower', level: 28, text: 'Tosses a handful in the air. Mind where they land' },
         { id: 'interest', name: 'Interest', level: 31, text: 'Heals whenever it steals' }],
       avoids: ['moss'], near: 62, far: 120, windup: 0.5, wait: 2.2, shotSpeed: 150, mana: 25, stamina: 20, bonus: 20, heal: 0.12
     },
@@ -196,28 +205,31 @@ globalThis.DATA = {
       moves: [
         { id: 'echo', name: 'Echo', level: 1, text: 'Copies your last attack, near or far' },
         { id: 'chorus', name: 'Chorus', level: 33, text: 'Every echo happens twice' },
-        { id: 'feedback', name: 'Feedback', level: 39, text: 'Echoed shots fan out in threes' }],
+        { id: 'feedback', name: 'Feedback', level: 39, text: 'Echoed shots fan out in threes' },
+        { id: 'boom', name: 'Sound wave', level: 42, text: 'Echoed blows send out a ring of sound. Dodge through it' }],
       near: 45, far: 95, delay: 2, reach: 44, windup: 0.4, rest: 0.5, shotSpeed: 170, heard: 0.55
     },
     skywyrm: {
       guide: { does: 'Circles out of reach, then dives at you and rests where it lands', resists: 'Swings and quakes while it is in the air', weak: 'Shots, roots, void bells and gale horns, which bring it down' },
-      name: 'Skywyrm', gear: { bow: 28, wyrm: 24, horn: 18, rod: 16, beehive: 20, quickroot: 14, sandals: 11, boots: 8, kilt: 12, leggings: 6 }, hp: 104, speed: 78, radius: 10, damage: 21, xp: 105,
+      name: 'Cloud Drake', gear: { bow: 28, wyrm: 24, horn: 18, rod: 16, beehive: 20, quickroot: 14, sandals: 11, boots: 8, kilt: 12, leggings: 6 }, hp: 104, speed: 78, radius: 10, damage: 21, xp: 105,
       moves: [
         { id: 'dive', name: 'Dive', level: 1, text: 'Drops onto the spot where you stood' },
         { id: 'gale', name: 'Wingbeat', level: 40, text: 'Beats its wings to fling three feathers' },
+        { id: 'thunder', name: 'Thunderclap', level: 43, text: 'Lightning falls around the spot where it lands' },
         { id: 'circle', name: 'Second pass', level: 46, text: 'Dives twice before it rests' }],
       orbit: 85, circling: 46, windup: 0.65, dive: 0.5, rest: 1.9, grounded: 2.6, tire: 0.14, shotSpeed: 160, dart: 0.6
     },
     parallax: {
       guide: { does: 'Looks like it is somewhere it isn’t', resists: 'Being aimed at', weak: 'Its shadow, which is always honest, and anything that hits an area' },
-      name: 'Parallax', gear: { lens: 22, bell: 22, ball: 20, dagger: 18, anchor: 18, hat: 9, helmet: 7, kilt: 8, sabatons: 9, robe: 6 }, hp: 96, speed: 48, radius: 9, damage: 17, xp: 110,
+      name: 'Mirage Fox', gear: { lens: 22, bell: 22, ball: 20, dagger: 18, anchor: 18, hat: 9, helmet: 7, kilt: 8, sabatons: 9, robe: 6 }, hp: 96, speed: 48, radius: 9, damage: 17, xp: 110,
       moves: [
         { id: 'shards', name: 'Shards', level: 1, text: 'Throws glass from where it really is' },
         { id: 'mirage', name: 'Mirage', level: 48, text: 'Appears in two wrong places at once' },
+        { id: 'burst', name: 'Shatter', level: 50, text: 'Its false image throws glass too' },
         { id: 'refract', name: 'Refract', level: 53, text: 'Slips away when it is hit' }],
       near: 60, far: 115, windup: 0.5, wait: 2.1, shotSpeed: 165, shift: 3, apart: 30
     },
-    odrun: { boss: true, name: 'Odrun Who Kneels', gear: { hammer: 30, anchor: 25, totem: 20, sword: 15, umbrella: 10, warplate: 22, sabatons: 14, chest: 8 }, hp: 1050, speed: 0, radius: 24, damage: 21, xp: 400, moves: [], windup: 1.1, rest: 1, guide: {} },
+    odrun: { boss: true, name: 'Odrun, Mountain Guardian', gear: { hammer: 30, anchor: 25, totem: 20, sword: 15, umbrella: 10, warplate: 22, sabatons: 14, chest: 8 }, hp: 1050, speed: 0, radius: 24, damage: 21, xp: 400, moves: [], windup: 1.1, rest: 1, guide: {} },
     // Only stands in the training yard
     dummy: { prop: true, name: 'Training dummy', gear: {}, hp: 60, speed: 0, radius: 10, damage: 8, xp: 0, moves: [], windup: 0.6, wait: 3, shotSpeed: 130, guide: {} }
   },

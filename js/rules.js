@@ -325,7 +325,7 @@ globalThis.Rules = (() => {
         else w.hit = hurtPlayer(g, w.dmg, a, null);
       }
     }
-    g.waves = g.waves.filter(w => w.r < 330);
+    g.waves = g.waves.filter(w => w.r < (w.most || 330));
     for (const o of g.rocks) if (o.hp <= 0) emit(g, 'shatter', { x: o.x, y: o.y });
     g.rocks = rocks = g.rocks.filter(o => o.hp > 0);
   }
@@ -417,7 +417,7 @@ globalThis.Rules = (() => {
   function hurtEnemy(g, e, dmg, kind, item) {
     if (e.hp <= 0) return;
     if (Items.type(item).cls === 'artefact' && e.kind === 'tollkeeper') dmg *= 0.5;
-    // Mossmothers soak up lightning, but too much of it overloads them.
+    // Moss Golems soak up lightning, but too much of it overloads them.
     if (e.kind === 'mossmother' && kind === 'storm') {
       emit(g, 'absorb', { x: e.x, y: e.y });
       if (++e.charge < mob(e).absorb) return;
@@ -427,7 +427,7 @@ globalThis.Rules = (() => {
       dmg = e.maxHp * (e.monarch ? mob(e).overload.monarch : mob(e).overload.hp);
     }
     if (kind === 'wave') snuff(g, e);
-    // Echolisks have already heard the item that hit them last. Shots tire a Skywyrm until it has to land.
+    // Echolisks have already heard the item that hit them last. Shots tire a Cloud Drake until it has to land.
     if (e.kind === 'echolisk') { if (e.heard === item.id) dmg *= mob(e).heard; e.heard = item.id; }
     if (e.air && kind === 'gust') ground(g, e);
     if (kind === 'moss' && e.kind === 'mossmother') dmg *= mob(e).mossTaken;
@@ -442,7 +442,7 @@ globalThis.Rules = (() => {
     emit(g, 'damage', { x: e.x, y: e.y, dmg: Math.max(1, Math.round(dmg)), kind });
     if (e.hp > 0) return;
     if (!g.yard) spoils(g, e, item);
-    emit(g, 'kill', { x: e.x, y: e.y });
+    emit(g, 'kill', { x: e.x, y: e.y, id: e.id });
     item.kills++;
     const queen = g.shots.length < 40 && sig(item, 'beehive');
     if (queen) for (let i = 0; i < queen.bees; i++) g.shots.push(newBee(g, item, e, random(g) * 6.28));
@@ -1446,7 +1446,7 @@ globalThis.Rules = (() => {
       if (s.life <= 0 || s.hit.has(e.id) || e.hp <= 0 || e.state === 'emerge' || dist(e, s) > e.r + (s.kind === 'tide' ? 17 : s.kind === 'blade' || s.kind === 'anchor' ? 8 : 3)) continue;
       s.hit.add(e.id);
       const origin = { x: s.x - Math.cos(s.angle) * 40, y: s.y - Math.sin(s.angle) * 40 };
-      // Magpie Golems snatch arrows that come at them from the front.
+      // Iron Ravens snatch arrows that come at them from the front.
       if ((s.kind === 'arrow' || s.kind === 'bolt' && !s.bounced) && e.kind === 'magpie' && !s.primed && e.state !== 'stunned' && e.withered <= 0 && e.caught < mob(e).catchMax &&
           Math.abs(angleDiff(Math.atan2(origin.y - e.y, origin.x - e.x), e.face)) < mob(e).catchAngle) {
         e.caught++;
@@ -1512,7 +1512,10 @@ globalThis.Rules = (() => {
         else if (e.t <= 0) {
           e.turned = !e.turned && knows(e, 'recharge');
           if (e.turned) { useMove(g, e, 'recharge'); e.face = a.toPlayer; a.windup(); }
-          else { e.state = 'rest'; e.t = k.rest; }
+          else {
+            e.state = 'rest'; e.t = k.rest;
+            if (knows(e, 'erupt')) { useMove(g, e, 'erupt'); e.t = k.rest + 0.5; emit(g, 'erupt', { x: e.x, y: e.y }); for (let i = 0, w = random(g) * 6.28; i < 4; i++) zone(g, e.x + Math.cos(w + i * 1.57) * 40, e.y + Math.sin(w + i * 1.57) * 40, 17, 0.75 + i * 0.08, e.dmg * 0.5, 'lava', e); }
+          }
         }
       }
     },
@@ -1524,6 +1527,18 @@ globalThis.Rules = (() => {
         e.face = a.toPlayer;
         const out = e.snuff > 0;
         if (!a.sees && !out) { a.go(k.speed); return; }
+        // A hop to somewhere it can still see you from
+        if (!out && a.d < 40 && knows(e, 'vanish') && g.time > (e.hop || 0)) {
+          const from = { x: e.x, y: e.y }, w = random(g) * 6.28;
+          for (let i = 0; i < 10; i++) {
+            const to = { x: g.player.x + Math.cos(w + i * 0.63) * 100, y: g.player.y + Math.sin(w + i * 0.63) * 100 };
+            if (blocked(to.x, to.y, e.r) || HAZARD.lava(g, to.x, to.y) || inWater(g, to.x, to.y) || !canSee(to, g.player)) continue;
+            Object.assign(e, to); e.hop = g.time + 7; e.wait = Math.max(e.wait, 0.7);
+            useMove(g, e, 'vanish'); emit(g, 'puff', from); emit(g, 'puff', to);
+            g.fires.push({ ...from, r: 10, life: 1.6, dmg: e.dmg * 0.4 });
+            return;
+          }
+        }
         if (a.d < k.near || (out && a.d < k.far)) { if (a.go(k.speed, a.toPlayer + Math.PI)) a.go(k.speed, a.toPlayer + e.side * 1.7); }
         else if (a.d > k.far && !out) a.go(k.speed);
         else if (a.go(k.speed * 0.5, a.toPlayer + e.side * 1.57)) e.side *= -1;
@@ -1560,6 +1575,8 @@ globalThis.Rules = (() => {
         }
       } else if (e.state === 'windup' && e.t <= 0) {
         e.state = 'rest'; e.t = k.rest; e.wait = 1.5;
+        // The ground opens in a line towards you, one crack after another.
+        if (!e.lob && knows(e, 'fissure')) { useMove(g, e, 'fissure'); for (let i = 0; i < 4; i++) { const far = k.slam * e.size + 10 + i * 21; zone(g, e.x + Math.cos(a.toPlayer) * far, e.y + 4 + Math.sin(a.toPlayer) * far, 13, 0.35 + i * 0.13, e.dmg * 0.45, 'fissure', e); } }
         if (!e.lob && knows(e, 'ripple')) { useMove(g, e, 'ripple'); e.t = 1.3; zone(g, e.x, e.y + 4, k.slam * e.size * 1.5, 0.9, e.dmg * 0.6, 'ripple', e); }
       }
     },
@@ -1591,6 +1608,7 @@ globalThis.Rules = (() => {
           e.caught = 0;
           emit(g, 'shoot', {});
         }
+        if (e.leap && knows(e, 'whirl')) { useMove(g, e, 'whirl'); emit(g, 'shoot', {}); for (let i = 0; i < 8; i++) foeShot(g, e, i * 0.785, 'dart', k.throwSpeed * 0.6); }
         e.state = 'rest'; e.t = k.rest;
       }
     },
@@ -1601,7 +1619,10 @@ globalThis.Rules = (() => {
         e.face = a.toPlayer;
         if (a.d > 18) a.go(k.speed * (g.player.dash > 0 && knows(e, 'lurch') ? 2 : 1));
         if (a.d < k.reach && e.wait <= 0) { a.windup(); zone(g, e.x + Math.cos(e.face) * 16, e.y + Math.sin(e.face) * 16, 21 * e.size, e.t, e.dmg, 'grasp', e); }
-      } else if (e.state === 'windup' && e.t <= 0) { e.state = 'rest'; e.t = k.rest; }
+      } else if (e.state === 'windup' && e.t <= 0) {
+        e.state = 'rest'; e.t = k.rest;
+        if (knows(e, 'icepath')) { useMove(g, e, 'icepath'); for (let i = 0; i < 3; i++) { const far = 38 + i * 20; zone(g, e.x + Math.cos(e.face) * far, e.y + Math.sin(e.face) * far, 12, 0.3 + i * 0.15, e.dmg * 0.5, 'ice', e); } }
+      }
     },
 
     tollkeeper(g, e, k, a) {
@@ -1613,6 +1634,12 @@ globalThis.Rules = (() => {
         else if (a.go(k.speed * 0.4, a.toPlayer + e.side * 1.57)) e.side *= -1;
         if (a.d < 160 && e.wait <= 0) { a.windup(); e.coins = knows(e, 'double') ? 2 : 1; }
       } else if (e.state === 'windup' && e.t <= 0) {
+        if (e.coins === 2 && knows(e, 'shower') && random(g) < 0.4) {
+          useMove(g, e, 'shower'); emit(g, 'spit', {});
+          for (let i = 0; i < 4; i++) { const w = random(g) * 6.28, far = i ? 36 : 0; zone(g, g.player.x + Math.cos(w) * far, g.player.y + Math.sin(w) * far, 13, 0.85 + i * 0.14, e.dmg * 0.7, 'coins', e); }
+          e.state = 'hunt'; e.wait = k.wait * 1.2;
+          return;
+        }
         foeShot(g, e, a.toPlayer, 'coin', k.shotSpeed * e.pace);
         emit(g, 'spit', {});
         if (--e.coins > 0) { useMove(g, e, 'double'); e.t = 0.25; }
@@ -1649,6 +1676,7 @@ globalThis.Rules = (() => {
       } else if (e.state === 'windup' && e.t <= 0) {
         if (e.far && knows(e, 'feedback')) useMove(g, e, 'feedback');
         if (e.far) for (const off of knows(e, 'feedback') ? [-0.3, 0, 0.3] : [0]) foeShot(g, e, a.toPlayer + off, 'note', k.shotSpeed * e.pace);
+        if (!e.far && knows(e, 'boom')) { useMove(g, e, 'boom'); g.waves.push({ x: e.x, y: e.y, r: 14, speed: 105, dmg: e.dmg * 0.6, most: 120, col: '#ffb469' }); }
         e.state = 'rest'; e.t = k.rest;
       }
     },
@@ -1671,7 +1699,10 @@ globalThis.Rules = (() => {
         else if (e.t <= -k.dive) {
           // A gap is no place to land.
           if (--e.passes > 0 || blocked(e.x, e.y, 4)) { if (e.passes > 0) useMove(g, e, 'circle'); e.state = 'hunt'; e.wait = 0.5; }
-          else { e.air = false; e.state = 'rest'; e.t = k.rest; }
+          else {
+            e.air = false; e.state = 'rest'; e.t = k.rest;
+            if (knows(e, 'thunder')) { useMove(g, e, 'thunder'); for (let i = 0, w = random(g) * 6.28; i < 3; i++) zone(g, e.x + Math.cos(w + i * 2.09) * 48, e.y + Math.sin(w + i * 2.09) * 48, 18, 0.6 + i * 0.15, e.dmg * 0.6, 'bolt', e); }
+          }
         }
       }
     },
@@ -1689,6 +1720,7 @@ globalThis.Rules = (() => {
         if (a.d < 165 && e.wait <= 0) a.windup();
       } else if (e.state === 'windup' && e.t <= 0) {
         for (const off of [-0.22, 0.22]) foeShot(g, e, a.toPlayer + off, 'shard', k.shotSpeed * e.pace);
+        if (knows(e, 'burst')) { const x = e.x + Math.cos(e.fake) * k.apart, y = e.y + Math.sin(e.fake) * k.apart * 0.8; useMove(g, e, 'burst'); foeShot(g, { ...e, x, y, r: 6 }, Math.atan2(g.player.y - y, g.player.x - x), 'shard', k.shotSpeed); g.foeShots.at(-1).owner = e; }
         emit(g, 'spit', {});
         e.state = 'hunt'; e.wait = k.wait * (0.8 + random(g) * 0.5);
       }
@@ -1823,7 +1855,7 @@ globalThis.Rules = (() => {
   }
 
   // Blows already on their way when the attacker is stopped
-  const AIMED = new Set(['bolt', 'fire', 'spore', 'ripple', 'rock', 'fist', 'sky']);
+  const AIMED = new Set(['bolt', 'fire', 'spore', 'ripple', 'rock', 'fist', 'sky', 'fissure', 'lava', 'ice', 'coins']);
 
   function stepDanger(g, dt) {
     const p = g.player;
@@ -1846,11 +1878,15 @@ globalThis.Rules = (() => {
       if (!AIMED.has(z.kind) && (z.owner.hp <= 0 || z.owner.state !== 'windup') && z.t > 0.02) { z.t = -1; continue; }
       z.t -= dt;
       if (z.t > 0) continue;
-      emit(g, z.kind === 'bolt' || z.kind === 'sky' ? 'lightning' : 'slam', { x: z.x, y: z.y });
+      emit(g, z.kind === 'bolt' || z.kind === 'sky' ? 'lightning' : 'slam', { x: z.x, y: z.y, r: z.r, kind: z.kind, a: z.owner.face });
       if (z.kind === 'sky') for (const e of [...g.enemies]) if (e.hp > 0 && e.state !== 'emerge' && dist(e, z) < z.r + e.r * 0.5) hurtEnemy(g, e, e.maxHp * DATA.areas.glass.strikes.share * (e.monarch ? 1 / 3 : 1), 'storm', held(g));
       if (z.kind === 'rock' && dist(z, p) > 22 && g.rocks.length < DATA.bosses.odrun.rocks && !inRock(z.x, z.y, 10) && dist(z, z.owner) > 46 && !blocked(z.x, z.y, 8)) g.rocks.push({ x: z.x, y: z.y, r: 11, hp: 2 });
-      if (z.kind === 'fire') g.fires.push({ x: z.x, y: z.y, r: 16, life: 2, dmg: z.dmg * 0.5 });
-      if (dist(z, p) < z.r + 3 && hurtPlayer(g, z.dmg, Math.atan2(p.y - z.y, p.x - z.x), z.owner) && z.kind === 'grasp' && knows(z.owner, 'frostbite')) { p.slow = mob(z.owner).slow; useMove(g, z.owner, 'frostbite'); }
+      if (z.kind === 'fire' || z.kind === 'lava') g.fires.push({ x: z.x, y: z.y, r: 16, life: 2, dmg: z.dmg * 0.5 });
+      if (dist(z, p) < z.r + 3 && hurtPlayer(g, z.dmg, Math.atan2(p.y - z.y, p.x - z.x), z.owner)) {
+        if (z.kind === 'grasp' && knows(z.owner, 'frostbite')) { p.slow = mob(z.owner).slow; useMove(g, z.owner, 'frostbite'); }
+        if (z.kind === 'ice') p.slow = Math.max(p.slow || 0, 1);
+        if (z.kind === 'coins') steal(g, z.owner);
+      }
     }
     g.foeShots = g.foeShots.filter(f => f.life > 0);
     g.zones = g.zones.filter(z => z.t > 0);
@@ -1976,10 +2012,10 @@ globalThis.Rules = (() => {
 
   // ---------- Training yard ----------
   // A place to try things that costs nothing and gives nothing. It is a game of its own that is never saved.
-  function openYard({ type, tree, power, level = 20, look, custom = [] }) {
+  function openYard({ type, tree, power, level = 20, look, name, custom = [] }) {
     const g = create(null, 7), item = Items.sample(2, type, level, tree, power), weapon = Items.isWeapon(item);
     const sword = Items.sample(1, 'sword', level);
-    Object.assign(g, { items: weapon ? [item] : [sword, item], slots: [weapon ? 2 : 1, null, null], held: 0, custom, look: look || g.look, yard: { spar: !!Items.type(item).block || Items.isArmour(item), wait: [], item: 2 } });
+    Object.assign(g, { items: weapon ? [item] : [sword, item], slots: [weapon ? 2 : 1, null, null], held: 0, custom, name, look: look || g.look, yard: { spar: !!Items.type(item).block || Items.isArmour(item), wait: [], item: 2 } });
     if (Items.isArmour(item)) g.armour[Items.type(item).part] = 2; else if (!weapon) g.slots[1] = 2;
     g.player = Object.assign(newPlayer(g), DATA.yard.start);
     DATA.yard.posts.forEach((_, i) => stand(g, i));
@@ -2066,8 +2102,11 @@ globalThis.Rules = (() => {
     g.spawnIn = DATA.waves.rest;
   }
 
+  // Up to 16 letters, numbers, spaces and a few marks. Anything else is left out.
+  const cleanName = text => [...String(text ?? '').normalize('NFC').replace(/[^\p{L}\p{M}\p{N} ._'-]/gu, '').replace(/ +/g, ' ').trimStart()].slice(0, 16).join('');
+
   const toSave = g => ({
-    version: 2, stars: g.stars, run: g.run || undefined, area: g.area, wave: g.wave, progress: { ...g.progress, [g.area]: { ...g.progress[g.area], wave: g.wave } }, found: [...g.found], seen: Object.keys(g.seen), custom: g.custom, beaten: g.beaten, blessings: { ...g.blessings }, leaves: g.leaves, kills: g.kills, looted: g.looted, dry: g.dry, held: g.held,
+    version: 2, name: g.name || undefined, stars: g.stars, run: g.run || undefined, area: g.area, wave: g.wave, progress: { ...g.progress, [g.area]: { ...g.progress[g.area], wave: g.wave } }, found: [...g.found], seen: Object.keys(g.seen), custom: g.custom, beaten: g.beaten, blessings: { ...g.blessings }, leaves: g.leaves, kills: g.kills, looted: g.looted, dry: g.dry, held: g.held,
     armour: Object.fromEntries(Object.entries(g.armour).filter(([, id]) => id).map(([part, id]) => [part, g.items.findIndex(i => i.id === id)])), look: g.look, calm: g.calm, met: g.met, pact: g.pact || undefined, boon: g.boon ? { id: g.boon.id, waves: g.boon.waves } : undefined, duel: g.duel || undefined, omen: g.omen || undefined, quiet: g.quiet || undefined, lastLeaf: g.lastLeaf || undefined, taught: g.taught || undefined,
     guest: g.guest ? { id: g.guest.id, seed: g.guest.seed } : undefined,
     slots: g.slots.map(id => g.items.findIndex(i => i.id === id)), items: g.items.map(({ id, ...it }) => it)
@@ -2104,7 +2143,7 @@ globalThis.Rules = (() => {
     const stars = Object.fromEntries(Object.keys(DATA.stars).filter(s => raw.stars && raw.stars[s]).map(s => [s, true]));
     const r = raw.run && typeof raw.run === 'object' ? raw.run : null;
     const run = r && { code: cleanCode(r.code), seed: n(r.seed, 4294967295), lives: Math.min(DATA.run.lives, n(r.lives)), time: Number.isFinite(r.time) ? Math.max(0, r.time) : 0, hp: n(r.hp, 2000), choose: !!r.choose, over: !!r.over || !n(r.lives), tampered: !!r.tampered };
-    const more = { stars, seen: Items.readSeen(raw.seen), look: readLook(raw.look), calm: n(raw.calm, 99), quiet: n(raw.quiet, 99), lastLeaf: n(raw.lastLeaf, 8), ...(!raw.run && typeof raw.omen === 'string' && Object.hasOwn(DATA.bosses, raw.omen) && { omen: raw.omen }), ...(raw.taught && { taught: true }), ...Events.read(raw, n), ...(run && { run }), beaten, area, wave: progress[area].wave, progress, custom: raw.run ? [] : unique, found,
+    const more = { name: typeof raw.name === 'string' ? cleanName(raw.name).trim() : '', stars, seen: Items.readSeen(raw.seen), look: readLook(raw.look), calm: n(raw.calm, 99), quiet: n(raw.quiet, 99), lastLeaf: n(raw.lastLeaf, 8), ...(!raw.run && typeof raw.omen === 'string' && Object.hasOwn(DATA.bosses, raw.omen) && { omen: raw.omen }), ...(raw.taught && { taught: true }), ...Events.read(raw, n), ...(run && { run }), beaten, area, wave: progress[area].wave, progress, custom: raw.run ? [] : unique, found,
       blessings: Object.fromEntries(Object.entries(DATA.blessings).map(([k, v]) => [k, n(b[k], v.max)])) };
     if (run) { more.wave = Math.max(1, n(raw.wave, 999)); more.area = Items.stage(more.wave).area; }
     if (raw.version === 1) {
@@ -2141,5 +2180,5 @@ globalThis.Rules = (() => {
   const meet = (g, id) => { g.event = { id, seed: Math.floor(random(g) * 4294967295) }; emit(g, 'event', { id }); };
   const defeat = (g, e) => { e.kind === 'mossmother' && (e.charge = 0); hurtEnemy(g, e, 1e9, 'sword', held(g)); };
 
-  return { openYard, meet, cleanCode, inRock, startRun, fight, leaveArena, bossLevel, tempoMax, blocking, clearField, spawn, defeat, tierOdds, ammoMax, ammo, castCost, castWait, STATUSES, has, isOpen, knows, travel, cast, maps, T, COLS, ROWS, tile, dist, angleDiff, create, step, swap, random, warded, toSave, readSave };
+  return { cleanName, openYard, meet, cleanCode, inRock, startRun, fight, leaveArena, bossLevel, tempoMax, blocking, clearField, spawn, defeat, tierOdds, ammoMax, ammo, castCost, castWait, STATUSES, has, isOpen, knows, travel, cast, maps, T, COLS, ROWS, tile, dist, angleDiff, create, step, swap, random, warded, toSave, readSave };
 })();

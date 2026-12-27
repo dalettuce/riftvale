@@ -317,12 +317,16 @@ globalThis.Items = (() => {
   }
 
   const cacheRarity = (g, rand) => 1 + roll(DATA.rarities.slice(1, Math.max(1, bestTier(g)) + 1).map(r => r.weight), rand);
+  // The finished item with the most XP to spare
+  const finished = it => !it.practice && it.trees.length > 0 && it.trees.every(t => t.done >= DATA.costs.length);
+  const payer = g => g.items.filter(finished).reduce((a, b) => !a || b.xp > a.xp ? b : a, null);
   function openCache(g, rand, kind = 'any') {
     const cache = DATA.caches[kind];
     if (!cache || !g.slots.includes(null) && bag(g).length >= DATA.loot.bag) return null;
-    if (!pay(g, cache.cost)) return null;
+    if (cache.xp) { const from = payer(g); if (!from || from.xp < cache.xp) return null; from.xp -= cache.xp; }
+    else if (!pay(g, cache.cost)) return null;
     const fits = cache.cls && Object.keys(DATA.types).filter(t => cache.cls.includes(DATA.types[t].cls));
-    const it = make(g.nextItem++, fits ? fits[Math.floor(rand() * fits.length)] : anyType(rand), cacheRarity(g, rand), dropLevel(g, rand), rand);
+    const it = make(g.nextItem++, fits ? fits[Math.floor(rand() * fits.length)] : anyType(rand), cache.rarity ?? cacheRarity(g, rand), dropLevel(g, rand), rand);
     take(g, it);
     return it;
   }
@@ -399,6 +403,6 @@ globalThis.Items = (() => {
     return it;
   }
 
-  return { spent, nextTree, fillSlots, powerKey, study, readSeen, sample, stage, seeded, offers, choose, tale, setLevel, statsOf, signature, powerOf, sig, outgrown, clearOut, keep, mobLevel, isWeapon, isArmour, wearing, equipped, inUse, aid, protection, maxMana, maxStamina, heir, kin, raise, dropLevel, slotCount, openSlots, unequip, practice, lessons, levelLimit, fromOldArtefact, plain, isEthereal, quirk, roll, bestTier, STATS, score, type, label, wearLimit, worn, make, starter, find, held, bag, upgrades, bonus,
+  return { payer, spent, nextTree, fillSlots, powerKey, study, readSeen, sample, stage, seeded, offers, choose, tale, setLevel, statsOf, signature, powerOf, sig, outgrown, clearOut, keep, mobLevel, isWeapon, isArmour, wearing, equipped, inUse, aid, protection, maxMana, maxStamina, heir, kin, raise, dropLevel, slotCount, openSlots, unequip, practice, lessons, levelLimit, fromOldArtefact, plain, isEthereal, quirk, roll, bestTier, STATS, score, type, label, wearLimit, worn, make, starter, find, held, bag, upgrades, bonus,
     loot, take, equip, breakDown, buy, canReroll, reroll, openTree, repair, levelUp, ascend, reforge, openCache, bless, blessing, maxHealth, readItem, num };
 })();

@@ -71,12 +71,12 @@ Object.assign(DATA, {
       trees: ['honeypot', 'royaljelly', 'stingoperation', 'emberwing', 'stormswarm', 'sunpollen'], quirks: ['deepquiver', 'oxhearted', 'longsight']
     },
     pet: {
-      name: 'Kilnback companion', cls: 'pet', base: 17, mana: 15, wait: 8, frenzy: 4, speed: 150, rest: 1.2, range: 135,
+      name: 'Tortoise companion', cls: 'pet', base: 17, mana: 15, wait: 8, frenzy: 4, speed: 150, rest: 1.2, range: 135,
       text: 'Charges at mobs by itself. Press its key to send it into a 4 s frenzy. It keeps looking back at the rift',
       trees: ['oldfaithful', 'hothead', 'shellshock', 'stormshell', 'mossback', 'frostshell'], quirks: ['loyal', 'oxhearted', 'kingbreaker']
     },
     wyrm: {
-      name: 'Skywyrm hatchling', cls: 'pet', ranged: true, base: 13, mana: 15, wait: 8, frenzy: 4, speed: 210, rest: 1.05, range: 150,
+      name: 'Drake hatchling', cls: 'pet', ranged: true, base: 13, mana: 15, wait: 8, frenzy: 4, speed: 210, rest: 1.05, range: 150,
       text: 'Flies at your shoulder and breathes at whatever is closest, even in the air. Press its key to send it into a 4 s frenzy. It keeps count of everyone',
       trees: ['sunscale', 'snowfeather', 'cloudheart', 'dreamwing', 'eclipse', 'highwind'], quirks: ['loyal', 'brimming', 'lightstep']
     },
@@ -89,7 +89,7 @@ Object.assign(DATA, {
       trees: ['deepwinter', 'bulwark', 'wellspring', 'verdance', 'nightshade', 'quakeheart'], quirks: ['quickened', 'brimming', 'oxhearted'], ethereal: 'First Garden' },
     totem: { name: 'shielding totem', cls: 'artefact', text: 'Halves the damage you take near it for 7 s', mana: 35, wait: 8, time: 7, range: 46, shield: 0.5,
       trees: ['bulwark', 'wellspring', 'catalyst', 'verdance', 'quakeheart', 'sunfire'], quirks: ['quickened', 'brimming', 'oxhearted'], ethereal: 'Old Sentinel' },
-    horn: { name: 'gale horn', cls: 'artefact', text: 'Blows back enemies and shots, and puts Wicklings out', mana: 20, wait: 3, power: 8, range: 85, push: 380,
+    horn: { name: 'gale horn', cls: 'artefact', text: 'Blows back enemies and shots, and puts Lantern Imps out', mana: 20, wait: 3, power: 8, range: 85, push: 380,
       trees: ['deepwinter', 'stormheart', 'catalyst', 'zephyr', 'nightshade', 'umbral'], quirks: ['quickened', 'resonant', 'otterblood'], ethereal: 'World’s Breath' },
     lens: { name: 'withering lens', cls: 'artefact', text: 'A beam that makes enemies take 25% more damage for 6 s, and stops golems catching', mana: 28, wait: 3, time: 6, range: 180,
       trees: ['catalyst', 'echo', 'wellspring', 'umbral', 'nightshade', 'sunfire'], quirks: ['quickened', 'brimming', 'kingbreaker'], ethereal: 'Void’s Eye' },
