@@ -31,7 +31,21 @@ globalThis.Spectacle = ({ ctx, box, T, noise, shakeBy, calm }) => {
     grasp: (x, y, r) => { shakeBy(3); mark('ice', x, y, r, 1.3, { n: 7 }); toss(x, y, 10, ICE, { up: 110 }); },
     ice: (x, y, r) => { shakeBy(3); mark('ice', x, y, r, 1.2, { n: 5 }); toss(x, y, 7, ICE, { up: 130 }); },
     coins: (x, y, r) => { shakeBy(2); toss(x, y, 9, ['#f7d86c', '#fff6c9', '#d9a93f'], { speed: 60, up: 140 }); mark('dust', x, y, r, 0.3, { col: '#f7d86c' }); },
+    goo: (x, y, r) => { shakeBy(5); mark('dust', x, y, r, 0.35, { col: '#b7e04a' }); toss(x, y, 16, ['#b7e04a', '#7fae2f', '#e8ff8a'], { speed: 80, up: 110 }); },
+    pop: (x, y, r) => { shakeBy(9); quake(x, y, r * 1.5, 4); mark('dust', x, y, r * 1.1, 0.6, { col: '#ffb03f' }); mark('dust', x, y, r * 0.7, 0.45, { col: '#ffe9c0' }); toss(x, y, 26, ['#ff8f6a', '#e8543a', '#ffe9c0', '#ffd23f'], { speed: 130, up: 130, size: 4 }); toss(x, y, 16, ['#ffe9c0', '#d9bd8a'], { speed: 60, up: 60, float: true }); },
+    cut: (x, y, r, a) => { shakeBy(4); mark('slash', x, y, r, 0.2, { a }); toss(x, y, 6, ['#ffe9a0', '#ffffff'], { angle: a, speed: 120, up: 60, size: 2 }); },
+    bomb: (x, y, r) => { shakeBy(6); mark('crack', x, y, r * 0.8, 1.2, { n: 6 }); mark('dust', x, y, r * 1.1, 0.4, { col: '#ff7d6b' }); toss(x, y, 14, ['#ff7d6b', '#ffd23f', '#3a4560'], { speed: 100, up: 140 }); },
+    void: (x, y, r) => { shakeBy(9); mark('sound', x, y, r, 0.4, { col: '#a78bff' }); mark('sound', x, y, r * 1.3, 0.55, { t: -0.08, col: '#ff9fdc' }); toss(x, y, 26, ['#a78bff', '#ffffff', '#ff9fdc', '#1d1450'], { speed: 150, up: 50, float: true }); },
+    star: (x, y, r) => { shakeBy(7); mark('crack', x, y, r, 1.6, { n: 7, hot: true }); mark('dust', x, y, r * 1.2, 0.4, { col: '#ff9fdc' }); toss(x, y, 16, ['#ffd6f5', '#ff9fdc', '#ffffff', '#7a6fd0'], { speed: 90, up: 170 }); },
     echo: (x, y, r) => { shakeBy(5); for (let i = 0; i < 3; i++) mark('sound', x, y, r * (0.8 + i * 0.45), 0.45, { t: -i * 0.09 }); },
+    dragon: (x, y, r) => { shakeBy(15); quake(x, y, r * 2, 8); mark('crack', x, y, r * 1.2, 2.6, { n: 11, hot: true }); mark('dust', x, y, r * 1.5, 0.6, { col: '#ff8f3d' }); toss(x, y, 34, LAVA, { speed: 130, up: 190, spread: r * 0.6 }); },
+    palm: (x, y, r) => { shakeBy(16); quake(x, y, r * 2.4, 9); mark('crack', x, y, r * 1.35, 2.8, { n: 12 }); mark('dust', x, y, r * 1.6, 0.6); toss(x, y, 34, STONE, { speed: 140, up: 170, spread: r * 0.8 }); },
+    poke: (x, y, r) => { shakeBy(8); quake(x, y, r * 1.8, 5); mark('crack', x, y, r, 1.3, { n: 6 }); toss(x, y, 12, STONE, { up: 150 }); },
+    claw: (x, y, r, a) => { shakeBy(4); mark('slash', x, y, r, 0.24, { a }); mark('split', x, y, r, 1, { a: a + 0.6 }); toss(x, y, 6, LAVA, { up: 90 }); },
+    thorn: (x, y, r) => { shakeBy(3); mark('thorn', x, y, r, 0.7); toss(x, y, 6, ['#4f2745', '#ff5f9d', '#8a4a66'], { up: 120, speed: 40 }); },
+    snare: (x, y, r) => { shakeBy(3); for (let i = 0; i < 3; i++) mark('thorn', x + (i - 1) * r * 0.6, y + (i % 2 ? r * 0.4 : -2), r * 0.6, 0.9); },
+    hour: (x, y, r) => { shakeBy(4); mark('sound', x, y, r, 0.35, { col: '#f7d86c' }); toss(x, y, 8, ['#fff0c0', '#e0b04a'], { up: 110 }); },
+    chrono: (x, y, r) => { shakeBy(2); mark('sound', x, y, r, 0.4, { col: '#5fd6ff' }); mark('sound', x, y, r * 0.6, 0.5, { t: -0.08, col: '#ffffff' }); },
     dive: (x, y, r) => { shakeBy(8); quake(x, y, r * 1.9, 5); mark('dust', x, y, r * 1.6, 0.5, { col: '#ffffff' }); toss(x, y, 18, ['#ffffff', '#c7eef8', '#5fb4d6'], { speed: 110, up: 80, float: true }); }
   };
 
@@ -66,6 +80,14 @@ globalThis.Spectacle = ({ ctx, box, T, noise, shakeBy, calm }) => {
         }
       }
     },
+    // A cluster of roots bursts up through the floor and sinks back
+    thorn(m, k) {
+      const up = Math.min(1, m.t / 0.07) * Math.min(1, (1 - k) * 4);
+      for (let i = 0; i < 5; i++) {
+        const x = m.x + (i - 2) * m.r * 0.36, y = m.y + (i % 2 ? 4 : -1), high = m.r * (1.5 - Math.abs(i - 2) * 0.28) * up;
+        for (let q = 0; q < high; q += 2) { const w = Math.max(1, 5 * (1 - q / high)); box('#1b1524', x - w / 2 - 1 + (i - 2) * q * 0.1, y - q - 1, w + 2, 3); box(q > high * 0.7 ? '#ff5f9d' : i % 2 ? '#4f2745' : '#8a4a66', x - w / 2 + (i - 2) * q * 0.1, y - q, w, 2); }
+      }
+    },
     split(m, k) {
       const c = Math.cos(m.a), s = Math.sin(m.a), open = Math.min(1, m.t / 0.08) * Math.min(1, (1 - k) * 3);
       ctx.globalAlpha = Math.min(1, (1 - k) * 3);
@@ -96,7 +118,7 @@ globalThis.Spectacle = ({ ctx, box, T, noise, shakeBy, calm }) => {
       ctx.beginPath(); ctx.arc(m.x - Math.cos(m.a) * m.r, m.y - Math.sin(m.a) * m.r, m.r * 1.3, m.a - 1, m.a - 1 + 2 * Math.min(1, k * 2.4)); ctx.stroke();
     },
     sound(m, k) {
-      ctx.globalAlpha = (1 - k) * 0.9; ctx.strokeStyle = '#ffd9a0'; ctx.lineWidth = 3;
+      ctx.globalAlpha = (1 - k) * 0.9; ctx.strokeStyle = m.col || '#ffd9a0'; ctx.lineWidth = 3;
       ctx.beginPath();
       for (let i = 0; i <= 40; i++) { const a = i / 40 * TAU, d = m.r * (0.3 + k * 0.8) + Math.sin(a * 10 + m.t * 40) * 2.2; ctx.lineTo(m.x + Math.cos(a) * d, m.y + Math.sin(a) * d * 0.8); }
       ctx.stroke();

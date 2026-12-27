@@ -249,6 +249,131 @@ globalThis.BeastArt = ({ noise, oval, INK }) => {
       }
       for (const [side, x] of [[-1, -4.4], [1, 4.4], [1, -2], [-1, 2]]) { const [f, up] = foot(s, side); if (limb(u, v, x, 10 + b, x + f, 15.4 - up, 1.5, 1)) return v > 14 - up ? '#ffffff' : '#6f8fd0'; }
       return null;
+    },
+
+    // A warty toad with a glowing throat. It squashes down before a leap and stretches out in the air.
+    toad(u, v, s) {
+      const n = grain(u, v, 71), air = s.air, squat = s.wind ? s.wind * 1.1 : 0, y = v - squat - (s.breath ? 0.5 : 0) + (air ? 3 : 0), throat = s.wind > 1 || s.hit ? 2 : s.breath;
+      for (const side of [-1, 1]) {
+        const a = u * side;
+        if (s.look >= 0 && oval(a, y, 5.4, -7.6 + s.look * 0.6, 2, s.down ? 0.7 : 2)) return s.down ? INK : Math.abs(a - 5.4) < 1.5 && Math.abs(y + 7.6 - s.look * 0.6) < 0.7 ? INK : '#ffd23f';
+        if (oval(a, y, 5.4, -7, 3.6, 3.6)) return n > 0.8 ? '#d6a5f0' : y < -8.6 ? '#a86ad0' : '#7f45ad';
+      }
+      if (s.look >= 0 && Math.abs(y + 0.4 - s.look + Math.abs(u) * -0.12) < 0.7 && Math.abs(u) < 8) return INK;
+      if (oval(u, y, 0, 3.4, 6.6 + throat, 4 + throat)) return s.wind > 1 ? (n > 0.5 ? '#e8ff8a' : '#b7e04a') : n > 0.8 ? '#e8ff8a' : '#cfe07a';
+      if (oval(u, y, 0, 0.6, 12.4, 8.4 - squat * 0.4)) {
+        for (const [a, b, r] of [[-7, -3, 1.7], [-2, -5, 1.3], [3, -4.4, 1.6], [8, -2, 1.4], [-9.6, 1, 1.2], [9.6, 2, 1.2]]) if (oval(u, y, a, b, r, r)) return '#b7e04a';
+        return shade(u + y, n, ['#a86ad0', '#7f45ad', '#5a2f86'], 7);
+      }
+      for (const side of [-1, 1]) {
+        const a = u * side, [f, up] = foot(s, side);
+        if (air ? limb(a, v, 8, 4, 14, 15, 3, 1.8) : oval(a, v, 10.4, 8 + squat * 0.3, 4.4, 4.8)) return n > 0.75 ? '#a86ad0' : '#5a2f86';
+        if (air ? oval(a, v, 14.6, 16, 3.4, 1.6) : oval(a, v, 11 + f * 0.4, 13 - up, 4.4, 1.8)) return Math.floor(a) % 2 ? '#b7e04a' : '#7f45ad';
+        if (limb(a, v, 5, 7, 6 + f * 0.5, 12 - up - (air ? 4 : 0), 1.9, 1.7)) return '#7f45ad';
+      }
+      return null;
+    },
+
+    // A mushroom with little legs, a cross face and a fuse of a stalk. It swells until its spots glow.
+    shroom(u, v, s) {
+      const n = grain(u, v, 83), big = 1 + s.wind * 0.13 - (s.hit || s.down ? 0.22 : 0), hot = s.wind > 1, b = bob(s), y = v - b, sag = s.down ? 2 : 0;
+      const cx = u / big, cy = (y + 5 - sag) / big;
+      if (cy < 2.4 && oval(cx, cy, 0, 1.6, 13, 11.6)) {
+        for (const [a, d, r] of [[-7, -2.4, 2.4], [0, -5.6, 2.8], [7, -2, 2.2], [-2.4, 0.2, 1.4], [3.6, 0, 1.6]]) if (oval(cx, cy, a, d, r, r * 0.85)) return hot ? '#ffffff' : n > 0.8 ? '#ffffff' : '#ffe9c0';
+        if (cy > 1) return hot ? '#ffd23f' : '#a83246';
+        return hot ? (n > 0.5 ? '#ffb03f' : '#ff7a3a') : shade(cx + cy + 3, n, ['#ff8f6a', '#e8543a', '#b9333f'], 7);
+      }
+      if (cy >= 2.4 && cy < 4 && Math.abs(cx) < 10 - (cy - 2.4) * 2.4) return Math.floor(cx + 40) % 2 ? '#e5c79a' : '#c9a273';
+      if (s.look >= 0) {
+        const e = y - s.look * 0.6 - sag;
+        for (const x of [-2.6, 2.8]) {
+          if (oval(u, e, x, 3.2, 1.1, s.down ? 0.5 : 1.7)) return INK;
+          if (!s.down && Math.abs(e - 0.9 - (x < 0 ? u - x : x - u) * 0.4) < 0.6 && Math.abs(u - x) < 2) return '#8a5638';
+        }
+        if (oval(u, e, 0.2, 6.4, hot ? 1.8 : 1.4, hot ? 1.6 : 0.6)) return hot ? '#8f2f33' : INK;
+        if (oval(u, e, -5, 5.4, 1.3, 0.8) || oval(u, e, 5, 5.4, 1.3, 0.8)) return '#ffb0a0';
+      }
+      if (oval(u, y, 0, 5, 6.6 * (1 + s.wind * 0.05), 6.6)) return u < -3 ? '#fff6e0' : n > 0.85 ? '#d9bd8a' : u < 3.4 ? '#f7e6c0' : '#d9bd8a';
+      for (const side of [-1, 1]) {
+        const [f, up] = foot(s, side);
+        if (limb(u, v, side * 6, 5 + b, side * 9, (hot ? 1 : 7) + b, 1.5, 1.3)) return '#e5c79a';
+        if (oval(u, v, side * 3 + f, 13.4 - up, 2.8, 1.9)) return '#b98a5a';
+      }
+      return null;
+    },
+
+    // A knight of brass and blue steel, with a shield, a sabre and a key that turns in its back
+    cog(u, v, s) {
+      const n = grain(u, v, 97), b = bob(s) + (s.down ? 2 : 0), y = v - b, arm = [0, -5, -9, -11][s.wind], cut = s.hit || s.charge, turn = s.walk;
+      const brass = l => shade(l, n, ['#ffe9a0', '#d9a93f', '#96682c'], 5), steel = l => shade(l, n, ['#a9c0dc', '#5f7ba6', '#3b4f78'], 5);
+      // Helmet with a glowing slit and a plume
+      if (s.look >= 0 && Math.abs(y + 8 - s.look * 0.7) < 1.1 && u > -3 && u < 6) return s.down ? '#3a2a33' : s.wind || cut ? '#ff7d6b' : '#8ff5ff';
+      if (s.look >= 0 && y > -6.4 && y < -3 && u > 1 && u < 5 && Math.floor(u) % 2) return INK;
+      for (let i = 0; i < 3; i++) if (limb(u, y, 0, -13, -6 - i * 2, -17 + i * 2.6 + (turn % 2), 1.7, 0.8)) return i % 2 ? '#ff7d9b' : '#d8325f';
+      if (Math.abs(u - 1) < 0.9 && y < -9 && y > -14) return '#ffe9a0';
+      if (oval(u, y, 1, -8, 5.8, 5.6)) return steel(u + y + 7);
+      if (Math.abs(y + 2.4) < 1 && Math.abs(u - 0.6) < 4.8) return brass(u);
+      // The shield, held in front
+      if (!s.broken && !s.down) {
+        const sx = s.wind ? 4 : 8, sy = 3 + b;
+        if (oval(u, v, sx, sy, 6, 7.4)) { const d = Math.hypot((u - sx) / 6, (v - sy) / 7.4); return d > 0.82 ? '#ffe9a0' : d < 0.3 ? '#8ff5ff' : Math.abs(Math.atan2(v - sy, u - sx) * 4 / Math.PI % 1) < 0.24 ? '#3b4f78' : steel(u - sx + v - sy); }
+      }
+      // The sabre goes up behind its head, then comes down in front
+      const hx = cut ? 13 : -6, hy = cut ? 4 : 3 + arm * 0.7, tx = cut ? 21 : s.wind ? -13 : -9, ty = cut ? 9 : s.wind ? -14 : -9;
+      if (limb(u, v, hx, hy + b, tx, ty + b, 1.5, 0.7)) return n > 0.6 ? '#ffffff' : '#dfe7ee';
+      if (oval(u, v, hx, hy + b, 2.6, 2.4)) return brass(u - hx);
+      if (limb(u, v, cut ? 5 : -5, b, hx, hy + b, 2, 1.8)) return steel(u);
+      // The winding key
+      const kx = -12, wide = [4.4, 3, 1, 3][turn];
+      if (Math.abs(y - 1.4) < 1 && u < -6 && u > -11) return '#96682c';
+      for (const side of [-1, 1]) if (oval(u, y, kx, 1.4 + side * wide * 0.8, 2, Math.max(1, wide * 0.7)) && !oval(u, y, kx, 1.4 + side * wide * 0.8, 0.8, 0.8)) return '#ffe9a0';
+      // Body with a window onto its gears
+      if (oval(u, y, 0, 4, 3.4, 3.4)) { const a = Math.atan2(y - 4, u) + turn * 0.4; return Math.hypot(u, y - 4) < 1.1 ? '#ffe9a0' : Math.cos(a * 6) > 0 ? '#d9a93f' : '#4a2f2a'; }
+      if (oval(u, y, 0, 3.4, 7.2, 7.4)) return y > 7 ? brass(u + 2) : steel(u + y - 3);
+      for (const side of [-1, 1]) { const [f, up] = foot(s, side); if (limb(u, v, side * 3.4, 9 + b, side * 3.6 + f, 14 - up, 2, 1.8)) return v > 12.6 - up ? brass(u) : '#5f7ba6'; }
+      return null;
+    },
+
+    // A flying lens with two rotors. The iris narrows as it takes aim.
+    drone(u, v, s) {
+      const n = grain(u, v, 113), b = [0, -0.7, 0, 0.7][s.walk] + (s.down ? 3 : 0), y = v - b, hot = s.wind > 1 || s.hit;
+      const ex = 1.6, ey = 0.6 + s.look * 0.8;
+      if (oval(u, y, ex, ey, 5.4, 5.4)) {
+        const d = Math.hypot(u - ex, y - ey), iris = [2.6, 2.1, 1.5, 1.2][s.wind];
+        if (s.down) return d > 4.2 ? '#d9e2ee' : Math.abs(u - ex) - Math.abs(y - ey) < 0.8 && Math.abs(u - ex) - Math.abs(y - ey) > -0.8 ? '#7d8aa0' : '#1f2433';
+        return d > 4.3 ? '#ffffff' : d < iris * 0.5 ? '#ffffff' : d < iris ? (hot ? '#ff4a5e' : '#ff7d9b') : (Math.atan2(y - ey, u - ex) * 3 + s.walk + 20) % 2 < 0.5 ? '#3a4560' : '#1f2433';
+      }
+      if (oval(u, y, 0, 0, 8.6, 7.4)) return Math.abs(y + 4.6) < 0.7 ? '#ffd23f' : shade(u + y, n, ['#f4f7fb', '#b8c4d6', '#7d8aa0'], 5);
+      for (const side of [-1, 1]) {
+        const a = u * side;
+        if (limb(a, y, 7, -3, 13, -7, 1.4, 1.2)) return '#7d8aa0';
+        if (oval(a, y, 13.4, -8, 1.7, 2.4)) return hot ? '#ff4a5e' : '#ffd23f';
+        if (Math.abs(y + 10.6) < 0.7 && Math.abs(a - 13.4) < (s.down ? 2 : [7, 5, 3, 5][(s.walk + (side > 0 ? 2 : 0)) % 4])) return '#dbe9f5';
+        if (oval(a, y, 13.4, -10.6, 1.2, 1)) return '#3a4560';
+        if (limb(a, y, 4, 6, 6, 11 + (s.walk % 2), 1.1, 0.8)) return '#7d8aa0';
+      }
+      if (limb(u, y, 0, 7, 0, 10, 2, 1.3)) return hot ? '#ffd23f' : '#3a4560';
+      return null;
+    },
+
+    // A jellyfish full of night sky. Its bell opens as it pulls, and the stars inside spin.
+    jelly(u, v, s) {
+      const n = grain(u, v, 127), pulse = [0, 0.8, 1.4, 0.8][s.walk], open = s.wind * 1.1 + (s.hit ? 3 : 0), wide = 11 + pulse * 0.5 + open, y = v - (s.down ? 2 : 0) + pulse * 0.6;
+      if (s.look >= 0) for (const x of [-3.4, 3.8]) { if (oval(u, y, x, -4 + s.look, 1.8, s.down ? 0.6 : 2.4)) return s.down ? '#cdb8ff' : s.wind ? '#ffffff' : Math.hypot(u - x + 0.6, y + 4.8 - s.look) < 0.9 ? '#ffffff' : '#ffe27a'; }
+      if (y < 1 && oval(u, y, 0, 0.4, wide, 12)) {
+        const rim = Math.hypot(u / wide, (y - 0.4) / 12);
+        if (rim > 0.86) return u + y < -6 ? '#ffffff' : '#a78bff';
+        const a = Math.atan2(y + 5, u) + s.walk * 0.5 + s.wind * 0.8, d = Math.hypot(u, y + 5);
+        if (Math.abs(Math.sin(a * 1.5 + d * 0.5)) < (s.wind ? 0.3 : 0.14) && d > 2) return s.wind ? '#ff9fdc' : '#7a4fd0';
+        if (noise(Math.round(u + s.walk) + 200, Math.round(y) + 200) > 0.93) return '#ffffff';
+        return rim > 0.62 ? '#3d2a86' : '#1d1450';
+      }
+      if (y >= 1 && y < 3.4 && Math.abs(u) < wide - 0.6 && Math.sin(u * 1.5 + s.walk) * 1.2 + 2 > y - 1) return '#cdb8ff';
+      for (let i = 0; i < 6; i++) {
+        const root = (i - 2.5) * (3.4 + open * 0.2), wave = Math.sin(y * 0.5 + i * 1.4 + s.walk * 1.57) * (1.2 + y * 0.08), spread = (i - 2.5) * (s.wind ? 0.24 : 0.06) * y;
+        if (y >= 1 && y < 13 + (i % 2) * 5 && Math.abs(u - root - wave - spread) < (i % 2 ? 0.8 : 1.5) - y * 0.02) return i % 2 ? '#ff9fdc' : y > 11 ? '#ffffff' : '#7a5fe0';
+      }
+      return null;
     }
   };
 };

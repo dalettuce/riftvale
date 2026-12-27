@@ -89,7 +89,7 @@ globalThis.Items = (() => {
   const quirk = (g, key) => equipped(g).reduce((n, it) => worn(it) ? n : it.quirks.reduce((a, q) => a + (DATA.quirks[q].effect[key] || 0), n), 0);
   // Quirks, what your armour is made for, the passive upgrades on it, and any meal or gift that hasn't run out yet
   const GIFTS = Object.fromEntries(Object.entries(DATA.blessings).filter(([, b]) => b.aid).map(([k, b]) => [b.aid, k]));
-  const aid = (g, key) => wearing(g).reduce((n, it) => n + bonus(it, key) + (!worn(it) && type(it).wear?.[key] || 0), quirk(g, key)) + (g.boon?.effect[key] || 0) + (GIFTS[key] ? (g.blessings?.[GIFTS[key]] || 0) * DATA.blessings[GIFTS[key]].each : 0);
+  const aid = (g, key) => wearing(g).reduce((n, it) => n + bonus(it, key) + (!worn(it) && type(it).wear?.[key] || 0), quirk(g, key)) + Object.keys(g.stars || {}).reduce((n, s) => n + (DATA.stars[s]?.aid?.[key] || 0), 0) + (g.boon?.effect[key] || 0) + (GIFTS[key] ? (g.blessings?.[GIFTS[key]] || 0) * DATA.blessings[GIFTS[key]].each : 0);
   // Points of one armour stat over all four pieces, turned into a share that never quite reaches its limit
   const plating = (g, stat, curve) => { const n = wearing(g).reduce((a, it) => a + it.stats[stat] * (type(it).plate || 1), 0); return curve.most * n / (n + curve.half); };
   const protection = g => plating(g, 'protection', DATA.armour.protect);
@@ -106,15 +106,28 @@ globalThis.Items = (() => {
 
   // The level of the mobs on the current wave
   // Where a floor of a run takes place: an area and how far into it, or a boss.
-  function stage(floor) {
+  // One floor in each stretch of thirteen belongs to a boss. The challenge code picks the floor and the boss.
+  function bossOn(floor, g) {
+    if (!g?.run) return null;
+    const every = DATA.run.bossEvery, block = Math.floor((floor - 1) / every), rand = seeded(g.run.seed, block + 7000), all = Object.keys(DATA.bosses);
+    rand();
+    const at = block * every + 5 + Math.floor(rand() * (every - 4));
+    if (floor !== at) return null;
+    // A shuffled order, so nobody comes back until all of them have been
+    const lap = seeded(g.run.seed, 7900 + Math.floor(block / all.length)), order = all.map(id => [lap(), id]).sort((a, b) => a[0] - b[0]);
+    return order[block % all.length][1];
+  }
+  function stage(floor, g) {
+    const boss = bossOn(floor, g);
+    if (boss) return { boss, area: stage(floor).area, step: stage(floor).step };
     const all = DATA.run.stages, lap = all.reduce((n, s) => n + s[1], 0);
     let left = (floor - 1) % lap;
-    for (const [place, length] of all) { if (left < length) return DATA.bosses[place] ? { boss: place, area: DATA.bosses[place].needs.area, step: 1 } : { area: place, step: left + 1 }; left -= length; }
+    for (const [place, length] of all) { if (left < length) return { area: place, step: left + 1 }; left -= length; }
   }
   // Everyone who plays the same challenge code is offered the same rewards.
   const seeded = (seed, floor) => { let n = (Math.imul(seed ^ (floor * 7919), 2654435761) ^ 1013904223) >>> 0; return () => ((n = (Math.imul(n, 1664525) + 1013904223) >>> 0) >>> 8) / 16777216; };
   function offers(g) {
-    const floor = g.wave - 1, rand = seeded(g.run.seed, floor), boss = !!stage(floor).boss, out = [], used = [];
+    const floor = g.wave - 1, rand = seeded(g.run.seed, floor), boss = !!stage(floor, g).boss, out = [], used = [];
     const types = Object.keys(DATA.types), weapons = types.filter(t => DATA.types[t].cls === 'weapon');
     const perks = Object.keys(DATA.run.perks), items = floor % 3 || boss ? 2 : 1;
     while (out.length < items) {

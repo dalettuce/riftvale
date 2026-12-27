@@ -123,6 +123,8 @@
     sheltered: () => tone(700, 1100, 0.12, 'triangle', 0.06),
     omen: () => { tone(48, 26, 1.6, 'square', 0.1); tone(36, 60, 1.8, 'sawtooth', 0.06); },
     lastLeaf: () => tone(392, 784, 0.5, 'triangle', 0.07),
+    roar: () => { tone(120, 40, 0.8, 'sawtooth', 0.1); tone(180, 55, 0.7, 'square', 0.06); },
+    rewind: () => { tone(200, 900, 0.5, 'triangle', 0.06); tone(900, 200, 0.5, 'triangle', 0.05); },
     tremor: () => { tone(70, 24, 0.7, 'square', 0.1); tone(45, 20, 0.9, 'sawtooth', 0.07); },
     speak: () => tone(70, 55, 0.9, 'sawtooth', 0.07),
     boss: () => { tone(40, 90, 1.4, 'sawtooth', 0.09); tone(60, 45, 1.8, 'square', 0.04); },
@@ -130,6 +132,11 @@
     echo: () => { tone(420, 200, 0.12, 'triangle', 0.04); tone(420, 200, 0.3, 'triangle', 0.02); },
     grounded: () => tone(500, 70, 0.25, 'triangle', 0.08),
     shell: () => tone(900, 1500, 0.25, 'triangle', 0.07),
+    hop: () => tone(180, 420, 0.16, 'triangle', 0.05),
+    laser: () => { tone(1500, 160, 0.25, 'sawtooth', 0.05); tone(90, 50, 0.2, 'square', 0.05); },
+    warp: e => tone(e.small ? 600 : 300, e.small ? 900 : 1100, 0.14, 'triangle', 0.04),
+    unwound: () => { tone(700, 200, 0.5, 'square', 0.025); },
+    venom: () => tone(240, 120, 0.12, 'triangle', 0.05),
     sizzle: () => tone(1400, 500, 0.08, 'sawtooth', 0.02),
     doused: () => tone(900, 200, 0.3, 'sawtooth', 0.03),
     lift: () => tone(260, 900, 0.4, 'triangle', 0.06),
@@ -221,6 +228,11 @@
     hurt: e => { shake = 7; burst(e.x, e.y, ['#e8476f', '#fff'], 10, 100); words.push({ x: e.x, y: e.y - 14, text: String(e.dmg), life: 0.7, col: '#ff7d9b' }); },
     kill: e => { const last = views.get(e.id); if (last?.img) scene.part(last.img, e.x, e.y); burst(e.x, e.y, ['#ffffff', '#fff6c9'], 12, 130); shake = Math.max(shake, 5); },
     slam: e => scene.land(e),
+    hop: e => { scene.mark('dust', e.x, e.y + 6, 14, 0.3); },
+    unwound: e => scene.toss(e.x, e.y - 14, 8, ['#ffffff', '#c9d6e8'], { up: 40, float: true, speed: 20 }),
+    laser: e => { rays.push({ x: e.x, y: e.y, to: e.to, col: '#ff4a5e', width: 7, life: 0.3 }); scene.toss(e.to.x, e.to.y, 6, ['#ff7d9b', '#ffffff'], { up: 70 }); shake = Math.max(shake, 5); },
+    warp: e => { scene.mark('dust', e.x, e.y, e.small ? 10 : 20, 0.35, { col: '#a78bff' }); scene.toss(e.x, e.y - 6, e.small ? 5 : 14, ['#a78bff', '#2a1a4a', '#ff9fdc'], { up: 40, float: true }); },
+    venom: e => { burst(e.x, e.y, ['#b7e04a', '#7fae2f'], 7, 45); },
     erupt: e => { scene.toss(e.x, e.y - 8, 18, ['#ffe27a', '#ff8f3d', '#e8543a'], { up: 210, speed: 50 }); shake = Math.max(shake, 5); },
     puff: e => { scene.mark('dust', e.x, e.y, 18, 0.4, { col: '#ffb03f' }); scene.toss(e.x, e.y, 10, ['#ff8f3d', '#ffe27a', '#8f8f8f'], { up: 60, float: true }); },
     note: e => rings.push({ x: e.x, y: e.y - 4, r: e.r, t: 0, col: ['#f4ead2', '#fff6c9', '#f7d86c', '#ffb469', '#ff8f3d'][Math.min(4, e.tempo)] }),
@@ -248,9 +260,12 @@
     shatter: e => { shake = Math.max(shake, 4); burst(e.x, e.y, ['#8ba59a', '#5f7b73', '#7fae52'], 18, 120); },
     sheltered: e => pop(e, 'guard'),
     tremor: () => { shake = 10; },
-    boss: e => { shake = 9; banner(DATA.bosses[e.id].name, 'Hit the boulders into him, and hide behind them'); note1.life = 4.5; },
-    omen: e => { shake = 9; banner('The ground is shaking', `${DATA.bosses[e.id].name.split(/,? /)[0]} is coming, and there’s no turning him away`); note1.life = 5; },
+    boss: e => { shake = 9; banner(DATA.bosses[e.id].name, DATA.bosses[e.id].hint); note1.life = 4.5; },
+    omen: e => { shake = 9; banner('The ground is shaking', `${DATA.bosses[e.id].name.split(/,? /)[0]} is coming, and there’s no way out of it`); note1.life = 5; },
     lastLeaf: e => { shake = 7; burst(e.x, e.y, ['#a9e36b', '#f7d86c', '#ffffff'], 40, 150); banner('Your last leaf holds', `It grows back in ${DATA.blessings.last.each} waves`); },
+    roar: e => { shake = Math.max(shake, 9); for (let i = 0; i < 3; i++) scene.mark('sound', e.x, e.y - 14, 34 + i * 22, 0.5, { t: -i * 0.08, col: '#ffb03f' }); },
+    puff2: e => { scene.mark('dust', e.x, e.y, 50, 0.5); },
+    rewind: e => { shake = Math.max(shake, 5); for (let i = 0; i < 4; i++) scene.mark('sound', e.x, e.y, 110 - i * 24, 0.6, { t: -i * 0.08, col: '#5fd6ff' }); },
     speak: e => { shake = 8; speech = { x: e.x, y: e.y + 62, text: e.text, life: 2.6 }; },
     felled: e => {
       const star = DATA.stars[DATA.bosses[e.id].star];
@@ -532,14 +547,23 @@
     let img;
     const lift = liftOf(e, t);
     if (e.boss) { drawBoss(e, t, look); return; }
+    if (e.kind === 'sapling') {
+      const rise = e.state === 'emerge' ? 1 - Math.max(0, e.t) / 1.2 : 1, img = view.img = BossArt.sapling(calm ? 0 : Math.floor(t * 5 + e.id) % 4, wind, look), high = Math.max(1, Math.round(44 * Math.min(1, rise)));
+      shadow(e.x, e.y + 14, 14); ctx.drawImage(img, 0, 0, 40, high, Math.round(e.x - 20 + jolt), Math.round(e.y + 18 - high), 40, high);
+      return;
+    }
     if (e.kind === 'kilnback') {
       const heat = e.state === 'charge' ? 2 : e.state === 'windup' ? (Math.floor(t * 14) % 2 ? 2 : 1) : e.state === 'stunned' ? 0 : 1;
       img = Art.tortoise(e.face, heat, pace, look, e.broken, e.size, e.state === 'charge' ? -1 : e.state === 'stunned' ? 2 : wind);
       if (running && heat && Math.random() < (heat > 1 ? 0.7 : 0.12)) bits.push({ x: e.x + Math.random() * 6 - 3, y: e.y - 8, vx: Math.random() * 10 - 5, vy: -30, life: 0.6, col: heat > 1 ? '#ffb03f' : '#8f8f8f' });
+    } else if (e.kind === 'twin') {
+      const c = Math.cos(e.face), s = Math.sin(e.face), dir = Math.abs(c) > Math.abs(s) * 0.9 ? 'side' : s < 0 ? 'up' : 'down';
+      img = Art.shadowOf(game.look, dressed(), dir, still ? 0 : [1, 0, 2, 0][Math.floor(e.walk / 7) % 4], dir === 'side' && c < 0, e.state === 'windup' || e.state === 'charge', look === 'dry' ? '' : look, e.size);
+      if (running && (e.state === 'charge' || e.slide > 0 || Math.random() < 0.15)) shades.push({ img, x: e.x, y: e.y, life: 0.25 });
     } else {
       img = Art.creature(e.kind, Math.cos(e.face) < 0, {
-        lit: e.snuff <= 0, pose: e.state, walk: still && !e.air ? 1 : pace, breath: still && !e.still && Math.floor(t * 1.6 + e.id * 0.4) % 2 ? 1 : 0, wind, hit,
-        down: e.state === 'stunned' || e.kind === 'skywyrm' && !e.air && e.state !== 'emerge', dive: e.air && e.state === 'windup' && e.t < 0, look: Math.sin(e.face) < -0.75 ? -1 : Math.sin(e.face) > 0.6 ? 1 : 0
+        lit: e.snuff <= 0, pose: e.state, walk: still && !e.air ? 1 : pace, breath: still && !e.still && Math.floor(t * 1.6 + e.id * 0.4) % 2 ? 1 : 0, wind, hit, air: e.kind === 'toad' && e.state === 'charge', charge: e.state === 'charge', broken: e.broken,
+        down: e.state === 'stunned' || (e.kind === 'cog' || e.kind === 'shroom') && e.state === 'rest' && !hit || e.kind === 'skywyrm' && !e.air && e.state !== 'emerge', dive: e.air && e.state === 'windup' && e.t < 0, look: Math.sin(e.face) < -0.75 ? -1 : Math.sin(e.face) > 0.6 ? 1 : 0
       }, look, e.size);
     }
     if (e.tier) {
@@ -563,6 +587,13 @@
       ctx.drawImage(img, Math.round(e.x + off.x + dx - img.width * wide / 2 + jolt), Math.round(e.y + off.y + dy + img.height * (0.5 - tall) - 2 - lift), Math.round(img.width * wide), Math.round(img.height * tall));
     }
     ctx.globalAlpha = 1;
+    if (e.kind === 'twin') drawShadowBlade(e, t, dx, dy);
+    if (e.kind === 'drone' && e.state === 'windup') {
+      const locked = e.t <= DATA.mobs.drone.lock, len = DATA.mobs.drone.beam;
+      for (const off of e.level >= 45 ? [-0.35, 0, 0.35] : [0]) { ctx.strokeStyle = locked ? '#ff4a5e' : '#ff9fb6'; ctx.globalAlpha = locked ? 0.6 + Math.sin(t * 50) * 0.3 : 0.45; ctx.lineWidth = locked ? 3 : 1; ctx.beginPath(); ctx.moveTo(e.x, e.y - lift); ctx.lineTo(e.x + Math.cos(e.aim + off) * len, e.y + Math.sin(e.aim + off) * len); ctx.stroke(); }
+      ctx.globalAlpha = 1;
+    }
+    if (e.kind === 'jelly' && e.state === 'windup') for (let i = 0; i < 30; i++) { const k = (i / 30 + t * 1.1) % 1, a = i * 2.4 + k * 3, d = (1 - k) * DATA.mobs.jelly.reach * e.size; ctx.globalAlpha = k; box(i % 3 ? '#a78bff' : '#ffffff', e.x + Math.cos(a) * d, e.y + Math.sin(a) * d * 0.8, 2, 2); ctx.globalAlpha = 1; }
     const head = e.y - top(e) - lift;
     if (e.monarch) for (const [i, h] of [[-6, 6], [-4, 3], [-2, 4], [0, 8], [2, 4], [4, 3], [6, 6]]) box(h > 5 ? '#fff6c9' : '#f7d86c', e.x + i - 1, head + 5 - h, 2, h + 2);
     if (e.kind === 'magpie') for (let i = 0; i < e.caught; i++) box('#f4ead2', e.x - 10 + i * 5, e.y - 20, 2, 7);
@@ -571,9 +602,18 @@
       box('#f7d86c', e.x + Math.cos(a) * 11, head + 4 + Math.sin(a) * 3, 2, 2);
     }
   }
-  const LUNGE = { magpie: 9, stillwight: 7, mossmother: 3, parallax: 4, tollkeeper: 4, wickling: 3, echolisk: 3 };
+  const LUNGE = { magpie: 9, stillwight: 7, cog: 2, mossmother: 3, parallax: 4, tollkeeper: 4, wickling: 3, echolisk: 3 };
+  let shades = []; // What a Shadow Twin leaves behind it
+  function drawShadowBlade(e, t, dx, dy) {
+    if (e.state === 'stunned') return;
+    const up = e.state === 'windup', going = e.state === 'charge', a = going ? e.face : up ? e.face - 2.3 : e.face + 0.9, len = 17 * e.size, x = e.x + dx + Math.cos(a) * 7, y = e.y + dy + Math.sin(a) * 6;
+    for (let i = 0; i < len; i += 1.5) box(i < 4 ? '#2a1a4a' : up ? '#ffffff' : i > len - 4 ? '#ffffff' : '#a78bff', x + Math.cos(a) * i - 1, y + Math.sin(a) * i - 1, 2, 2);
+    if (going) { ctx.strokeStyle = '#ff9fdc'; ctx.globalAlpha = 0.7; ctx.lineWidth = 5; ctx.beginPath(); ctx.moveTo(e.x - Math.cos(e.face) * 44, e.y - Math.sin(e.face) * 44); ctx.lineTo(x + Math.cos(a) * len, y + Math.sin(a) * len); ctx.stroke(); ctx.globalAlpha = 1; }
+  }
   // How high off the ground something is drawn
-  const liftOf = (e, t) => e.kind === 'wickling' ? Math.round(Math.abs(Math.sin(e.walk / 7)) * 4) : !e.air ? 0
+  const liftOf = (e, t) => DATA.mobs[e.kind].hover ? (e.state === 'stunned' ? 0 : DATA.mobs[e.kind].hover + Math.round(Math.sin(t * 3 + e.id) * 2))
+    : e.kind === 'toad' && e.state === 'charge' ? Math.round(Math.sin(Math.max(0, 1 - e.t / DATA.mobs.toad.hop) * Math.PI) * 26)
+    : e.kind === 'wickling' ? Math.round(Math.abs(Math.sin(e.walk / 7)) * 4) : !e.air ? 0
     : e.state === 'windup' && e.t < 0 ? Math.round(24 * Math.max(0, 1 + e.t / DATA.mobs.skywyrm.dive)) : 24 + Math.round(Math.sin(t * 4 + e.id) * 2);
   const wrongPlaces = e => {
     if (e.kind !== 'parallax' || e.state === 'stunned' || e.state === 'emerge') return [{ x: 0, y: 0 }];
@@ -581,7 +621,9 @@
     return e.level >= 48 ? [at(e.fake || 0), at((e.fake || 0) + 2.6)] : [at(e.fake || 0)];
   };
 
+  // Bosses who aren't always on the floor cast a shadow of where they'll come down.
   function drawBoss(e, t, look) {
+    if (e.kind !== 'odrun') { BOSS[e.kind](e, t, look); if (e.state === 'stunned' && !calm) dizzy(e, t); return; }
     const mood = e.state === 'stunned' ? 'hurt' : e.armed > 0 ? 'strike' : 'hold', img = Art.odrun(mood, e.phase, look);
     const shiver = e.state === 'windup' ? Math.round(Math.sin(t * 60) * 1.5) : e.state === 'stunned' ? 0 : Math.round(Math.sin(t * 1.6));
     shadow(e.x, e.y + 34, 52);
@@ -590,7 +632,95 @@
     if (e.state === 'stunned') for (let i = 0; i < 5; i++) { const a = t * 4 + i * 1.26; box('#f7d86c', e.x + Math.cos(a) * 24, e.y - 52 + Math.sin(a) * 6, 3, 3); }
   }
 
-  const top = e => ({ kilnback: 15, wickling: 14, mossmother: 19, magpie: 17, stillwight: 20, tollkeeper: 17, echolisk: 17, skywyrm: 17, parallax: 19, odrun: 60, dummy: 19 })[e.kind] * e.size;
+  const dizzy = (e, t) => { for (let i = 0; i < 5; i++) { const a = t * 4 + i * 1.26; box('#f7d86c', e.x + Math.cos(a) * 24, e.y - ({ malakar: 40, pyraxis: 40 }[e.kind] || 50) + Math.sin(a) * 6, 3, 3); } };
+  const stamp = (img, x, y, jolt = 0) => ctx.drawImage(img, Math.round(x - img.width / 2 + jolt), Math.round(y - img.height / 2));
+  const jolted = (e, t) => e.state === 'windup' && !calm ? Math.round(Math.sin(t * 60) * 1.5) : 0;
+  const poseOf = e => e.state === 'stunned' ? 'hurt' : e.armed > 0 || e.state === 'windup' ? 'strike' : 'hold';
+  // A bubble round a boss that something else is keeping safe, and a thread to each of its keepers
+  function guarded(e, t, col, r) {
+    if (!e.guarded) return;
+    ctx.strokeStyle = col; ctx.lineWidth = 1.5;
+    for (const o of game.enemies) if (o !== e && o.hp > 0) { ctx.globalAlpha = 0.45; ctx.beginPath(); ctx.moveTo(e.x, e.y); ctx.quadraticCurveTo((e.x + o.x) / 2, (e.y + o.y) / 2 - 18 + Math.sin(t * 3 + o.id) * 6, o.x, o.y - 4); ctx.stroke(); }
+    ctx.globalAlpha = 0.16; ctx.fillStyle = col; ctx.beginPath(); ctx.ellipse(e.x, e.y - 6, r, r * 1.05, 0, 0, 7); ctx.fill();
+    ctx.globalAlpha = 0.8; ctx.lineWidth = 2; ctx.stroke(); ctx.globalAlpha = 1;
+  }
+  const BOSS = {
+    pyraxis(e, t, look) {
+      const beat = calm ? 0 : Math.floor(t * (e.state === 'windup' ? 9 : 4)) % 4;
+      if (e.away) {
+        // Up, a circling shadow, and then down hard
+        const gone = 1.9 - e.t, img = BossArt.pyraxis('strike', beat, look);
+        if (gone < 0.6) { shadow(320, 150, 60 - gone * 40); stamp(img, 320, 120 - gone * 420); }
+        else if (e.t < 0.32) { shadow(e.sx, e.sy + 20, 66); stamp(img, e.sx, e.sy - 14 - e.t * 760); }
+        else { const w = 44 + Math.sin(t * 9) * 3; ctx.globalAlpha = 0.4; ctx.fillStyle = '#1b1524'; const x = e.t < 0.75 ? e.sx : 320 + (e.sx - 320) * Math.min(1, (gone - 0.6) * 2), y = e.t < 0.75 ? e.sy : 150 + (e.sy - 150) * Math.min(1, (gone - 0.6) * 2); ctx.beginPath(); ctx.ellipse(x, y, w, 9, 0, 0, 7); ctx.fill(); ctx.beginPath(); ctx.ellipse(x, y, 12, 20, 0, 0, 7); ctx.fill(); ctx.globalAlpha = 1; }
+        return;
+      }
+      const fire = e.state === 'charge' && e.breath != null, img = BossArt.pyraxis(e.state === 'stunned' ? 'hurt' : fire || e.act === 'breath' ? 'breath' : poseOf(e), beat, look);
+      shadow(e.x, e.y + 28, 60); stamp(img, e.x, e.y - 26, jolted(e, t));
+      if (e.act === 'breath' && e.state === 'windup') {
+        // Shows where the first flame will go, and lights up the throat
+        for (const [r, col] of [[9, '#ff8f3d'], [6, '#ffe27a'], [3, '#ffffff']]) { ctx.fillStyle = col; ctx.beginPath(); ctx.arc(e.x, e.y + 2, r * (1.2 - e.t * 0.6), 0, 7); ctx.fill(); }
+        ctx.strokeStyle = '#ff5c5c'; ctx.globalAlpha = 0.6; ctx.lineWidth = 2; for (const side of [-0.65, 0.65]) { const w = e.aim + side; ctx.beginPath(); ctx.moveTo(e.x + Math.cos(w) * 20, e.y + 2 + Math.sin(w) * 20); ctx.lineTo(e.x + Math.cos(w) * 200, e.y + 2 + Math.sin(w) * 200); ctx.stroke(); } ctx.globalAlpha = 1;
+      }
+      if (fire) for (const [share, cols] of [[1, ['#c43a3a', '#e8543a', '#ff8f3d']], [0.62, ['#ff8f3d', '#ffb03f', '#ffe27a']], [0.28, ['#ffe27a', '#ffffff', '#ffffff']]]) for (let d = 6; d < 232 * (0.7 + share * 0.3); d += 6) {
+        const tick = Math.floor(t * 24), n = Art.noise(Math.floor(d / 6), tick), w = (4 + d * 0.075) * share * (0.8 + n * 0.4), a = e.breath + (Art.noise(tick, Math.floor(d / 6)) - 0.5) * 0.16, x = e.x + Math.cos(a) * d, y = e.y + 2 + Math.sin(a) * d;
+        if (x < 180 || x > 460 || y > 300) break;
+        ctx.fillStyle = cols[d > 165 ? 0 : d > 80 ? 1 : 2]; ctx.beginPath(); ctx.arc(Math.round(x), Math.round(y), w, 0, 7); ctx.fill();
+        if (n > 0.8 && share === 1) box('#ffb03f', x - Math.sin(a) * w * 1.3, y + Math.cos(a) * w * 1.3, 3, 3);
+      }
+    },
+    colossus(e, t, look) {
+      // Two feet at the far wall. One lifts before it stamps.
+      const step = e.stomp || 0, foot = BossArt.foot();
+      if (step && running) e.stomp = Math.max(0.01, step - 0.016);
+      for (const side of [-1, 1]) { const up = step > 0.02 && (step > 0.35 ? side < 0 : side > 0) ? Math.sin(Math.min(1, step / 0.7) * Math.PI) * 26 : 0; ctx.globalAlpha = 0.35; ctx.fillStyle = '#1b1524'; ctx.beginPath(); ctx.ellipse(320 + side * 62, 132, 50 - up * 0.5, 9, 0, 0, 7); ctx.fill(); ctx.globalAlpha = 1; stamp(foot, 320 + side * 62, 92 - up); }
+      if (e.act === 'palm' && e.state === 'windup') {
+        const k = Math.max(0, e.t / e.total), size = 1.25 - k * 0.5;
+        ctx.globalAlpha = 0.45 - k * 0.25; ctx.fillStyle = '#1b1524'; ctx.beginPath(); ctx.ellipse(e.sx, e.sy, 46 * size, 34 * size, 0, 0, 7); ctx.fill(); for (let i = -1; i < 3; i++) { ctx.beginPath(); ctx.ellipse(e.sx - 8 + i * 17 * size, e.sy + 34 * size, 7 * size, 20 * size, 0, 0, 7); ctx.fill(); } ctx.globalAlpha = 1;
+        if (e.t < 0.2) stamp(BossArt.hand('palm', e.phase, look), e.sx, e.sy - 6 - e.t * 1100);
+      } else if (e.act === 'swat' && e.state === 'windup') {
+        // Red across the whole hall, from the side the hand is coming from
+        const x = e.way > 0 ? 184 : 456, k = 1 - e.t / e.total; ctx.fillStyle = '#ff5c5c'; ctx.globalAlpha = 0.18; ctx.fillRect(176, e.sy - 28, 288, 56); ctx.globalAlpha = 0.32; ctx.fillRect(e.way > 0 ? 176 : 464 - 288 * k, e.sy - 28, 288 * k, 56); ctx.globalAlpha = 1;
+        ctx.save(); ctx.translate(Math.round(x - e.way * (30 + k * 24)), Math.round(e.sy)); ctx.scale(e.way, 1); const img = BossArt.hand('swat', e.phase, look); ctx.drawImage(img, -img.width / 2, -img.height / 2 - 4); ctx.restore();
+      } else if (!e.away) {
+        if (e.down === 'swat' && e.state === 'rest' || e.state === 'charge') { shadow(e.x, e.y + 24, 60); ctx.save(); ctx.translate(Math.round(e.x), Math.round(e.y)); ctx.scale(e.way, 1); const img = BossArt.hand('swat', e.phase, look); ctx.drawImage(img, -img.width / 2, -img.height / 2 - 4); ctx.restore(); if (e.state === 'charge' && !calm) for (let i = 0; i < 6; i++) box('#ffffff', e.x - e.way * (50 + i * 14), e.y - 24 + Art.noise(i, Math.floor(t * 30)) * 48, 16, 2); }
+        else { shadow(e.x, e.y + 30, 70); stamp(BossArt.hand('palm', e.phase, look), e.x, e.y - 6); }
+        if (e.state === 'rest' && e.t > 0.4) for (const s of [-1, 1]) { ctx.fillStyle = '#f7d86c'; ctx.globalAlpha = 0.6 + Math.sin(t * 8) * 0.3; ctx.beginPath(); ctx.ellipse(e.x, e.y, 44 + s * 3, 38 + s * 3, 0, 0, 7); ctx.lineWidth = 1.5; ctx.strokeStyle = '#f7d86c'; ctx.stroke(); ctx.globalAlpha = 1; }
+      }
+    },
+    malakar(e, t, look) {
+      const hover = e.state === 'stunned' || calm ? 0 : Math.sin(t * 2.4) * 3;
+      shadow(e.x, e.y + 20, 22); stamp(BossArt.malakar(poseOf(e), calm ? 0 : Math.floor(t * 6) % 4, look), e.x, e.y - 14 + hover);
+      if (e.armed > 0 && !calm) for (let i = 0; i < 6; i++) { const a = t * 3 + i * 1.05; box(i % 2 ? '#ff9fdc' : '#6fd6d0', e.x + Math.cos(a) * 32, e.y + 12 + Math.sin(a) * 9, 3, 3); }
+      guarded(e, t, '#c08cf5', 34);
+    },
+    blight(e, t, look) {
+      // The floor round it glows and throbs like something breathing
+      const throb = calm ? 0.5 : 0.5 + Math.sin(t * 2.4) * 0.5;
+      for (let i = 0; i < 9; i++) { const a = 0.15 + i * 0.355, n = 60 + (i * 37 % 50); ctx.globalAlpha = 0.35 + throb * 0.35; for (let d = 34; d < n; d += 3) box(d + 3 >= n ? '#ffe0ec' : '#d6245a', e.x + Math.cos(a + Math.sin(d * 0.12 + i) * 0.13) * d * 1.3, e.y + 26 + Math.sin(a + Math.sin(d * 0.12 + i) * 0.13) * d * 0.62, 3, 2); }
+      ctx.globalAlpha = 1; shadow(e.x, e.y + 26, 56);
+      stamp(BossArt.blight(poseOf(e), calm ? 0 : Math.floor(t * 3) % 4, look), e.x, e.y - 34, jolted(e, t));
+      if (!calm && running && Math.random() < 0.25) scene.toss(e.x + Math.random() * 160 - 80, e.y - 70, 1, ['#ff5f9d', '#d6245a'], { up: 10, float: true, speed: 14 });
+      guarded(e, t, '#ff5f9d', 62);
+    },
+    chronarch(e, t, look) {
+      const stopped = e.state === 'stunned', beat = stopped || calm ? 0 : Math.floor(t * 5) % 4;
+      const arm = (a, len, wide, col) => {
+        const c = Math.cos(a), s = Math.sin(a);
+        if (!stopped) { ctx.strokeStyle = '#ff5c5c'; ctx.globalAlpha = 0.2; ctx.lineWidth = wide * 4; ctx.beginPath(); ctx.moveTo(e.x + c * 40, e.y + s * 40); ctx.lineTo(e.x + c * len, e.y + s * len); ctx.stroke(); ctx.globalAlpha = 1; }
+        for (const [w, q] of [[wide + 3, '#1b1524'], [wide, col]]) { ctx.strokeStyle = q; ctx.lineWidth = w; ctx.beginPath(); ctx.moveTo(e.x + c * 14, e.y + s * 14); ctx.lineTo(e.x + c * (len - 5), e.y + s * (len - 5)); ctx.stroke(); }
+        ctx.fillStyle = '#1b1524'; ctx.beginPath(); ctx.moveTo(e.x + c * (len + 4), e.y + s * (len + 4)); ctx.lineTo(e.x + c * (len - 16) - s * 9, e.y + s * (len - 16) + c * 9); ctx.lineTo(e.x + c * (len - 16) + s * 9, e.y + s * (len - 16) - c * 9); ctx.fill();
+        ctx.fillStyle = col; ctx.beginPath(); ctx.moveTo(e.x + c * len, e.y + s * len); ctx.lineTo(e.x + c * (len - 14) - s * 6, e.y + s * (len - 14) + c * 6); ctx.lineTo(e.x + c * (len - 14) + s * 6, e.y + s * (len - 14) - c * 6); ctx.fill();
+      };
+      shadow(e.x, e.y + 44, 46); stamp(BossArt.chronarch(poseOf(e), beat, e.phase, look), e.x, e.y, jolted(e, t));
+      if (e.hand == null) return;
+      const len = DATA.bosses.chronarch.hands;
+      arm(e.short, len * 0.66, 5, '#c33f5c'); arm(e.hand, len, 4, '#4a3f8c'); if (e.phase === 2) arm(e.hand + Math.PI, len, 4, '#4a3f8c');
+      if (e.hour) label(String(e.hour), e.x, e.y - 62, 16, '#fff0c0', 'center');
+    }
+  };
+
+  const top = e => ({ pyraxis: 60, colossus: 50, malakar: 46, blight: 90, chronarch: 60, sapling: 20,  kilnback: 15, wickling: 14, toad: 13, shroom: 18, cog: 19, drone: 15, jelly: 16, twin: 19, mossmother: 19, magpie: 17, stillwight: 20, tollkeeper: 17, echolisk: 17, skywyrm: 17, parallax: 19, odrun: 60, dummy: 19 })[e.kind] * e.size;
 
   // ---------- Status bars ----------
   // Drawn on a second canvas at full screen resolution, so small text stays sharp.
@@ -599,7 +729,7 @@
   const banner = (text, sub) => { note1 = { text, sub, life: 2.6 }; };
   // The status badges on a mob: a symbol, the time left if it runs out, and a count if it holds something.
   const STATUS = [
-    ['air', e => e.air], ['unarmoured', e => e.boss && e.state === 'stunned' && e.t], ['still', e => e.still], ['broken', e => e.broken], ['warded', e => Rules.warded(game, e)],
+    ['air', e => e.air], ['unarmoured', e => e.boss && e.state === 'stunned' && e.t], ['still', e => e.still], ['broken', e => e.broken], ['warded', e => e.guarded || Rules.warded(game, e)],
     ['stunned', e => !e.boss && e.state === 'stunned' && e.t], ['withered', e => e.withered], ['burning', e => e.burning], ['poisoned', e => e.poisoned],
     ['fused', e => e.fused], ['linked', e => e.linked], ['tangled', e => e.tangled], ['soaked', e => e.soaked], ['chilled', e => e.chilled], ['snuffed', e => e.kind === 'wickling' && e.snuff],
     ['mana', e => e.stolen > 0, e => Math.round(e.stolen)], ['charge', e => e.kind === 'mossmother' && e.charge > 0, e => e.charge], ['arrow', e => e.kind === 'magpie' && e.caught > 0, e => e.caught]
@@ -607,7 +737,7 @@
   const charge = p => { const it = Items.held(game), own = it && Items.powerOf(it), c = own && Items.isEthereal(it) && own.charge; return c ? p.charges[it.id] || 0 : 0; };
   const built = p => { const it = Items.held(game); return !it ? 0 : Items.bonus(it, 'flurry') ? p.flurry.n : Items.bonus(it, 'focus') ? p.focus : 0; };
   const MINE = [
-    ['burning', p => p.burning],
+    ['burning', p => p.burning], ['poisoned', p => p.poisoned],
     ['veil', p => p.veil], ['charge', p => charge(p) > 0, charge], ['focus', p => built(p) > 0, built],
     ['shell', p => p.shell], ['barrier', p => p.barrier.t], ['swap', p => p.primed], ['might', p => p.might.t || p.stored > 0], ['haste', p => p.haste.t], ['guard', p => Math.max(p.guard.t, ...game.totems.filter(o => Rules.dist(o, p) < o.r).map(o => o.life))], ['chilled', p => p.slow]
   ];
@@ -685,7 +815,7 @@
     const coin = (small ? 13 : 26) * css, left = x + coin + 5 * css, w = wide - coin - 7 * css, tall = (small ? 13 : 18) * css, thin = (small ? 7 : 12) * css, gap = (small ? 5 : 7) * css;
     const row = (icon, at, h, m, cols, more) => { pen.imageSmoothingEnabled = false; pen.drawImage(Art.badge(icon), Math.round(x), Math.round(at + h / 2 - coin / 2), coin, coin); meter(left, at, w, h, m, cols, more); };
     const life = gauge(p, 'life', share, dt), top = y + 2 * css;
-    const cols = p.burning > 0 ? LIFE.burning : p.slow > 0 ? LIFE.chilled : LIFE.plain, low = share < 0.25 && p.dead <= 0;
+    const cols = p.burning > 0 ? LIFE.burning : p.poisoned > 0 ? LIFE.poisoned : p.slow > 0 ? LIFE.chilled : LIFE.plain, low = share < 0.25 && p.dead <= 0;
     row('heart', top, tall, life, low && Math.sin(now * 9) > 0 && !calm ? [cols[1], '#ffffff', cols[0]] : cols, { text: small ? `${Math.ceil(Math.max(0, p.hp))}` : `${Math.ceil(Math.max(0, p.hp))} / ${full}`, size: tall * (small ? 0.85 : 0.78), over: p.barrier.t > 0 ? p.barrier.power / full : 0, tremble: low && running ? 0.7 : 0 });
     const puffed = p.stamina < DATA.player.stamina.dash;
     row('breath', top + tall + gap, thin, gauge(p, 'stamina', p.stamina / stamina, dt), puffed ? ['#8fa3bd', '#c9d6e6', '#5d6f88'] : ['#4aa8ff', '#a8d8ff', '#2a6cc0'], { text: small ? '' : `${Math.floor(p.stamina)}`, size: thin * 0.9, tremble: now - puffAt < 0.35 ? 2 : 0 });
@@ -754,7 +884,7 @@
   function draw(t, dt) {
     frameView();
     const p = game.player;
-    const tx = game.arena ? 320 - W / 2 : Math.max(0, Math.min(COLS * T - W, p.x - W / 2)), ty = game.arena ? 32 + Math.max(0, Math.min(44, p.y - 215)) : Math.max(0, Math.min(ROWS * T - H, p.y - H / 2));
+    const tx = game.arena ? 320 - W / 2 : Math.max(0, Math.min(COLS * T - W, p.x - W / 2)), ty = game.arena ? 32 + Math.max(0, Math.min(44, p.y - 215 - (DATA.bosses[game.arena].late || 0))) : Math.max(0, Math.min(ROWS * T - H, p.y - H / 2));
     cam.x += (tx - cam.x) * Math.min(1, dt * 7);
     cam.y += (ty - cam.y) * Math.min(1, dt * 7);
     shake = Math.max(0, shake - dt * 22);
@@ -775,6 +905,10 @@
     } else if (map[j][i] === '!') {
       const n = Art.noise(i, j), f = (t * 0.35 + n) % 1;
       if (n > 0.4) box(f < 0.5 ? '#ffe27a' : '#ff9a45', i * T + 2 + n * 8, j * T + 5 + f * 6, f < 0.5 ? 3 : 5, 2);
+    }
+    for (let j = 2; j < ROWS - 2 && DATA.areas[here]?.belts; j++) for (let i = 2; i < COLS - 2; i++) if (map[j][i] === '<' || map[j][i] === '>') {
+      const way = map[j][i] === '>' ? 1 : -1, at = ((t * DATA.areas[here].belts * way) % T + T) % T;
+      ctx.fillStyle = '#7a6a5c'; for (const [x, y] of [[0, 4], [1, 5], [2, 6], [3, 7], [2, 8], [1, 9], [0, 10]]) ctx.fillRect(Math.round(i * T + (at + (way > 0 ? x : 4 - x)) % T), j * T + y, 2, 1);
     }
     if (game.arena && game.won) {
       const s = DATA.bosses[game.arena].start;
@@ -812,7 +946,12 @@
       ctx.beginPath(); ctx.ellipse(r.x, r.y + 5, r.r * r.t / 0.3, r.r * 0.8 * r.t / 0.3, 0, 0, 7); ctx.stroke(); ctx.globalAlpha = 1;
     }
 
-    for (const f of game.fires) {
+    for (const f of game.fires) if (f.goo) {
+      ctx.globalAlpha = Math.min(1, f.life) * 0.85;
+      ctx.fillStyle = '#5f8f2a'; ctx.beginPath(); ctx.ellipse(f.x, f.y, f.r + 1, f.r * 0.62 + 1, 0, 0, 7); ctx.fill(); ctx.fillStyle = '#a3d63a'; ctx.beginPath(); ctx.ellipse(f.x, f.y, f.r, f.r * 0.6, 0, 0, 7); ctx.fill();
+      for (let i = 0; i < 5; i++) { const k = (t * 0.8 + i * 0.27) % 1, a = i * 2.4; box('#e8ff8a', f.x + Math.cos(a) * f.r * 0.6, f.y + Math.sin(a) * f.r * 0.3 - k * 5, k < 0.7 ? 3 : 1, k < 0.7 ? 3 : 1); }
+      ctx.globalAlpha = 1;
+    } else {
       ctx.globalAlpha = Math.min(1, f.life * 2);
       for (let i = 0; i < f.r; i++) { const a = i * 2.4, d = Math.sqrt(i / f.r) * f.r, h = 2 + ((Math.floor(t * 9) + i * 3) % 4); box(i % 2 ? '#ff8f3d' : '#e8543a', f.x + Math.cos(a) * d - 1, f.y + Math.sin(a) * d * 0.7 - h, 3, h + 1); box('#fff0b0', f.x + Math.cos(a) * d, f.y + Math.sin(a) * d * 0.7 - 1, 1, 1); }
       ctx.globalAlpha = 1;
@@ -851,11 +990,13 @@
     }
     // Red patches show where a blow is about to land
     for (const z of game.zones) {
-      const full = 1 - z.t / z.total, col = ({ bolt: '#9df3ff', spore: '#c9ee82', fire: '#ff8f3d', lava: '#ff8f3d', ice: '#bfe9ff', grasp: '#bfe9ff', coins: '#f7d86c', sky: '#9df3ff', echo: '#ffb469' })[z.kind] || '#ff5c5c';
+      const full = 1 - z.t / z.total, col = ({ bolt: '#9df3ff', spore: '#c9ee82', fire: '#ff8f3d', lava: '#ff8f3d', ice: '#bfe9ff', grasp: '#bfe9ff', coins: '#f7d86c', sky: '#9df3ff', star: '#ff9fdc', dragon: '#ff8f3d', claw: '#ff8f3d', thorn: '#ff5f9d', snare: '#ff5f9d', hour: '#f7d86c', chrono: '#5fd6ff', goo: '#b7e04a', pop: '#ffb03f', void: '#a78bff', echo: '#ffb469' })[z.kind] || '#ff5c5c';
       ctx.fillStyle = col; ctx.strokeStyle = col; ctx.lineWidth = 1.5;
       ctx.globalAlpha = 0.22; ctx.beginPath(); ctx.arc(z.x, z.y, z.r, 0, 7); ctx.fill();
       ctx.globalAlpha = 0.35; ctx.beginPath(); ctx.arc(z.x, z.y, z.r * full, 0, 7); ctx.fill();
       ctx.globalAlpha = 0.9; ctx.beginPath(); ctx.arc(z.x, z.y, z.r, 0, 7); ctx.stroke(); ctx.globalAlpha = 1;
+      if (z.kind === 'star') { const h = 170 * (z.t / z.total) ** 1.2, x = z.x + h * 0.3; for (let i = 7; i >= 0; i--) box(i > 3 ? '#ff9fdc' : '#ffffff', x + i * 2.4 - 2, z.y - h - i * 7, 6 - i * 0.6, 6 - i * 0.6); box('#1b1524', x - 5, z.y - h - 5, 11, 11); box('#ff9fdc', x - 4, z.y - h - 4, 9, 9); box('#ffffff', x - 3, z.y - h - 3, 4, 4); }
+      if (z.kind === 'bomb') { const h = 24 * (z.t / z.total) ** 1.5; box('#1b1524', z.x - 5, z.y - h - 6, 10, 11); box('#3a4560', z.x - 4, z.y - h - 5, 8, 9); box(Math.floor(z.t * 14) % 2 ? '#ff4a5e' : '#ffd23f', z.x - 1, z.y - h - 3, 3, 3); }
       if (z.kind === 'coins') { const h = 90 * (z.t / z.total) ** 1.3, w = 1 + Math.round(Math.abs(Math.sin(t * 14 + z.x)) * 3); box('#1b1524', z.x - w - 1, z.y - h - 5, w * 2 + 2, 10); box('#f7d86c', z.x - w, z.y - h - 4, w * 2, 8); }
       if (z.kind === 'spore') { const h = Math.sin((z.t / z.total) * Math.PI) * 46; box('#1b1524', z.x - 5, z.y - h - 5, 10, 10); box('#8fc45c', z.x - 4, z.y - h - 4, 8, 8); box('#f0657e', z.x - 2, z.y - h - 3, 3, 3); }
       if (z.kind === 'lava') { const h = Math.sin((z.t / z.total) * Math.PI) * 40, k = 1 - z.t / z.total, x = z.owner.x + (z.x - z.owner.x) * k, y = z.owner.y + (z.y - z.owner.y) * k; box('#1b1524', x - 4, y - h - 4, 8, 8); box('#ff8f3d', x - 3, y - h - 3, 6, 6); box('#fff0b0', x - 2, y - h - 2, 3, 3); }
@@ -873,6 +1014,8 @@
     }
     if (p.dash > 0) ghosts.push({ x: p.x, y: p.y, life: 0.2 });
     ghosts = ghosts.filter(g => (g.life -= dt) > 0);
+    if (running) shades = shades.filter(s => (s.life -= dt) > 0);
+    for (const s of shades) { ctx.globalAlpha = s.life * 1.6; ctx.drawImage(s.img, Math.round(s.x - s.img.width / 2), Math.round(s.y - s.img.height / 2 - 2)); }
     for (const g of ghosts) { ctx.globalAlpha = g.life * 2; box('#f4ead2', g.x - 4, g.y - 7, 8, 13); }
     ctx.globalAlpha = 1;
 
@@ -897,6 +1040,11 @@
     for (const f of game.foeShots) {
       const c = Math.cos(f.angle), n = Math.sin(f.angle);
       if (f.kind === 'straw') { box('#1b1524', f.x - 4, f.y - 4, 9, 9); box('#d9b25f', f.x - 3, f.y - 3, 7, 7); box('#fff0b8', f.x - 2, f.y - 2, 3, 2); box('#a8703e', f.x - 3, f.y + 1, 7, 1); continue; }
+      if (f.kind === 'bubble') { const r = 5 + Math.sin(t * 9 + f.life * 6); ctx.fillStyle = '#1b1524'; ctx.beginPath(); ctx.arc(f.x, f.y, r + 1, 0, 7); ctx.fill(); ctx.fillStyle = '#a3d63a'; ctx.beginPath(); ctx.arc(f.x, f.y, r, 0, 7); ctx.fill(); box('#ffffff', f.x - 3, f.y - 3, 2, 2); continue; }
+      if (f.kind === 'petal') { const w = 2 + Math.abs(Math.sin(t * 8 + f.life * 5)) * 3; box('#1b1524', f.x - w - 1, f.y - 4, w * 2 + 2, 8); box('#ff5f9d', f.x - w, f.y - 3, w * 2, 6); box('#ffe0ec', f.x - 1, f.y - 1, 2, 2); continue; }
+      if (f.kind === 'orb') { ctx.fillStyle = '#ff9fdc'; ctx.beginPath(); ctx.arc(f.x, f.y, 5 + Math.sin(t * 12), 0, 7); ctx.fill(); ctx.fillStyle = '#1d1450'; ctx.beginPath(); ctx.arc(f.x, f.y, 4, 0, 7); ctx.fill(); box('#ffffff', f.x - 2, f.y - 2, 2, 2); continue; }
+      if (f.kind === 'gear') { for (let i = 0; i < 8; i++) { const a = t * 14 + i * 0.785; box('#1b1524', f.x + Math.cos(a) * 7 - 2, f.y + Math.sin(a) * 7 - 2, 4, 4); box('#d9a93f', f.x + Math.cos(a) * 6 - 1, f.y + Math.sin(a) * 6 - 1, 3, 3); } ctx.fillStyle = '#d9a93f'; ctx.beginPath(); ctx.arc(f.x, f.y, 5, 0, 7); ctx.fill(); box('#1b1524', f.x - 1, f.y - 1, 3, 3); continue; }
+      if (f.kind === 'crescent') { for (let i = -9; i <= 9; i++) { const b = 5 - i * i / 11; box(i % 3 ? '#a78bff' : '#ffffff', f.x + c * b - n * i, f.y + n * b + c * i, 3, 3); box('#2a1a4a', f.x + c * (b - 4) - n * i, f.y + n * (b - 4) + c * i, 2, 2); } continue; }
       if (f.kind === 'coin') { const w = 1 + Math.round(Math.abs(Math.sin(t * 12 + f.life * 9)) * 3); box('#1b1524', f.x - w - 1, f.y - 5, w * 2 + 2, 10); box('#f7d86c', f.x - w, f.y - 4, w * 2, 8); box('#fff6c9', f.x - w, f.y - 4, 1, 6); continue; }
       if (f.kind === 'dart') { for (let i = -5; i < 6; i++) box(i > 3 ? '#ffffff' : i % 2 ? '#4fa3a0' : '#2f3b58', f.x + c * i - n * (i < 0 ? 1 : 0), f.y + n * i, 2, 2); continue; }
       if (f.kind === 'note') { const y = f.y + Math.sin(t * 14 + f.life * 5) * 2; box('#1b1524', f.x - 4, y - 7, 8, 12); box('#ffd9a0', f.x + 1, y - 6, 2, 8); box('#e58b5c', f.x - 3, y, 5, 4); box('#ffd9a0', f.x + 2, y - 6, 2, 3); continue; }
@@ -1027,16 +1175,17 @@
     if (!thumbs[id]) {
       const c = Object.assign(document.createElement('canvas'), { width: 320, height: 150 }), x = c.getContext('2d');
       x.drawImage(roomOf(id), 160, 92, 320, 150, 0, 0, 320, 150);
-      x.drawImage(Art.odrun('hold', 0, 'dry'), 94, 14);
+      const art = { odrun: () => Art.odrun('hold', 0, 'dry'), pyraxis: () => BossArt.pyraxis('breath', 0, ''), colossus: () => BossArt.hand('palm', 0, ''), malakar: () => BossArt.malakar('strike', 0, ''), blight: () => BossArt.blight('hold', 0, ''), chronarch: () => BossArt.chronarch('hold', 0, 0, '') }[id]();
+      x.drawImage(art, 160 - (art.width >> 1), 80 - (art.height >> 1));
       thumbs[id] = c.toDataURL();
     }
     return thumbs[id];
   }
 
   function areasHtml() {
-    const cards = Object.entries(DATA.bosses).map(([id, b]) => {
+    const cards = Object.entries(DATA.bosses).sort((a, b) => a[1].omen.level - b[1].omen.level).map(([id, b]) => {
       const here = game.arena === id, coming = game.omen === id, due = Items.mobLevel(game) >= b.omen.level;
-      const foot = here ? 'He is here' : coming ? 'He is on his way' : due ? `Turns up between waves, at level ${Rules.bossLevel(game, id)} to suit your gear. You can’t turn him away` : `Comes looking for you once mobs reach level ${b.omen.level}`;
+      const foot = here ? 'Fighting you now' : coming ? 'On the way' : due ? `Turns up between waves, at level ${Rules.bossLevel(game, id)} to suit your gear. There’s no turning it away` : `Comes looking for you once mobs reach level ${b.omen.level}`;
       return `<div class="boss ${here || coming ? 'here' : due || game.stars[b.star] ? '' : 'shut'}"><img src="${bossUrl(id)}" alt=""><b>${b.name}</b><span>${b.text}. Holds the ${DATA.stars[b.star].name}: ${DATA.stars[b.star].text.toLowerCase()}.</span><em>${foot}</em></div>`;
     }).join('');
     return cards + Object.entries(DATA.areas).map(([id, a]) => {
@@ -1494,7 +1643,7 @@
       box.innerHTML = `<h2>The run ends on floor ${game.wave}</h2><p>${game.kills} mobs beaten in ${clock(r.time)}, on challenge <b>${r.code}</b>.${r.tampered ? ' Admin commands were used, so it doesn’t count.' : ''}</p><div class="acts"><button data-end="share">Copy the challenge</button><button data-end="again">Try ${r.code} again</button><button data-end="new">New run</button><button data-end="leave">Main game</button></div><p role="status" id="endNote"></p>`;
       return;
     }
-    const next = Items.stage(game.wave);
+    const next = Items.stage(game.wave, game);
     box.innerHTML = `<h2>Floor ${game.wave - 1} cleared. Pick one</h2><div class="picks">${Items.offers(game).map((o, i) => {
       if (o.perk) return `<button data-pick="${i}" style="--r:#a9e36b"><kbd>${i + 1}</kbd><img src="${Art.badge(DATA.run.perks[o.perk].badge).toDataURL()}" alt=""><b>${DATA.run.perks[o.perk].name}</b><span>${DATA.run.perks[o.perk].text}</span></button>`;
       const k = Items.type(o.item), own = Items.signature(o.item);
@@ -1585,7 +1734,7 @@
   // ---------- Mob gallery ----------
   let shown = { kind: 'kilnback', tier: 0 }, lastGallery = '';
   const CROWN = DATA.tiers.length; // The gallery's extra column, for monarchs
-  const mobUrl = (kind, big) => icons[`mob${kind}${big}`] ||= (kind === 'kilnback' ? Art.tortoise(0.4, 1, 0, 'dry', false, big) : Art.creature(kind, false, {}, 'dry', big)).toDataURL();
+  const mobUrl = (kind, big) => icons[`mob${kind}${big}`] ||= (kind === 'twin' ? Art.shadowOf(DATA.look, {}, 'down', 0, false, false, '', big * 1.25) : kind === 'kilnback' ? Art.tortoise(0.4, 1, 0, 'dry', false, big) : Art.creature(kind, false, {}, 'dry', big)).toDataURL();
   const beatenCount = (kind, tier) => tier === CROWN ? game.beaten[kind].monarchs : game.beaten[kind].tiers[tier];
   // Older saves didn't count kills by species, so anything from an earlier wave counts as met.
   const met = (kind, tier) => beatenCount(kind, tier) > 0 || (tier === 0 && Object.entries(DATA.areas).some(([id, a]) => a.mobs[kind] && a.mobs[kind].from < game.progress[id].best));

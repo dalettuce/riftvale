@@ -23,6 +23,7 @@ globalThis.Rules = (() => {
     // Islands with narrow crossings. Nobody can walk over the gaps, but anything can fly over them.
     steppe: (x, y) => x > 11 && x < 15 && !(y > 5 && y < 9 || y > 16 && y < 20) || x > 24 && x < 28 && !(y > 4 && y < 8 || y > 13 && y < 17) || y > 11 && y < 14 && x > 14 && x < 25 && x !== 19 && x !== 20 ? '_' : '.',
     glass: (x, y) => SPIRES.some(p => p[0] === x && p[1] === y) ? '#' : ((x - 20) / 2.6) ** 2 + ((y - 12) / 1.9) ** 2 < 1 ? '~' : '.',
+    ...DATA.layouts,
     yard: (x, y) => x < 10 || x > 30 || y < 7 || y > 19 ? '#' : x > 12 && x < 16 && y > 8 && y < 11 ? '~' : x > 25 && x < 29 && y > 16 && y < 19 ? '!' : '.',
     odrun: (x, y) => x < 11 || x > 28 || y < 6 || y > 18 || [13, 26].includes(x) && [9, 16].includes(y) ? '#' : '.'
   };
@@ -155,6 +156,13 @@ globalThis.Rules = (() => {
     if (!(e.burning > 0 && e.dots.burning?.power > power)) e.dots.burning = { power, item };
     e.burning = Math.max(e.burning, time);
   }
+  // Poison wears off by itself, and food clears it straight away.
+  function poison(g, power, time = 4) {
+    const p = g.player;
+    if (g.god || p.dead > 0 || p.safe > 0 && !(p.poisoned > 0) && p.shell) return;
+    p.venom = p.poisoned > 0 ? Math.max(p.venom, power) : power;
+    p.poisoned = Math.max(p.poisoned || 0, time);
+  }
   function ignite(g, power, time = DATA.fire.time) {
     const p = g.player;
     if (g.god || p.dead > 0 || inWater(g, p.x, p.y + 4)) return;
@@ -182,7 +190,7 @@ globalThis.Rules = (() => {
   function startWave(g) {
     g.player.shell = !!g.stars.cragheart;
     if (!g.run) return fillWave(g);
-    const at = Items.stage(g.wave);
+    const at = Items.stage(g.wave, g);
     if (at.boss) { enterArena(g, at.boss); return; }
     // The same challenge code always brings the same waves.
     const seed = g.seed, rand = Items.seeded(g.run.seed, g.wave + 5000);
@@ -286,13 +294,13 @@ globalThis.Rules = (() => {
   }
   function felled(g, e) {
     const b = DATA.bosses[e.kind], first = !g.stars[b.star];
-    g.won = true; g.omen = null; g.zones = []; g.waves = []; g.foeShots = []; g.later = [];
+    g.won = true; g.omen = null; g.zones = []; g.waves = []; g.foeShots = []; g.later = []; g.fires = [];
     g.stars[b.star] = true;
     g.player.shell = true;
     emit(g, 'felled', { x: e.x, y: e.y, id: e.kind, first });
   }
 
-  function dropRock(g, x, y, delay) { if (g.enemies[0]?.boss) zone(g, x, y, 15, delay, g.enemies[0].dmg * 0.8, 'rock', g.enemies[0]); }
+  function dropRock(g, x, y, delay) { if (g.enemies[0]?.kind === 'odrun') zone(g, x, y, 15, delay, g.enemies[0].dmg * 0.8, 'rock', g.enemies[0]); }
   // Any attack that touches a boulder sends it flying, and roughly at the boss is good enough.
   function launch(g, o, angle, item) {
     const e = g.enemies.find(q => q.boss);
@@ -335,6 +343,7 @@ globalThis.Rules = (() => {
   function stepGround(g, dt) {
     const p = g.player, a = DATA.areas[g.area];
     if (g.arena) return;
+    ride(g, dt);
     if (tile(p.x, p.y + 4) === '!' && p.dash <= 0 && p.lift <= 0 && p.dead <= 0 && p.safe <= 0 && !g.god) {
       if (!(p.burning > 0)) p.heat = 1; // Lava doesn't wait a second before it hurts
       ignite(g, DATA.lava.player);
@@ -351,10 +360,19 @@ globalThis.Rules = (() => {
     if (a.strikes && p.dead <= 0 && g.enemies.length && (g.sky -= dt) <= 0) {
       const k = a.strikes;
       g.sky = k.every;
-      for (let i = 0; i < 3; i++) zone(g, p.x + (random(g) - 0.5) * 170, p.y + (random(g) - 0.5) * 120, k.radius, 1.1 + i * 0.2, k.damage, 'sky', SKY);
+      for (let i = 0; i < 3; i++) zone(g, p.x + (random(g) - 0.5) * 170, p.y + (random(g) - 0.5) * 120, k.radius, 1.1 + i * 0.2, k.damage, k.kind || 'sky', SKY);
     }
   }
-  const FIREPROOF = new Set(['kilnback', 'wickling', 'echolisk']), SKY = { hp: 1, state: 'windup' };
+  // Moving floors carry everything that walks, and food and leaves too.
+  function ride(g, dt) {
+    const v = !g.arena && !g.yard && DATA.areas[g.area].belts;
+    if (!v) return;
+    const way = o => ({ '>': 1, '<': -1 })[tile(o.x, o.y + 3)] || 0;
+    if (g.player.dead <= 0) move(g.player, way(g.player) * v * dt, 0, 5);
+    for (const e of g.enemies) if (!mob(e).hover && !e.air) move(e, way(e) * v * dt, 0, e.r);
+    for (const d of g.drops) move(d, way(d) * v * dt, 0, 3);
+  }
+  const FIREPROOF = new Set(['kilnback', 'wickling', 'echolisk', 'drone', 'jelly']), SKY = { hp: 1, state: 'windup' };
 
   // Brings a flying mob down to where swords can reach it
   function ground(g, e) {
@@ -367,9 +385,10 @@ globalThis.Rules = (() => {
   function damageTaken(g, e) {
     const k = mob(e);
     let m = trait(e).taken || 1;
-    if (e.boss) m *= e.state === 'stunned' ? DATA.bosses[e.kind].cracked : DATA.bosses[e.kind].stone;
+    if (e.boss) m *= (e.state === 'stunned' ? DATA.bosses[e.kind].cracked : DATA.bosses[e.kind].stone) * (e.guarded ? DATA.bosses[e.kind].shield : 1);
     if (e.kind === 'wickling' && e.snuff <= 0) m *= k.litTaken;
     if (e.kind === 'mossmother' && e.chilled > 0) m *= k.coldTaken;
+    if (e.kind === 'jelly' && e.state === 'windup') m *= k.open;
     if (e.withered > 0) m *= 1.25;
     if (warded(g, e)) m *= DATA.monarch.traits.warding.shield;
     return m;
@@ -384,11 +403,12 @@ globalThis.Rules = (() => {
 
   // What a beaten mob leaves behind: experience, leaves, gear and food
   function spoils(g, e, item) {
+    if (e.minion) return; // Called up by a boss, who could do it all day
     g.kills++;
     g.beaten[e.kind].tiers[e.tier]++;
     if (e.monarch) g.beaten[e.kind].monarchs++;
     g.dry++;
-    if (e.boss) felled(g, e);
+    if (e.boss) { felled(g, e); g.enemies = g.enemies.filter(o => o === e); }
     // The weapon that lands the kill learns most, but everything equipped learns something.
     const rank = DATA.tiers[e.tier], xp = Math.round(mob(e).xp * rank.xp * (e.monarch ? DATA.monarch.xp : 1));
     for (const o of Items.equipped(g)) if (o !== item) o.xp += Math.round(xp / 2);
@@ -415,7 +435,7 @@ globalThis.Rules = (() => {
   }
 
   function hurtEnemy(g, e, dmg, kind, item) {
-    if (e.hp <= 0) return;
+    if (e.hp <= 0 || e.away) return;
     if (Items.type(item).cls === 'artefact' && e.kind === 'tollkeeper') dmg *= 0.5;
     // Moss Golems soak up lightning, but too much of it overloads them.
     if (e.kind === 'mossmother' && kind === 'storm') {
@@ -427,6 +447,13 @@ globalThis.Rules = (() => {
       dmg = e.maxHp * (e.monarch ? mob(e).overload.monarch : mob(e).overload.hp);
     }
     if (kind === 'wave') snuff(g, e);
+    dmg *= mob(e).takes?.[kind] || 1;
+    // A swelling Boom Shroom goes off early when it's hit, among its own friends.
+    if (e.kind === 'shroom' && e.state === 'windup' && dmg > 0 && kind !== 'link') {
+      e.state = 'rest'; e.t = mob(e).rest;
+      emit(g, 'slam', { x: e.x, y: e.y, r: mob(e).blast * e.size, kind: 'pop' });
+      for (const o of [...g.enemies]) if (o !== e && !o.boss && o.hp > 0 && dist(o, e) < mob(e).blast * e.size + o.r) hurtEnemy(g, o, o.maxHp * mob(e).backfire * (o.monarch ? 1 / 3 : 1), 'link', item);
+    }
     // Echolisks have already heard the item that hit them last. Shots tire a Cloud Drake until it has to land.
     if (e.kind === 'echolisk') { if (e.heard === item.id) dmg *= mob(e).heard; e.heard = item.id; }
     if (e.air && kind === 'gust') ground(g, e);
@@ -665,7 +692,7 @@ globalThis.Rules = (() => {
     }
     for (const f of g.fires) {
       f.life -= dt;
-      if (f.life > 0 && dist(f, p) < f.r + 2 && p.dash <= 0 && p.safe <= 0 && !p.shell) ignite(g, f.dmg * DATA.fire.foes);
+      if (f.life > 0 && dist(f, p) < f.r + 2 && p.dash <= 0 && p.safe <= 0 && !p.shell) f.goo ? poison(g, f.dmg) : ignite(g, f.dmg * DATA.fire.foes);
     }
     g.wells = g.wells.filter(w => w.life > 0);
     g.totems = g.totems.filter(t => t.life > 0);
@@ -946,7 +973,7 @@ globalThis.Rules = (() => {
     hurtEnemy(g, foe, effectPower(s.item, s.power), 'spirit', s.item);
   }
 
-  const armoured = (e, from, item) => e.kind === 'kilnback' && e.state !== 'stunned' && !e.broken &&
+  const armoured = (e, from, item) => (e.kind === 'kilnback' || e.kind === 'cog' && e.state !== 'rest') && e.state !== 'stunned' && !e.broken &&
     !(e.chilled > 0 && bonus(item, 'chillArmour')) &&
     Math.abs(angleDiff(Math.atan2(from.y - e.y, from.x - e.x), e.face)) < mob(e).frontAngle;
 
@@ -981,6 +1008,7 @@ globalThis.Rules = (() => {
     if (bonus(item, 'leech')) p.hp = Math.min(Items.maxHealth(g), p.hp + Math.min(4, dmg * bonus(item, 'leech')));
     const push = step.push * (0.8 + item.stats.sturdiness / 100) * (front ? 0.4 : 1) * (e.state === 'charge' ? 0.2 : 1) * (e.tangled > 0 ? 0.4 : 1) * (e.monarch ? DATA.monarch.push : 1);
     if (e.kind === 'magpie' && !w.shot) dmg *= mob(e).meleeTaken;
+    if (e.kind === 'cog' && behind) { dmg *= mob(e).key; emit(g, 'crit', { x: e.x, y: e.y }); }
     if (w.shot && item.trees.some(t => t.id === 'galefletcher' && t.done)) snuff(g, e);
     e.vx += Math.cos(a) * push;
     e.vy += Math.sin(a) * push;
@@ -1131,7 +1159,7 @@ globalThis.Rules = (() => {
       nova(g, sworn, p, { radius: 95, power: 30, push: 300 }, COLOURS.Metal);
     }
     if (p.hp <= 0 && g.blessings.last && !g.lastLeaf) {
-      g.lastLeaf = DATA.blessings.last.each; p.hp = Items.maxHealth(g) * 0.35; p.safe = 1.5; p.burning = 0;
+      g.lastLeaf = DATA.blessings.last.each; p.hp = Items.maxHealth(g) * 0.35; p.safe = 1.5; p.burning = p.poisoned = 0;
       emit(g, 'lastLeaf', { x: p.x, y: p.y });
     }
     if (p.hp <= 0) die(g);
@@ -1172,7 +1200,7 @@ globalThis.Rules = (() => {
       }
       return;
     }
-    for (const t of ['safe', 'dash', 'dashWait', 'comboLeft', 'buffer', 'rest', 'lastHit', 'primed', 'breath', 'slow', 'liftWait', 'veil']) p[t] = Math.max(0, p[t] - dt);
+    for (const t of ['safe', 'dash', 'dashWait', 'comboLeft', 'buffer', 'rest', 'lastHit', 'primed', 'breath', 'slow', 'snared', 'liftWait', 'veil']) p[t] = Math.max(0, p[t] - dt);
     p.calm += dt;
     p.still = p.moving || p.dash > 0 ? 0 : p.still + dt;
     if ((p.flurry.t -= dt) <= 0) p.flurry.n = 0;
@@ -1194,6 +1222,10 @@ globalThis.Rules = (() => {
       emit(g, 'sizzle', { x: p.x, y: p.y, you: true });
       outlast(g);
       if (p.dead > 0) return;
+    }
+    if (p.poisoned > 0) {
+      const was = Math.ceil(p.poisoned); p.poisoned = Math.max(0, p.poisoned - dt);
+      if (Math.ceil(p.poisoned) < was) { if (!g.god) p.hp -= p.venom * (1 - Items.protection(g)); p.calm = 0; emit(g, 'venom', { x: p.x, y: p.y }); outlast(g); if (p.dead > 0) return; }
     }
     const ward = aid('ward');
     if (ward && p.barrier.t <= 0 && !(p.wardAt > g.time)) { p.barrier = { t: ward, power: 14 }; p.wardAt = g.time + ward; }
@@ -1302,7 +1334,7 @@ globalThis.Rules = (() => {
     }
 
     const wet = tile(p.x, p.y + 4) === '~' ? Math.max(aid('slowproof') ? 1 : 0, 0.8 + aid('water')) : 1;
-    let speed = k.speed * (1 + bonus(item, 'speed') + aid('speed') + (p.burning > 0 ? aid('lavaSpeed') : 0) + (p.haste.t > 0 ? p.haste.power : 0)) * wet * (p.swing ? s.drag + (s.tempo?.move || 0) * p.tempo : 1) * (p.slow > 0 ? 0.6 : 1);
+    let speed = k.speed * (1 + bonus(item, 'speed') + aid('speed') + (p.burning > 0 ? aid('lavaSpeed') : 0) + (p.haste.t > 0 ? p.haste.power : 0)) * wet * (p.snared > 0 ? 0.05 : 1) * (p.swing ? s.drag + (s.tempo?.move || 0) * p.tempo : 1) * (p.slow > 0 ? 0.6 : 1);
     let mx = p.moving ? input.x / Math.max(1, len) * speed : 0;
     let my = p.moving ? input.y / Math.max(1, len) * speed : 0;
     if (p.dash > 0) { mx = Math.cos(p.dashDir) * k.dashSpeed; my = Math.sin(p.dashDir) * k.dashSpeed; }
@@ -1745,6 +1777,15 @@ globalThis.Rules = (() => {
       if (what === 'tremor') { a.windup(); }
     }
   });
+  Object.assign(BRAIN, Foes({ zone, foeShot, useMove, emit, move, blocked, random, dist, angleDiff, knows, hurtPlayer, tile, poison }));
+  // Something a boss calls up in the middle of its fight
+  function summon(g, kind, x, y, boss, share) {
+    spawn(g, { kind, tier: 0 });
+    const e = g.enemies.at(-1), hp = Math.round(mob(e).hp * share * DATA.waves.health(boss.level));
+    Object.assign(e, { x, y, level: boss.level, hp, maxHp: hp, dmg: mob(e).damage * DATA.waves.damage(boss.level) * 0.8, minion: true });
+    g.young = [];
+  }
+  Object.assign(BRAIN, Bosses({ zone, foeShot, emit, random, dist, angleDiff, hurtPlayer, later, ignite, dropRock, summon, useMove }));
   function slip(g, e) {
     e.slip = 2;
     const from = { x: e.x, y: e.y }, w = random(g) * 6.28;
@@ -1846,6 +1887,7 @@ globalThis.Rules = (() => {
 
     e.armed = Math.max(0, (e.armed || 0) - dt);
     if (e.boss || e.air) { e.vx = e.vy = 0; }
+    if (e.kind === 'jelly') { e.vx *= 0.5; e.vy *= 0.5; }
     move(e, e.vx * dt, e.vy * dt, e.r);
     e.vx *= Math.exp(-8 * dt); e.vy *= Math.exp(-8 * dt);
     if (!e.boss && !e.air) for (const o of g.enemies) if (o !== e) {
@@ -1855,7 +1897,7 @@ globalThis.Rules = (() => {
   }
 
   // Blows already on their way when the attacker is stopped
-  const AIMED = new Set(['bolt', 'fire', 'spore', 'ripple', 'rock', 'fist', 'sky', 'fissure', 'lava', 'ice', 'coins']);
+  const AIMED = new Set(['bolt', 'fire', 'spore', 'ripple', 'rock', 'fist', 'sky', 'fissure', 'lava', 'ice', 'coins', 'bomb', 'star', 'dragon', 'palm', 'claw', 'poke', 'thorn', 'snare', 'hour', 'chrono']);
 
   function stepDanger(g, dt) {
     const p = g.player;
@@ -1869,24 +1911,31 @@ globalThis.Rules = (() => {
       if (f.life > 0 && dist(f, p) < 8 && hurtPlayer(g, f.dmg, f.angle, f.owner, true)) {
         f.life = 0;
         if (f.kind === 'coin') steal(g, f.owner);
+        if (f.kind === 'petal') poison(g, f.dmg * 0.07, 3);
+        if (f.kind === 'bubble') poison(g, f.dmg * 0.14);
         if (f.kind === 'ember') ignite(g, f.dmg * DATA.fire.ember);
       }
     }
     for (const z of g.zones) {
       if (z.owner.still) continue;
       // Stunning or killing the attacker cancels its blow.
-      if (!AIMED.has(z.kind) && (z.owner.hp <= 0 || z.owner.state !== 'windup') && z.t > 0.02) { z.t = -1; continue; }
+      if (!AIMED.has(z.kind) && (z.owner.hp <= 0 || z.owner.state !== 'windup' && z.owner.state !== 'charge') && z.t > 0.02) { z.t = -1; continue; }
       z.t -= dt;
       if (z.t > 0) continue;
       emit(g, z.kind === 'bolt' || z.kind === 'sky' ? 'lightning' : 'slam', { x: z.x, y: z.y, r: z.r, kind: z.kind, a: z.owner.face });
-      if (z.kind === 'sky') for (const e of [...g.enemies]) if (e.hp > 0 && e.state !== 'emerge' && dist(e, z) < z.r + e.r * 0.5) hurtEnemy(g, e, e.maxHp * DATA.areas.glass.strikes.share * (e.monarch ? 1 / 3 : 1), 'storm', held(g));
+      if (z.kind === 'sky' || z.kind === 'star') for (const e of [...g.enemies]) if (e.hp > 0 && e.state !== 'emerge' && dist(e, z) < z.r + e.r * 0.5) hurtEnemy(g, e, e.maxHp * (DATA.areas[g.area].strikes || DATA.areas.glass.strikes).share * (e.monarch ? 1 / 3 : 1), 'storm', held(g));
       if (z.kind === 'rock' && dist(z, p) > 22 && g.rocks.length < DATA.bosses.odrun.rocks && !inRock(z.x, z.y, 10) && dist(z, z.owner) > 46 && !blocked(z.x, z.y, 8)) g.rocks.push({ x: z.x, y: z.y, r: 11, hp: 2 });
       if (z.kind === 'fire' || z.kind === 'lava') g.fires.push({ x: z.x, y: z.y, r: 16, life: 2, dmg: z.dmg * 0.5 });
       if (dist(z, p) < z.r + 3 && hurtPlayer(g, z.dmg, Math.atan2(p.y - z.y, p.x - z.x), z.owner)) {
         if (z.kind === 'grasp' && knows(z.owner, 'frostbite')) { p.slow = mob(z.owner).slow; useMove(g, z.owner, 'frostbite'); }
         if (z.kind === 'ice') p.slow = Math.max(p.slow || 0, 1);
         if (z.kind === 'coins') steal(g, z.owner);
+        if (z.kind === 'thorn') poison(g, z.dmg * 0.09, 3);
+        if (z.kind === 'snare') { p.slow = 2.2; p.snared = 0.9; }
+        if (z.kind === 'chrono') p.slow = 3;
+        if (z.kind === 'goo') poison(g, z.dmg * 0.12);
       }
+      if (z.kind === 'goo') g.fires.push({ x: z.x, y: z.y, r: z.r * 0.8, life: 4, dmg: z.dmg * 0.12, goo: true });
     }
     g.foeShots = g.foeShots.filter(f => f.life > 0);
     g.zones = g.zones.filter(z => z.t > 0);
@@ -1916,7 +1965,7 @@ globalThis.Rules = (() => {
     g.time += dt;
     if (g.run) g.run.time += dt;
     const boss = g.enemies.find(e => e.boss);
-    if (boss && (boss.parade -= dt) <= 0) { boss.parade = 2.2; g.young.push({ x: 182, y: 106, face: 0, walk: 0, pass: true }); }
+    if (boss?.kind === 'odrun' && (boss.parade -= dt) <= 0) { boss.parade = 2.2; g.young.push({ x: 182, y: 106, face: 0, walk: 0, pass: true }); }
     stepPlayer(g, input, dt);
     stepDanger(g, dt);
     stepRocks(g, dt);
@@ -1958,6 +2007,7 @@ globalThis.Rules = (() => {
           d.taken = true;
           p.hp = Math.min(Items.maxHealth(g), p.hp + DATA.foods[d.food].heal * (1 + Items.aid(g, 'food')) * Items.maxHealth(g) / 100);
           for (const it of Items.wearing(g)) runTrigger(g, 'onFood', it);
+          p.poisoned = 0;
           emit(g, 'eat', { x: p.x, y: p.y, food: d.food });
         }
         continue;
@@ -1991,9 +2041,9 @@ globalThis.Rules = (() => {
     for (const d of g.drops) if (!d.item && !d.food) g.leaves++;
     clearField(g, 1.5);
     if (Items.openSlots(g)) emit(g, 'slot', { count: g.slots.length });
-    if (g.area !== was || Items.stage(g.wave - 1).boss) { const hp = g.player.hp; g.drops = []; g.player = newPlayer(g); g.player.hp = hp; g.player.safe = 1.5; }
+    if (g.area !== was || Items.stage(g.wave - 1, g).boss) { const hp = g.player.hp; g.drops = []; g.player = newPlayer(g); g.player.hp = hp; g.player.safe = 1.5; }
     else g.drops = g.drops.filter(d => d.food);
-    if (!Items.stage(g.wave).boss) welcome(g, Items.seeded(g.run.seed, g.wave + 9000));
+    if (!Items.stage(g.wave, g).boss) welcome(g, Items.seeded(g.run.seed, g.wave + 9000));
     emit(g, 'floor', {});
   }
 
@@ -2081,15 +2131,16 @@ globalThis.Rules = (() => {
   // Decides whether a boss comes for you after this wave
   function foretell(g) {
     if (g.pact) return false;
-    for (const [id, b] of Object.entries(DATA.bosses)) {
-      if (!b.omen || Items.mobLevel(g) < b.omen.level) continue;
-      g.quiet = (g.quiet || 0) + 1;
-      if (random(g) > Math.min(b.omen.most, (g.quiet - b.omen.quiet) * b.omen.each)) continue;
-      g.quiet = 0; g.omen = id; g.spawnIn = b.omen.warning;
-      emit(g, 'omen', { id });
-      return true;
-    }
-    return false;
+    const due = Object.entries(DATA.bosses).filter(([, b]) => Items.mobLevel(g) >= b.omen.level).map(([id]) => id);
+    if (!due.length) return false;
+    const o = DATA.bosses.odrun.omen;
+    g.quiet = (g.quiet || 0) + 1;
+    if (random(g) > Math.min(o.most, (g.quiet - o.quiet) * o.each)) return false;
+    // Whoever you haven't beaten yet is likelier to come, and never the same one twice running.
+    const odds = due.map(id => id === g.lastBoss && due.length > 1 ? 0 : g.stars[DATA.bosses[id].star] ? 1 : 3), id = due[Items.roll(odds, () => random(g))];
+    g.quiet = 0; g.omen = g.lastBoss = id; g.spawnIn = o.warning;
+    emit(g, 'omen', { id });
+    return true;
   }
   function nextWave(g) {
     g.wave++;
@@ -2106,7 +2157,7 @@ globalThis.Rules = (() => {
   const cleanName = text => [...String(text ?? '').normalize('NFC').replace(/[^\p{L}\p{M}\p{N} ._'-]/gu, '').replace(/ +/g, ' ').trimStart()].slice(0, 16).join('');
 
   const toSave = g => ({
-    version: 2, name: g.name || undefined, stars: g.stars, run: g.run || undefined, area: g.area, wave: g.wave, progress: { ...g.progress, [g.area]: { ...g.progress[g.area], wave: g.wave } }, found: [...g.found], seen: Object.keys(g.seen), custom: g.custom, beaten: g.beaten, blessings: { ...g.blessings }, leaves: g.leaves, kills: g.kills, looted: g.looted, dry: g.dry, held: g.held,
+    version: 2, name: g.name || undefined, lastBoss: g.lastBoss, stars: g.stars, run: g.run || undefined, area: g.area, wave: g.wave, progress: { ...g.progress, [g.area]: { ...g.progress[g.area], wave: g.wave } }, found: [...g.found], seen: Object.keys(g.seen), custom: g.custom, beaten: g.beaten, blessings: { ...g.blessings }, leaves: g.leaves, kills: g.kills, looted: g.looted, dry: g.dry, held: g.held,
     armour: Object.fromEntries(Object.entries(g.armour).filter(([, id]) => id).map(([part, id]) => [part, g.items.findIndex(i => i.id === id)])), look: g.look, calm: g.calm, met: g.met, pact: g.pact || undefined, boon: g.boon ? { id: g.boon.id, waves: g.boon.waves } : undefined, duel: g.duel || undefined, omen: g.omen || undefined, quiet: g.quiet || undefined, lastLeaf: g.lastLeaf || undefined, taught: g.taught || undefined,
     guest: g.guest ? { id: g.guest.id, seed: g.guest.seed } : undefined,
     slots: g.slots.map(id => g.items.findIndex(i => i.id === id)), items: g.items.map(({ id, ...it }) => it)
@@ -2143,7 +2194,7 @@ globalThis.Rules = (() => {
     const stars = Object.fromEntries(Object.keys(DATA.stars).filter(s => raw.stars && raw.stars[s]).map(s => [s, true]));
     const r = raw.run && typeof raw.run === 'object' ? raw.run : null;
     const run = r && { code: cleanCode(r.code), seed: n(r.seed, 4294967295), lives: Math.min(DATA.run.lives, n(r.lives)), time: Number.isFinite(r.time) ? Math.max(0, r.time) : 0, hp: n(r.hp, 2000), choose: !!r.choose, over: !!r.over || !n(r.lives), tampered: !!r.tampered };
-    const more = { name: typeof raw.name === 'string' ? cleanName(raw.name).trim() : '', stars, seen: Items.readSeen(raw.seen), look: readLook(raw.look), calm: n(raw.calm, 99), quiet: n(raw.quiet, 99), lastLeaf: n(raw.lastLeaf, 8), ...(!raw.run && typeof raw.omen === 'string' && Object.hasOwn(DATA.bosses, raw.omen) && { omen: raw.omen }), ...(raw.taught && { taught: true }), ...Events.read(raw, n), ...(run && { run }), beaten, area, wave: progress[area].wave, progress, custom: raw.run ? [] : unique, found,
+    const more = { name: typeof raw.name === 'string' ? cleanName(raw.name).trim() : '', stars, seen: Items.readSeen(raw.seen), look: readLook(raw.look), calm: n(raw.calm, 99), quiet: n(raw.quiet, 99), lastBoss: typeof raw.lastBoss === 'string' && Object.hasOwn(DATA.bosses, raw.lastBoss) ? raw.lastBoss : undefined, lastLeaf: n(raw.lastLeaf, 8), ...(!raw.run && typeof raw.omen === 'string' && Object.hasOwn(DATA.bosses, raw.omen) && { omen: raw.omen }), ...(raw.taught && { taught: true }), ...Events.read(raw, n), ...(run && { run }), beaten, area, wave: progress[area].wave, progress, custom: raw.run ? [] : unique, found,
       blessings: Object.fromEntries(Object.entries(DATA.blessings).map(([k, v]) => [k, n(b[k], v.max)])) };
     if (run) { more.wave = Math.max(1, n(raw.wave, 999)); more.area = Items.stage(more.wave).area; }
     if (raw.version === 1) {

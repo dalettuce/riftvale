@@ -120,20 +120,50 @@ globalThis.Art = (() => {
     return v < -6 && n > 0.45 ? '#7fae52' : u + v < -7 ? '#b9ccc0' : u + v < 6 ? '#8ba59a' : '#5f7b73';
   }, '');
 
-  const STILL = { lit: true, walk: 0, breath: 0, wind: 0, hit: false, down: false, dive: false, look: 0 };
+  const STILL = { lit: true, walk: 0, breath: 0, wind: 0, hit: false, down: false, dive: false, look: 0, air: false, charge: false, broken: false };
   function creature(kind, flip, s, look, big = 1) {
     s = { ...STILL, ...s };
     if (kind === 'wickling') big *= 0.84; // Imps are small
     big = Math.round(big * 20) / 20;
-    const key = `c${kind}${flip}${s.lit}${s.walk}${s.breath}${s.wind}${s.hit}${s.down}${s.dive}${s.look}${s.pose === 'windup'}${look}${big}`;
+    const key = `c${kind}${flip}${s.lit}${s.walk}${s.breath}${s.wind}${s.hit}${s.down}${s.dive}${s.air}${s.charge}${s.broken}${s.look}${s.pose === 'windup'}${look}${big}`;
     if (cache[key]) return cache[key];
     const n = Math.ceil((ROOMY[kind] || 23) * Math.max(1, big) * (big > 1 ? 1.03 : 1)) * 2;
     return cache[key] = paint(canvas(n, n), (i, j) => CREATURE[kind]((i + 0.5 - n / 2) / big * (flip ? -1 : 1), (j + 0.5 - n / 2) / big, s), look);
   }
-  const ROOMY = { skywyrm: 25, magpie: 24, tollkeeper: 24 };
+  const ROOMY = { skywyrm: 25, magpie: 24, tollkeeper: 24, cog: 25, drone: 25, jelly: 25 };
+
+  // A Shadow Twin is you, armour and all, drawn in the colours of the night.
+  function shadowOf(look, armour, dir, step, flip, mood, tint = '', big = 1) {
+    big = Math.round(big * 1.3 * 10) / 10;
+    const key = `twin${JSON.stringify(look)}${JSON.stringify(armour)}${dir}${step}${flip}${mood}${tint}${big}`;
+    if (cache[key]) return cache[key];
+    const from = hero(dir, step, flip, look, armour), w = from.width, h = from.height, px = from.getContext('2d').getImageData(0, 0, w, h).data;
+    const at = (i, j) => {
+      const x = Math.floor((i - 3) / big), y = Math.floor((j - 3) / big), o = (y * w + x) * 4;
+      if (x < 0 || y < 0 || x >= w || y >= h || !px[o + 3]) return null;
+      const l = (px[o] * 0.3 + px[o + 1] * 0.55 + px[o + 2] * 0.15) / 255;
+      if (dir !== 'up' && y === 10 && (dir === 'side' ? x === (flip ? 8 : 11) : x === 8 || x === 11)) return mood ? '#ffffff' : '#ff5fa8';
+      return l < 0.15 ? (mood ? '#ff5fa8' : '#1c1236') : l < 0.35 ? '#3a2670' : l < 0.6 ? '#5a40a8' : l < 0.82 ? '#8464d8' : '#c0a8ff';
+    };
+    return cache[key] = paint(canvas(Math.ceil(w * big) + 6, Math.ceil(h * big) + 6), at, tint);
+  }
 
   // Areas share the same tiles and swap the colours.
   const PALETTE = {
+    glowcap: {
+      '#7d9f86': '#3f5a5e', '#789a82': '#3a5458', '#8db096': '#5f8f86', '#698b76': '#2f464c', '#5c7f6d': '#26383f', '#10282b': '#10131f', '#183639': '#1c2233',
+      '#2f6660': '#4a3548', '#5fa08e': '#7a5a6a', '#234f4d': '#33243a', '#3d7a70': '#5f8f86', '#2d8fa3': '#6a3f9a', '#1d5f72': '#4a2a72', '#7fb09a': '#b98ae0', '#bff0e6': '#d6b3ff',
+      '#4f7a4d': '#2f8f8a', '#76a45b': '#6ff0d0', '#f7d86c': '#6ff0d0', '#fff6c9': '#ffffff'
+    },
+    clockwork: {
+      '#7d9f86': '#a8906e', '#789a82': '#a08866', '#8db096': '#c9b088', '#698b76': '#86704f', '#5c7f6d': '#6a5640', '#10282b': '#241c22', '#183639': '#362a30',
+      '#2f6660': '#7a4f3a', '#5fa08e': '#e0b560', '#234f4d': '#55362c', '#3d7a70': '#c9964a', '#4f7a4d': '#6f7f94', '#76a45b': '#c9d6e8', '#f7d86c': '#ffb03f', '#fff6c9': '#fff0c0'
+    },
+    starfall: {
+      '#7d9f86': '#5a5a86', '#789a82': '#54547e', '#8db096': '#8a86c0', '#698b76': '#44446c', '#5c7f6d': '#36365a', '#10282b': '#0d0b1f', '#183639': '#1b1838',
+      '#2f6660': '#4a3f86', '#5fa08e': '#c0b0ff', '#234f4d': '#332a66', '#3d7a70': '#7a6fd0', '#4f7a4d': '#7a6fd0', '#76a45b': '#ffd6f5', '#f7d86c': '#ff9fdc', '#fff6c9': '#ffffff',
+      '#7ec4e6': '#120e2a', '#a9dcf2': '#3a2a6a', '#d5f0fb': '#ffffff', '#76a14e': '#c0b0ff', '#674c3a': '#4a3f86', '#8a6a4a': '#7a6fd0', '#4d382e': '#2a2352'
+    },
     yard: { '#7d9f86': '#a8a06a', '#789a82': '#a29a64', '#8db096': '#c4bb82', '#698b76': '#8c8454', '#5c7f6d': '#746c48', '#10282b': '#26341f', '#183639': '#33482a', '#2f6660': '#7a5a3a', '#5fa08e': '#c99a5c', '#234f4d': '#5a4030', '#3d7a70': '#9a7448' },
     deepspine: {},
     stillwinter: {
@@ -159,7 +189,12 @@ globalThis.Art = (() => {
       '#2f6660': '#5d8fb5', '#5fa08e': '#e6fbff', '#234f4d': '#3f6590', '#3d7a70': '#9fdcf0', '#2d8fa3': '#54a8c4', '#1d5f72': '#347a9c', '#7fb09a': '#fff0d0', '#bff0e6': '#ffffff',
       '#4f7a4d': '#8fd9f2', '#76a45b': '#ffffff', '#f7d86c': '#ffc7ec', '#fff6c9': '#ffffff'
     },
-    odrun: { '#7d9f86': '#6b8a78', '#789a82': '#668573', '#8db096': '#7f9f8a', '#698b76': '#577666', '#5c7f6d': '#48665a' }
+    odrun: { '#7d9f86': '#6b8a78', '#789a82': '#668573', '#8db096': '#7f9f8a', '#698b76': '#577666', '#5c7f6d': '#48665a' },
+    pyraxis: { '#7d9f86': '#7a5148', '#789a82': '#724b44', '#8db096': '#98685a', '#698b76': '#5e3b3a', '#5c7f6d': '#472c30', '#10282b': '#1c0f16', '#183639': '#331a22', '#2f6660': '#5d2c34', '#5fa08e': '#c9643f', '#234f4d': '#3b1c26', '#3d7a70': '#7b3f3a', '#4f7a4d': '#3a2830', '#76a45b': '#f7d86c', '#f7d86c': '#ff8f3d', '#fff6c9': '#ffe27a' },
+    colossus: { '#7d9f86': '#a8a294', '#789a82': '#a19b8d', '#8db096': '#c4bdac', '#698b76': '#8b8578', '#5c7f6d': '#6f6a62', '#10282b': '#23304a', '#183639': '#34456a', '#2f6660': '#7d7568', '#5fa08e': '#ded5bf', '#234f4d': '#585249', '#3d7a70': '#aaa28f', '#4f7a4d': '#6f9152', '#76a45b': '#a5c46a', '#f7d86c': '#ffffff', '#fff6c9': '#ffffff' },
+    malakar: { '#7d9f86': '#3f4a7d', '#789a82': '#3b4676', '#8db096': '#5663a0', '#698b76': '#323b68', '#5c7f6d': '#282f57', '#10282b': '#120f2a', '#183639': '#221c46', '#2f6660': '#5a3f86', '#5fa08e': '#b98ae0', '#234f4d': '#3a2a60', '#3d7a70': '#6f55a8', '#4f7a4d': '#4a3f8c', '#76a45b': '#ff9fdc', '#f7d86c': '#ffffff', '#fff6c9': '#ffffff' },
+    blight: { '#7d9f86': '#5d5468', '#789a82': '#574e62', '#8db096': '#786a80', '#698b76': '#4a4156', '#5c7f6d': '#3a3246', '#10282b': '#170d1d', '#183639': '#2a1530', '#2f6660': '#4f2745', '#5fa08e': '#a3456f', '#234f4d': '#321833', '#3d7a70': '#6d3558', '#2d8fa3': '#7a1c48', '#1d5f72': '#4f1234', '#7fb09a': '#786a80', '#bff0e6': '#ff5f9d', '#4f7a4d': '#7a2450', '#76a45b': '#d6245a', '#f7d86c': '#ff5f9d', '#fff6c9': '#ffe0ec' },
+    chronarch: { '#7d9f86': '#b89a6c', '#789a82': '#b09266', '#8db096': '#d6ba88', '#698b76': '#977a54', '#5c7f6d': '#775e42', '#10282b': '#1a1b30', '#183639': '#2b2d4a', '#2f6660': '#6a4a30', '#5fa08e': '#f0c868', '#234f4d': '#4a3224', '#3d7a70': '#a8742c', '#4f7a4d': '#a8742c', '#76a45b': '#e0b04a', '#f7d86c': '#fff0c0', '#fff6c9': '#ffffff' }
   };
 
   function room(area) {
@@ -182,6 +217,10 @@ globalThis.Art = (() => {
           if (area === 'choir' && i % 3 === 1) ['#e8476f', '#f7d86c', '#6fdfe0'].forEach((q, n) => { x.fillStyle = q; x.fillRect(px + 5 + n * 2, py + 5, 2, 7); });
         }
         if (map[j - 1] && map[j - 1][i] !== '#') dot('#3d7a70', px, py, T, 1);
+      } else if (t === '<' || t === '>') {
+        dot('#4a3f3a', px, py, T, T); dot('#5c4f46', px, py + 2, T, 12);
+        if (map[j - 1][i] !== t) { dot('#e0b560', px, py, T, 2); dot('#6a4a2a', px + 6, py, 3, 2); }
+        if (map[j + 1][i] !== t) { dot('#e0b560', px, py + 14, T, 2); dot('#6a4a2a', px + 6, py + 14, 3, 2); }
       } else if (t === '!') {
         dot('#e8543a', px, py, T, T);
         for (let n = 0; n < 4; n++) dot(n % 2 ? '#ffb03f' : '#ff7a35', px + Math.floor(noise(i * 5 + n, j) * 11), py + Math.floor(noise(i, j * 5 + n) * 14), 5, 2);
@@ -215,8 +254,36 @@ globalThis.Art = (() => {
         }
       }
     }
+    if (DECOR[area]) for (let j = 1; j < ROWS; j++) for (let i = 1; i < COLS - 4; i++) if (map[j][i] === '#' && map[j][i - 1] !== '#' && map[j - 1][i] !== '#') DECOR[area](x, i * T, j * T, noise(i * 3, j * 3), map[j][i + 1] === '#');
     return c;
   }
+  // Something to look at on top of each block inside an area, drawn from its top left corner
+  const DECOR = {
+    glowcap(x, a, b, r, wide) {
+      const r0 = (k, i, j, w, h) => { x.fillStyle = k; x.fillRect(Math.round(a + i), Math.round(b + j), Math.round(w), Math.round(h)); };
+      if (!wide) return;
+      const [cap, edge, spot] = r > 0.6 ? ['#4fd6c0', '#1f7f86', '#d6fff4'] : r > 0.3 ? ['#e06ad0', '#8a3a96', '#ffe0fb'] : ['#5f9bff', '#3a55b0', '#dcebff'];
+      r0(INK, 9, 2, 14, 28); r0('#d9c9b0', 10, 2, 12, 27); r0('#a8957c', 18, 2, 4, 27); r0('#f4ead2', 11, 2, 2, 27);
+      for (let j = -16; j < 6; j++) { const w = Math.round(Math.sqrt(Math.max(0, 1 - ((j - 5) / 22) ** 2)) * 25); r0(INK, 15 - w, j, w * 2 + 2, 1); r0(j > 2 ? edge : cap, 16 - w, j, w * 2, 1); if (j < 3) r0(edge, 16 + w * 0.55, j, w * 0.45, 1); }
+      r0(INK, 16 - 23, 6, 46, 1);
+      for (const [i, j, w] of [[2, -6, 6], [14, -13, 5], [25, -4, 5], [12, -1, 3], [-4, 1, 3]]) r0(spot, i, j, w, w * 0.7);
+    },
+    clockwork(x, a, b, r, wide) {
+      if (!wide) return;
+      const cx = a + 16, cy = b + 9, big = 11;
+      for (let j = -big; j <= big; j++) for (let i = -big; i <= big; i++) {
+        const d = Math.hypot(i, j), tooth = Math.cos(Math.atan2(j, i) * 8 + r * 6) > 0.1 ? big : big - 2.6;
+        if (d > tooth || d < 2.4) continue;
+        x.fillStyle = d > tooth - 1.2 ? INK : d < 4 ? '#6a4a2a' : i + j < -4 ? '#ffe9a0' : i + j < 6 ? '#d9a93f' : '#96682c'; x.fillRect(Math.round(cx + i), Math.round(cy + j), 1, 1);
+      }
+    },
+    starfall(x, a, b, r) {
+      for (const [i, h, w] of [[2, 20, 5], [8, 30, 6], [14, 16, 4]]) for (let j = 0; j < h; j++) {
+        const k = Math.max(1, Math.round(w * Math.min(1, (j + 1) / 7))), l = Math.round(a + i - k / 2), y = b + 13 - h + j;
+        x.fillStyle = INK; x.fillRect(l - 1, y, k + 2, 1); x.fillStyle = r > 0.5 ? '#7a6fd0' : '#d06ab8'; x.fillRect(l, y, k, 1); x.fillStyle = '#ffffff'; x.fillRect(l, y, Math.max(1, Math.round(k / 3)), 1);
+      }
+    }
+  };
 
   // Artefact icons, drawn like the creatures: a colour for each point from the centre
   const ARTEFACTS = {
@@ -561,6 +628,19 @@ globalThis.Art = (() => {
     flare: ['#ffb03f', '....x....|...xxx...|...xwx...|....x....|.x.....x.|xxx...xxx|xwx...xwx|.x.....x.|.........'],
     lantern: ['#ffb03f', '...xxx...|....x....|..xxxxx..|.xxwwwxx.|.xwwwwwx.|.xwwwwwx.|.xxwwwxx.|..xxxxx..|...xxx...'],
     star: ['#7ff0d0', '....x....|....x....|...xxx...|..xxwxx..|xxxwwwxxx|..xxwxx..|...xxx...|....x....|....x....'],
+    leap: ['#b7e04a', '...xxx...|.xx...xx.|x.......x|x.......x|x.......x|x.....xxx|x......x.|.........|xxx......'],
+    bubbles: ['#b7e04a', '..xxx....|.x...x...|x.w...x..|x.....x.x|.x...x.x.|..xxx.x.x|.......x.|.xx......|.xx......'],
+    bounce: ['#b7e04a', '.........|.xx...xx.|x..x.x..x|x...x...x|x...x...x|x...x...x|x...x...x|.........|xxxxxxxxx'],
+    sporelings: ['#ff8f6a', '...xxx...|..xxwxx..|..xxxxx..|....x....|.xx...xx.|xwxx.xxwx|xxxx.xxxx|.x.....x.|.x.....x.'],
+    again: ['#ffb03f', 'x...x...x|.x..x..x.|..xxxxx..|..xwwwx..|xxxwwwxxx|..xwwwx..|..xxxxx..|.x..x..x.|x...x...x'],
+    gear: ['#d9a93f', '....x....|.xxxxxxx.|.xx...xx.|.x..x..x.|xx.x.x.xx|.x..x..x.|.xx...xx.|.xxxxxxx.|....x....'],
+    overwind: ['#ffe9a0', '..xxxx...|.x....x..|x......x.|x...xx.xx|x...x.xxx|x.......x|x......x.|.x....x..|..xxxx...'],
+    bombs: ['#ff7d6b', '.....x.x.|....x.x..|...xx....|..xxxx...|.xwxxxx..|.xwxxxx..|.xxxxxx..|..xxxx...|.........'],
+    prism: ['#ff4a5e', 'x........|.xx.....x|...xx.xx.|xx..xxx..|..xxxxxxx|xx..xxx..|...xx.xx.|.xx.....x|x........'],
+    orbs: ['#a78bff', '....x....|.x.....x.|...xxx...|..x...x..|x.x.w.x.x|..x...x..|...xxx...|.x.....x.|....x....'],
+    warp: ['#ff9fdc', '...xxx...|.xx...xx.|.x.xx..x.|x.x..x..x|x.x.wx..x|x..xx...x|.x.....x.|.xx...xx.|...xxx...'],
+    crescent: ['#a78bff', '..xxx....|....xxx..|.....xxx.|......xxx|......xxx|......xxx|.....xxx.|....xxx..|..xxx....'],
+    behind: ['#ff5fa8', '.......x.|......xx.|.....xx..|....xx...|x..xx....|.xxx.....|..xx.....|.x..x....|x........'],
     erupt: ['#ff8f3d', 'x...x...x|..x.x.x..|...xxx...|x..xwx..x|..xxwxx..|..xxwxx..|.xxxwxxx.|.xxxwxxx.|xxxxxxxxx'],
     vanish: ['#ffb03f', '...x.x...|.x.....x.|...xxx...|x.x...x.x|..x.w.x..|x.x...x.x|...xxx...|.x.....x.|...x.x...'],
     fissure: ['#b9dc9f', 'xx.....xx|xxx....xx|xxxx..xxx|xxx..xxxx|xxxx..xxx|xx..xxxxx|xxx..xxxx|xxxx..xxx|xxx..xxxx'],
@@ -640,5 +720,5 @@ globalThis.Art = (() => {
     return cache[key] = c;
   }
 
-  return { badge, badgeTint, food, artefact, TINT, symbol, hero, pet, tortoise, creature, odrun, boulder, room, noise, icon };
+  return { shadowOf, badge, badgeTint, food, artefact, TINT, symbol, hero, pet, tortoise, creature, odrun, boulder, room, noise, icon };
 })();
