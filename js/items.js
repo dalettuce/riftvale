@@ -1,0 +1,401 @@
+// Items: rolling, skill trees, the bag, and spending leaves. No browser calls.
+globalThis.Items = (() => {
+  const STATS = Object.keys(DATA.stats);
+  const ARTEFACT = Object.keys(DATA.artefactStats);
+  const ARMOUR = Object.keys(DATA.armourStats), PARTS = Object.keys(DATA.parts);
+  // Artefacts and armour roll their own four stats.
+  const statsOf = typeId => ({ artefact: ARTEFACT, armour: ARMOUR })[DATA.types[typeId].cls] || STATS;
+  const score = it => Math.round(10 * it.level * DATA.rarities[it.rarity].mult);
+  const type = it => DATA.types[it.type];
+  const plain = it => `${DATA.rarities[it.rarity].name} ${type(it).name}`;
+  const isEthereal = it => it.rarity === DATA.rarities.length - 1;
+  // Ethereals are named after their first skill tree.
+  const label = it => { const t = DATA.trees[it.trees[0].id]; return isEthereal(it) ? type(it).ethereal || t.ethereal || `${t.name} ${type(it).name}` : plain(it); };
+  // The line of flavour on an item's card. Ethereals have their own.
+  const tale = it => (isEthereal(it) && (DATA.tales.ethereals[it.trees[0].id] || DATA.tales.ethereals[it.type])) || DATA.tales.items[it.type];
+  const isWeapon = it => !!it && type(it).cls === 'weapon';
+  const isArmour = it => !!it && type(it).cls === 'armour';
+  // The boost only ethereals have. It stops working when the item is worn out, like its trees.
+  // It comes from the first skill tree, so the same item can have six. Homemade trees fall back on the item's own signature.
+  const powerOf = it => DATA.powers[it.trees[0]?.id] || { ...DATA.signatures[it.type], is: it.type };
+  const signature = it => it && isEthereal(it) ? powerOf(it) : null;
+  const sig = (it, is) => { const own = it && !worn(it) && signature(it); return own && own.is === is ? own : null; };
+  // Armour only wears when you take a blow, so it needs far fewer points to last.
+  const wearLimit = it => isArmour(it) ? 40 + Math.floor(it.stats.durability * 1.5) : 60 + it.stats.durability * 6;
+  const worn = it => it.wear >= wearLimit(it);
+  const spent = t => DATA.costs.slice(0, t.done).reduce((a, b) => a + b, 0);
+  // What free upgrades go into
+  const nextTree = it => it.trees.find(t => t.done < DATA.costs.length);
+
+  // Resizes stats to a new gear score while keeping their proportions.
+  function resize(it) {
+    const STATS = statsOf(it.type), total = score(it), cap = Math.floor(total * DATA.statCap), was = STATS.reduce((n, k) => n + it.stats[k], 0) || 1;
+    for (const k of STATS) it.stats[k] = Math.min(cap, Math.floor(it.stats[k] * total / was));
+    for (let left = total - STATS.reduce((n, k) => n + it.stats[k], 0), i = 0; left > 0; i = (i + 1) % STATS.length)
+      if (it.stats[STATS[i]] < cap) { it.stats[STATS[i]]++; left--; }
+  }
+
+  // Splits the gear score between the stats at random, keeping each under the cap.
+  function rollStats(typeId, total, rand) {
+    const STATS = statsOf(typeId), cap = Math.floor(total * DATA.statCap), weights = STATS.map(() => 0.25 + rand());
+    const sum = weights.reduce((a, b) => a + b), out = weights.map(w => Math.min(cap, Math.floor(total * w / sum)));
+    for (let left = total - out.reduce((a, b) => a + b), i = 0; left > 0; i = (i + 1) % out.length) if (out[i] < cap) { out[i]++; left--; }
+    return Object.fromEntries(STATS.map((s, i) => [s, out[i]]));
+  }
+
+  function addTree(it, rand) {
+    // Some kinds always start with a tree that nothing else has.
+    const all = type(it).trees, free = (it.trees.length || !type(it).lead ? all : all.slice(0, type(it).lead)).filter(id => !it.trees.some(t => t.id === id));
+    if (free.length) it.trees.push({ id: free[Math.floor(rand() * free.length)], done: 0 });
+  }
+  function fillSlots(it, rand) { for (let i = DATA.rarities[it.rarity].trees - it.trees.length; i > 0; i--) addTree(it, rand); }
+
+  // Quirks are only ever added, up to the number the rarity allows.
+  function addQuirks(it, rand) {
+    while (it.quirks.length < DATA.rarities[it.rarity].quirks) {
+      const free = type(it).quirks.filter(q => !it.quirks.includes(q));
+      it.quirks.push(free[Math.floor(rand() * free.length)]);
+    }
+  }
+
+  function make(id, typeId, rarity, level, rand) {
+    const it = { id, type: typeId, rarity, level, born: level, xp: 0, hits: 0, shots: 0, casts: 0, kills: 0, wear: 0, trees: [], quirks: [] };
+    it.stats = rollStats(it.type, score(it), rand);
+    fillSlots(it, rand);
+    addQuirks(it, rand);
+    return it;
+  }
+
+  const starter = id => ({
+    id, type: 'sword', rarity: 0, level: 10, born: 10, xp: 0, hits: 0, shots: 0, casts: 0, kills: 0, wear: 0,
+    stats: { sharpness: 40, sturdiness: 20, durability: 20, effectiveness: 20 }, trees: [{ id: 'stormcaller', done: 0 }], quirks: []
+  });
+
+  const find = (g, id) => g.items.find(i => i.id === id);
+  const held = g => find(g, g.slots[g.held]);
+  // What you're wearing, and everything in use: hotbar and armour together
+  const wearing = g => PARTS.map(p => find(g, g.armour[p])).filter(Boolean);
+  const inUse = (g, id) => g.slots.includes(id) || PARTS.some(p => g.armour[p] === id);
+  const equipped = g => [...g.slots.map(id => find(g, id)).filter(Boolean), ...wearing(g)];
+  const bag = g => g.items.filter(i => !inUse(g, i.id));
+
+  // Returns the upgrades that are switched on for a trigger. Worn items have none.
+  const upgrades = (it, trigger) => !it || worn(it) ? [] :
+    [...it.trees.flatMap(t => DATA.trees[t.id].ups.slice(0, t.done)), ...(signature(it)?.ups || [])].filter(u => u.trigger === trigger);
+  // Bonuses add together rather than multiplying.
+  const bonus = (it, key) => upgrades(it, 'passive').reduce((n, u) => n + (u.effect[key] || 0), 0);
+
+  // Adds up a quirk's effect across everything equipped. Worn out items don't count.
+  const quirk = (g, key) => equipped(g).reduce((n, it) => worn(it) ? n : it.quirks.reduce((a, q) => a + (DATA.quirks[q].effect[key] || 0), n), 0);
+  // Quirks, what your armour is made for, the passive upgrades on it, and any meal or gift that hasn't run out yet
+  const aid = (g, key) => wearing(g).reduce((n, it) => n + bonus(it, key) + (!worn(it) && type(it).wear?.[key] || 0), quirk(g, key)) + (g.boon?.effect[key] || 0);
+  // Points of one armour stat over all four pieces, turned into a share that never quite reaches its limit
+  const plating = (g, stat, curve) => { const n = wearing(g).reduce((a, it) => a + it.stats[stat] * (type(it).plate || 1), 0); return curve.most * n / (n + curve.half); };
+  const protection = g => plating(g, 'protection', DATA.armour.protect);
+  const maxMana = g => DATA.player.mana.max + aid(g, 'maxMana');
+  const maxStamina = g => DATA.player.stamina.max + aid(g, 'maxStamina');
+
+  function roll(weights, rand) {
+    let n = rand() * weights.reduce((a, w) => a + w, 0);
+    return Math.max(0, weights.findIndex(w => (n -= w) < 0));
+  }
+
+  // The highest mob tier beaten so far, which caps what a leaf cache can hold.
+  const bestTier = g => Math.max(0, ...Object.values(g.beaten).flatMap(b => b.tiers.map((n, t) => n ? t : 0)));
+
+  // The level of the mobs on the current wave
+  // Where a floor of a run takes place: an area and how far into it, or a boss.
+  function stage(floor) {
+    const all = DATA.run.stages, lap = all.reduce((n, s) => n + s[1], 0);
+    let left = (floor - 1) % lap;
+    for (const [place, length] of all) { if (left < length) return DATA.bosses[place] ? { boss: place, area: DATA.bosses[place].needs.area, step: 1 } : { area: place, step: left + 1 }; left -= length; }
+  }
+  // Everyone who plays the same challenge code is offered the same rewards.
+  const seeded = (seed, floor) => { let n = (Math.imul(seed ^ (floor * 7919), 2654435761) ^ 1013904223) >>> 0; return () => ((n = (Math.imul(n, 1664525) + 1013904223) >>> 0) >>> 8) / 16777216; };
+  function offers(g) {
+    const floor = g.wave - 1, rand = seeded(g.run.seed, floor), boss = !!stage(floor).boss, out = [], used = [];
+    const types = Object.keys(DATA.types), weapons = types.filter(t => DATA.types[t].cls === 'weapon');
+    const perks = Object.keys(DATA.run.perks), items = floor % 3 || boss ? 2 : 1;
+    while (out.length < items) {
+      const pool = out.length ? types : weapons, type = anyType(rand, pool);
+      const rarity = Math.min(4, Math.floor(rand() * 1.7 + floor / 8) + (boss ? 1 : 0)), it = make(0, type, rarity, Math.min(DATA.maxLevel, 11 + Math.floor(DATA.run.level(floor) * 0.9)), rand);
+      if (!used.includes(type)) { used.push(type); out.push({ item: it }); }
+    }
+    while (out.length < 3) { const perk = perks[Math.floor(rand() * perks.length)]; if (!used.includes(perk)) { used.push(perk); out.push({ perk }); } }
+    return out;
+  }
+  function choose(g, n) {
+    const o = g.run?.choose && offers(g)[n];
+    if (!o) return false;
+    const it = held(g);
+    if (o.item) take(g, { ...o.item, id: g.nextItem++ });
+    if (o.perk === 'heart') g.run.hp += 20;
+    if (o.perk === 'whet') { it.level = it.born = Math.min(DATA.maxLevel, it.level + 4); resize(it); }
+    if (o.perk === 'insight') for (let i = 0; i < 2; i++) { const t = nextTree(it); if (t) t.done++; }
+    if (o.perk === 'leaves') g.leaves += 60;
+    if (o.perk === 'quick' || o.perk === 'sap') g.blessings[o.perk] = Math.min(DATA.blessings[o.perk].max, g.blessings[o.perk] + 1);
+    g.run.choose = false;
+    return true;
+  }
+
+  const mobLevel = g => (g.run ? DATA.run.level(g.wave) : DATA.areas[g.area].level + g.wave - 1) + (g.pact ? 4 : 0) + (g.boon?.effect.level || 0);
+  const dropLevel = (g, rand) => Math.min(DATA.maxLevel, 9 + Math.floor(mobLevel(g) * 0.9) + Math.floor(rand() * 3));
+  // Armour comes in many kinds, so each one turns up half as often. Otherwise it would crowd everything else out.
+  const anyType = (rand, from = Object.keys(DATA.types)) => from[roll(from.map(t => DATA.types[t].lead || DATA.types[t].cls === 'armour' ? 0.5 : 1), rand)];
+
+  // Rolls the item a mob drops. Species favour certain types, though half the time a type you've never owned comes first.
+  // Monarchs always drop their own tier.
+  function dropFrom(g, foe, rarity, rand) {
+    const k = DATA.mobs[foe.kind], types = Object.keys(k.gear), fresh = types.filter(t => !g.found.includes(t));
+    const kind = fresh.length && rand() < DATA.loot.fresh ? fresh[Math.floor(rand() * fresh.length)] : types[roll(Object.values(k.gear), rand)];
+    const it = make(g.nextItem++, kind, rarity, foe.boss ? Math.min(DATA.maxLevel, 10 + Math.floor(foe.level * 0.9)) : dropLevel(g, rand) + (foe.monarch ? 1 : 0), rand);
+    if (k.hammerTree && it.type === 'hammer') it.trees = [{ id: k.hammerTree, done: 0 }, ...it.trees.filter(t => t.id !== k.hammerTree)].slice(0, it.trees.length);
+    return it;
+  }
+
+  // The first few ordinary drops are fixed, so everyone gets a taste of each kind of item.
+  const FIRST = [['hammer', 0], ['chest', 0], ['staff', 0], ['bow', 1]];
+  function loot(g, rand, foe) {
+    const tier = DATA.tiers[foe.tier];
+    if (foe.monarch) return dropFrom(g, foe, foe.tier, rand);
+    if (g.looted < FIRST.length) return g.dry >= g.looted ? make(g.nextItem++, ...FIRST[g.looted], 10, rand) : null;
+    if (rand() > tier.chance && g.dry < DATA.loot.pity) return null;
+    return dropFrom(g, foe, roll(tier.drops, rand), rand);
+  }
+
+  // ---------- Slots ----------
+  const slotCount = g => g.run ? DATA.slots.start + DATA.run.slots.filter(f => g.wave >= f).length : DATA.slots.start + DATA.slots.more.filter(m => g.progress[m.area].best >= m.wave).length;
+  function openSlots(g) {
+    const before = g.slots.length;
+    while (g.slots.length < slotCount(g)) g.slots.push(null);
+    return g.slots.length - before;
+  }
+
+  function take(g, it) {
+    if (!g.found.includes(it.type)) g.found.push(it.type);
+    // The first piece for a part of the body goes straight on.
+    if (isArmour(it) && !find(g, g.armour[type(it).part])) { g.items.push(it); g.armour[type(it).part] = it.id; return true; }
+    if (isArmour(it)) { if (bag(g).length >= DATA.loot.bag) return false; g.items.push(it); return true; }
+    const empty = g.slots.indexOf(null);
+    if (empty < 0 && bag(g).length >= DATA.loot.bag) return false;
+    g.items.push(it);
+    if (empty >= 0) g.slots[empty] = it.id;
+    return true;
+  }
+
+  // One slot always keeps a weapon, because something has to be in hand.
+  function equip(g, id, slot) {
+    if (isArmour(find(g, id))) { const part = type(find(g, id)).part; if (g.armour[part] === id) return false; g.armour[part] = id; return true; }
+    if (!find(g, id) || !(slot in g.slots)) return false;
+    const next = [...g.slots], from = next.indexOf(id);
+    if (from >= 0) next[from] = next[slot];
+    next[slot] = id;
+    if (!next.some(i => isWeapon(find(g, i)))) return false;
+    const inHand = g.slots[g.held];
+    g.slots = next;
+    // Keep holding the same weapon if it is still equipped, otherwise take the new one, or any other.
+    g.held = next.includes(inHand) ? next.indexOf(inHand) : isWeapon(find(g, id)) ? slot : next.findIndex(i => isWeapon(find(g, i)));
+    return true;
+  }
+
+  function unequip(g, slot) {
+    if (slot in g.armour) { if (!g.armour[slot] || bag(g).length >= DATA.loot.bag) return false; g.armour[slot] = null; return true; }
+    const id = g.slots[slot];
+    if (id == null || bag(g).length >= DATA.loot.bag || !g.slots.some((i, n) => n !== slot && isWeapon(find(g, i)))) return false;
+    g.slots[slot] = null;
+    if (g.held === slot) g.held = g.slots.findIndex(i => isWeapon(find(g, i)));
+    return true;
+  }
+
+  // Half of everything the item ever learned passes to the weapon in hand, which softens moving on to new gear.
+  const lessons = it => Math.floor((it.xp + it.trees.reduce((n, t) => n + spent(t), 0)) / 2);
+  // Armour teaches whatever is worn on the same part of the body, and everything else teaches the weapon in hand.
+  const heir = (g, it) => isArmour(it) && find(g, g.armour[type(it).part]) || held(g);
+  function breakDown(g, id) {
+    const it = find(g, id);
+    if (!it || inUse(g, id)) return false;
+    g.items = g.items.filter(i => i !== it);
+    if (!it.practice) { g.leaves += DATA.rarities[it.rarity].scrap; heir(g, it).xp += lessons(it); }
+    return true;
+  }
+
+  // A free, fully unlocked common item for trying out a homemade tree. It is worth nothing when broken down.
+  function practice(g, treeId) {
+    const typeId = Object.keys(DATA.types).find(t => DATA.types[t].trees.includes(treeId));
+    if (!typeId || bag(g).length >= DATA.loot.bag) return null;
+    const it = make(g.nextItem++, typeId, 0, Math.max(10, dropLevel(g, () => 0)), () => 0.5);
+    Object.assign(it, { practice: true, trees: [{ id: treeId, done: 5 }] });
+    g.items.push(it);
+    return it;
+  }
+
+  // Items are only compared with others that could take their place.
+  const kin = it => type(it).part || type(it).cls;
+  // Everything in the bag that is weaker than all the equipped items of its kind, and that nobody has put any work into.
+  function outgrown(g) {
+    const low = {};
+    for (const it of equipped(g)) low[kin(it)] = Math.min(low[kin(it)] ?? Infinity, score(it));
+    return bag(g).filter(it => !it.keep && !it.practice && score(it) < (low[kin(it)] ?? 0) && !it.trees.some(t => t.done));
+  }
+  // Breaks down everything outgrown. Anything spared is kept safe from now on.
+  function clearOut(g, spared = []) {
+    const [stay, go] = [true, false].map(want => outgrown(g).filter(it => spared.includes(it.id) === want));
+    for (const it of stay) it.keep = true;
+    for (const it of go) breakDown(g, it.id);
+    return go.length;
+  }
+  function keep(g, id) { const it = find(g, id); if (!it) return false; it.keep = !it.keep; return true; }
+
+  function buy(g, id, treeIndex) {
+    const it = find(g, id), t = it && it.trees[treeIndex], cost = t && DATA.costs[t.done];
+    if (!cost || it.xp < cost) return false;
+    it.xp -= cost;
+    t.done++;
+    return true;
+  }
+
+  const pay = (g, cost) => g.leaves >= cost && ((g.leaves -= cost), true);
+  // An item's first tree is part of what it is, so only the others can be swapped.
+  const canReroll = (it, treeIndex) => treeIndex > 0 && !it.practice && type(it).trees.length > it.trees.length;
+
+  // Swaps one tree for another and gives back the experience spent on it.
+  function reroll(g, id, treeIndex, rand) {
+    const it = find(g, id), old = it && it.trees[treeIndex];
+    if (!old || !canReroll(it, treeIndex) || !pay(g, DATA.leafCost.reroll)) return false;
+    it.xp += DATA.costs.slice(0, old.done).reduce((a, b) => a + b, 0);
+    addTree(it, rand);
+    it.trees[treeIndex] = it.trees.pop();
+    return true;
+  }
+
+  function openTree(g, id, rand) {
+    const it = find(g, id);
+    if (!it || it.practice || it.trees.length >= DATA.treeSlots || !pay(g, DATA.leafCost.open)) return false;
+    addTree(it, rand);
+    return true;
+  }
+
+  function repair(g, id) {
+    const it = find(g, id);
+    if (!it || !it.wear || !pay(g, DATA.leafCost.repair)) return false;
+    it.wear = 0;
+    return true;
+  }
+
+  const levelLimit = it => Math.min(DATA.maxLevel, it.born + DATA.growth);
+  function levelUp(g, id) {
+    const it = find(g, id), cost = it && DATA.levelCost(it.level);
+    if (!it || it.practice || it.level >= levelLimit(it) || it.xp < cost.xp || !pay(g, cost.leaves)) return false;
+    it.xp -= cost.xp;
+    it.level++;
+    resize(it);
+    return true;
+  }
+
+  function setLevel(it, level) { it.level = it.born = level; resize(it); }
+
+  // Raises rarity. The item keeps its level, trees and upgrades.
+  function ascend(g, id, rand) {
+    const it = find(g, id);
+    if (!it || it.practice || it.rarity >= DATA.rarities.length - 1 || !pay(g, DATA.leafCost.ascend[it.rarity])) return false;
+    raise(it, rand);
+    return true;
+  }
+  function raise(it, rand) {
+    it.rarity++;
+    resize(it);
+    fillSlots(it, rand);
+    addQuirks(it, rand);
+  }
+
+  function reforge(g, id, rand) {
+    const it = find(g, id);
+    if (!it || !pay(g, DATA.leafCost.reforge)) return false;
+    it.stats = rollStats(it.type, score(it), rand);
+    return true;
+  }
+
+  const cacheRarity = (g, rand) => 1 + roll(DATA.rarities.slice(1, Math.max(1, bestTier(g)) + 1).map(r => r.weight), rand);
+  function openCache(g, rand) {
+    if (!g.slots.includes(null) && bag(g).length >= DATA.loot.bag) return null;
+    if (!pay(g, DATA.leafCost.cache)) return null;
+    const it = make(g.nextItem++, anyType(rand), cacheRarity(g, rand), dropLevel(g, rand), rand);
+    take(g, it);
+    return it;
+  }
+
+  function bless(g, key) {
+    const b = DATA.blessings[key], n = g.blessings[key];
+    if (!b || n >= b.max || !pay(g, b.cost(n))) return false;
+    g.blessings[key]++;
+    return true;
+  }
+  const blessing = (g, key) => g.blessings[key] * DATA.blessings[key].each;
+  const maxHealth = g => DATA.player.hp + blessing(g, 'heart') + aid(g, 'health') + Math.round(plating(g, 'vitality', DATA.armour.health)) + (g.run?.hp || 0);
+
+  const num = (v, max = 1e9) => Number.isFinite(v) && v > 0 ? Math.min(max, Math.floor(v)) : 0;
+
+  // Rebuilds an item from saved data, dropping anything that isn't valid.
+  function readItem(raw, id) {
+    if (!raw || !Object.hasOwn(DATA.types, raw.type)) return null;
+    const it = { id, type: raw.type, rarity: num(raw.rarity, 4), level: Math.max(1, num(raw.level, DATA.maxLevel)),
+      xp: num(raw.xp), hits: num(raw.hits), shots: num(raw.shots), casts: num(raw.casts), kills: num(raw.kills), wear: num(raw.wear), trees: [], quirks: [], stats: {} };
+    it.born = Math.min(it.level, num(raw.born) || it.level);
+    if (raw.practice) it.practice = true;
+    // Artefacts used to have sharpness and sturdiness, so those points move to the stats that replaced them.
+    const was = raw.stats || {}, old = { thrift: was.sharpness, quickness: was.sturdiness }, mine = statsOf(it.type);
+    for (const s of mine) it.stats[s] = num(was[s] ?? old[s], Math.floor(score(it) * DATA.statCap));
+    if (raw.keep) it.keep = true;
+    for (const t of Array.isArray(raw.trees) ? raw.trees : [])
+      if (t && type(it).trees.includes(t.id) && !it.trees.some(o => o.id === t.id)) it.trees.push({ id: t.id, done: num(t.done, 5) });
+    if (!it.trees.length) it.trees.push({ id: type(it).trees[0], done: 0 });
+    for (const q of Array.isArray(raw.quirks) ? raw.quirks : [])
+      if (type(it).quirks.includes(q) && !it.quirks.includes(q) && it.quirks.length < DATA.rarities[it.rarity].quirks) it.quirks.push(q);
+    // Items from before quirks existed get theirs now, worked out from their stats so it never changes.
+    let n = mine.reduce((a, s, i) => a + it.stats[s] * (i * 7 + 3), 0);
+    const rand = () => ((n = (n * 73 + 41) % 997) / 997);
+    addQuirks(it, rand);
+    // For a day items carried four trees. They go back to their slots, and whatever leaves gives its experience back.
+    // An ethereal's first tree decides what it is, so that one stays. After that, the most grown do.
+    if (raw.open || it.trees.length > DATA.treeSlots) {
+      const lead = isEthereal(it) && it.trees[0], grown = it.trees.filter(t => t.done || t === lead).length;
+      const room = Math.min(DATA.treeSlots, Math.max(DATA.rarities[it.rarity].trees, num(raw.open), grown));
+      const stay = [...it.trees].sort((a, b) => (b === lead) - (a === lead) || b.done - a.done).slice(0, room);
+      for (const t of it.trees) if (!stay.includes(t)) it.xp += spent(t);
+      it.trees = it.trees.filter(t => stay.includes(t));
+    }
+    if (!it.practice) fillSlots(it, rand);
+    return it;
+  }
+
+  // Artefacts used to be a separate list of rarities. Turns one into a proper item.
+  function fromOldArtefact(kind, rarity, level, id) {
+    let n = rarity * 131 + level * 17 + kind.length * 53;
+    return make(id, kind, rarity, level, () => ((n = (n * 73 + 41) % 997) / 997));
+  }
+
+  // ---------- What the item gallery knows ----------
+  // Trees are written down as type:tree and ethereal powers as type!tree. Artefacts have one power each, whatever their trees.
+  const powerKey = (typeId, treeId) => `${typeId}!${DATA.powers[treeId] ? treeId : '*'}`;
+  function study(g) {
+    for (const it of g.items) if (!it.practice) {
+      for (const t of it.trees) g.seen[`${it.type}:${t.id}`] = 1;
+      if (isEthereal(it)) g.seen[powerKey(it.type, it.trees[0].id)] = 1;
+    }
+  }
+  const readSeen = raw => Object.fromEntries((Array.isArray(raw) ? raw : []).filter(k => {
+    const [, t, mark, id] = /^(\w+)([:!])(\w+|\*)$/.exec(k) || [];
+    return Object.hasOwn(DATA.types, t || '') && (id === '*' ? mark === '!' : DATA.types[t].trees.includes(id));
+  }).map(k => [k, 1]));
+  // An item to try out: even stats, one finished tree if you like, and an ethereal power if you like.
+  function sample(id, typeId, level, tree, power) {
+    const it = make(id, typeId, power ? DATA.rarities.length - 1 : 2, level, () => 0.5), first = power && power !== '*' ? power : tree || type(it).trees[0];
+    it.stats = Object.fromEntries(statsOf(typeId).map(s => [s, Math.floor(score(it) / 4)]));
+    it.trees = [{ id: first, done: first === tree ? DATA.costs.length : 0 }, ...(tree && tree !== first ? [{ id: tree, done: DATA.costs.length }] : [])];
+    it.quirks = [];
+    return it;
+  }
+
+  return { spent, nextTree, fillSlots, powerKey, study, readSeen, sample, stage, seeded, offers, choose, tale, setLevel, statsOf, signature, powerOf, sig, outgrown, clearOut, keep, mobLevel, isWeapon, isArmour, wearing, equipped, inUse, aid, protection, maxMana, maxStamina, heir, kin, raise, dropLevel, slotCount, openSlots, unequip, practice, lessons, levelLimit, fromOldArtefact, plain, isEthereal, quirk, roll, bestTier, STATS, score, type, label, wearLimit, worn, make, starter, find, held, bag, upgrades, bonus,
+    loot, take, equip, breakDown, buy, canReroll, reroll, openTree, repair, levelUp, ascend, reforge, openCache, bless, blessing, maxHealth, readItem, num };
+})();

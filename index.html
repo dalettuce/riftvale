@@ -1,0 +1,234 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<title>Riftvale Dungeon</title>
+<meta name="description" content="A top-down pixel action RPG in your browser. Six areas, 138 skill trees, a kneeling giant and a five-life challenge to race your friends.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=Pixelify+Sans:wght@500;700&display=swap">
+<style>
+:root{color-scheme:dark;--bg:#10282b;--stone:#1d4244;--edge:#5fa08e;--ink:#f7f0dc;--soft:#b9d2c4;--hot:#f7d86c;--red:#e8476f;--dark:#1b1524}
+*{box-sizing:border-box;min-width:0;font-variant-ligatures:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Atkinson Hyperlegible",system-ui,sans-serif;overflow-x:clip}
+main{max-width:1040px;margin:auto;padding:14px 16px 32px}
+h1,h2,b,button{font-family:"Pixelify Sans",ui-monospace,monospace}
+p{margin:0}
+button{color:inherit;border:0;cursor:pointer;font-size:16px;min-height:44px}
+:focus-visible{outline:3px solid var(--hot);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<main>
+<style>
+header{display:flex;flex-wrap:wrap;gap:2px 20px;align-items:baseline;margin-bottom:10px}
+h1{font-size:34px;line-height:1.05;margin:0}
+header p{color:var(--soft)}
+#stage{position:relative;border:4px solid var(--dark);box-shadow:0 0 0 3px var(--edge);margin:3px;background:var(--dark);touch-action:none;user-select:none;-webkit-user-select:none}
+#view{display:block;width:100%;image-rendering:pixelated;cursor:crosshair}
+#over{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+#hud{position:absolute;inset:8px 10px auto;display:flex;gap:14px;align-items:center;pointer-events:none;font:500 17px "Pixelify Sans",monospace;text-shadow:0 2px 0 var(--dark),2px 0 0 var(--dark),-2px 0 0 var(--dark),0 -2px 0 var(--dark)}
+#hud span{white-space:nowrap}#hud span i{font-style:normal}
+#hud{align-items:flex-start}#meters{width:min(34%,220px);flex:none;display:grid}
+#meters div{height:16px;border:3px solid var(--dark);background:#4a2a3a}#meters i{display:block;height:100%;width:100%;background:var(--red)}
+#meters #stamina,#meters #mana{height:11px;margin-top:-2px;background:#1c2c4a}#stamina i{background:#4aa8ff!important}#mana i{background:#a86bf0!important}
+#stamina.low i{background:#9fb4cc!important}
+#hud span:last-child{margin-left:auto}
+#cover{position:absolute;inset:0;display:grid;place-content:center;justify-items:center;gap:8px;text-align:center;background:#10282bd9;padding:12px}
+#cover[hidden]{display:none}
+#cover b{font-size:clamp(24px,5vw,40px);line-height:1.1}
+#play{background:var(--red);padding:6px 30px;font-size:22px;box-shadow:0 4px 0 #8f1f45;margin-top:4px}
+#pad{display:none}
+@media (pointer:coarse){#pad{display:flex;justify-content:space-between;align-items:center;margin:14px 4px 0;touch-action:none;user-select:none;-webkit-user-select:none}button{touch-action:manipulation}}
+/* Held sideways, the pad sits over the game, and the game is never taller than the screen. */
+@media (pointer:coarse) and (orientation:landscape){#stage{max-width:calc((100vh - 24px)*1.6);max-width:calc((100dvh - 24px)*1.6);margin-inline:auto}}
+#stage #pad{position:absolute;inset:auto 14px 14px;margin:0;align-items:end;pointer-events:none}#stage #pad #stick,#stage #pad button{pointer-events:auto;opacity:.72}
+@media (max-height:500px){#stage #pad{bottom:84px}}
+#stick{width:120px;height:120px;border-radius:50%;background:var(--stone);display:grid;place-items:center}
+#stick i{width:52px;height:52px;border-radius:50%;background:var(--edge)}
+#pad div:last-child{display:flex;gap:12px}
+#pad button{width:84px;height:84px;border-radius:50%;background:var(--stone)}
+#pad #hitBtn{background:var(--red)}
+#bar{position:absolute;bottom:8px;left:50%;transform:translateX(-50%);display:flex;gap:6px}
+#bar button{height:68px;align-content:center;gap:2px}
+.syms{display:flex;justify-content:center;gap:1px;height:16px}#bar .syms img{width:14px;height:14px;object-fit:contain}.syms:has(img:nth-child(4)) img{width:11px!important}.syms .dim{opacity:.35}
+h3 img{width:22px;image-rendering:pixelated;vertical-align:-4px;margin-right:6px}
+#nav{display:flex;flex-wrap:wrap;gap:8px;margin:12px 3px 0}#nav button{background:var(--stone);padding:4px 16px}
+#bar button,.tile{position:relative;width:52px;padding:0;padding:0;background:#10282bcc;border:3px solid var(--r,#2f6660);display:grid;place-items:center}
+#bar img,.tile img,#card img{width:74%;image-rendering:pixelated}
+#bar small{position:absolute;left:4px;top:0;font-size:13px}
+#bar .magic{overflow:hidden;border-radius:14px}#bar .magic i{position:absolute;inset:auto 0 0;background:#1b1524cc}#bar .dry img{opacity:.4}
+#bar .on{background:var(--ink)}#bar .on small{color:var(--dark)}
+@media(max-width:480px){#hud{font-size:13px;gap:8px}#hud span i{display:none}#meters{width:24%}#hud #xp,#hud:has(#deals:not(:empty)) #leaves{display:none}#bar{gap:3px}#bar button{width:42px;height:56px}#bar .syms img{width:11px;height:11px}#bar .syms{height:13px}}
+</style>
+<header><h1>Riftvale Dungeon</h1><p>A pixel action RPG in your browser</p></header>
+<div id="stage">
+  <canvas id="view" width="320" height="200" aria-label="Game view: the area you are fighting in, seen from above"></canvas>
+  <canvas id="over" aria-hidden="true"></canvas>
+  <div id="hud"><div id="meters"><div id="life" title="Health"><i></i></div><div id="stamina" title="Stamina"><i></i></div><div id="mana" title="Mana"><i></i></div></div><span id="xp">0 XP</span><span id="leaves">0 leaves</span><span id="deals"></span><span id="wave">Wave 1</span><span id="count">Hit 0/10</span></div>
+  <div id="bar"></div>
+  <div id="cover"><b id="coverTitle">The rift is open</b><p id="coverText">Kilnbacks shrug off hits to the face. Watch the blue bar: dodging and swinging use stamina. Mobs drop food when you’re hurt, and better gear the further you get.</p><button id="play">Play</button></div>
+</div>
+<dialog id="doomed" aria-label="Break down items"></dialog>
+<dialog id="cache" aria-label="Leaf cache"></dialog>
+<div id="choices" role="dialog" aria-label="Make a choice" hidden></div>
+<div id="nav"><button id="bagBtn">Bag</button><button id="lookBtn">Your looks</button><button id="runBtn">Challenge</button><button id="treeBtn">Tree maker</button><button id="itemBtn">Item gallery</button><button id="mobBtn">Mob gallery</button></div>
+<div id="pad"><div id="stick"><i></i></div><div><button id="dashBtn">Dodge</button><button id="hitBtn">Attack</button></div></div>
+<section id="yard" aria-label="Training yard"></section>
+
+<style>
+#gear{display:grid;grid-template-columns:232px minmax(0,1fr);gap:20px 28px;margin-top:22px;scroll-margin-top:12px}
+.top{display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px 16px;align-items:center;margin:18px 0 8px}
+.top:first-child{margin-top:0}
+h2{font-size:24px;line-height:1.1;margin:0}
+h3{font:700 20px/1.1 "Pixelify Sans",monospace;margin:0}h3 small{color:var(--soft);font-weight:500;font-size:15px;margin-left:6px}
+#tree{grid-column:1/-1}#shop{grid-template-columns:repeat(4,minmax(0,1fr))}
+@media(max-width:900px){#shop{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.soft,.top p,#card p{color:var(--soft)}.warn{color:#ff9fb6;font-weight:700}
+#slots,#worn{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+#bag{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.tile{width:100%;height:auto;aspect-ratio:1;min-height:0;background:var(--stone)}
+.tile img{width:58%}.tile:disabled{border-color:#1d4244;cursor:default}
+.tile.on{background:#3c7a72;outline:3px solid var(--ink)}
+.tile small{position:absolute;right:4px;bottom:0;font-size:13px}.tile kbd{position:absolute;left:0;top:0;padding:0 5px}
+#card{display:flex;gap:14px;align-items:center;border:3px solid var(--r);background:var(--stone);padding:12px}
+#card img{width:64px;flex:none}#card h2{color:var(--r)}
+#stats{list-style:none;margin:12px 0 4px;padding:0;display:grid;gap:5px}
+#stats li{display:grid;grid-template-columns:104px minmax(0,1fr) 50px 44px;gap:10px;align-items:center}
+#stats i{height:12px;background:var(--dark)}#stats u{display:block;height:100%;background:var(--edge)}
+#stats b{text-align:right}#stats em{font-style:normal}.up{color:#a9e36b}.down{color:#ff9fb6}
+#signature{margin:12px 0 0;padding:10px 12px;background:#24544f;border-left:5px solid #7ff0d0}#signature b{color:#7ff0d0;font-size:19px;margin-right:6px}
+dialog{width:min(560px,calc(100vw - 24px));max-height:calc(100dvh - 24px);box-sizing:border-box;padding:20px;background:var(--dark);color:var(--ink);border:4px solid var(--red);overflow:hidden}dialog[open]{display:flex;flex-direction:column;gap:10px}dialog::backdrop{background:#0a171acc}dialog p{margin:0}
+#doomed ul{list-style:none;margin:0;padding:0;display:grid;gap:6px;overflow:auto;min-height:90px;align-content:start}#doomed li button{width:100%;display:flex;align-items:center;gap:12px;text-align:left;padding:6px 12px;background:var(--stone);border:0;border-left:5px solid var(--r);font:15px/1.3 "Atkinson Hyperlegible",sans-serif}#doomed li img{width:34px;image-rendering:pixelated}#doomed li span{flex:1;min-width:0;display:grid}#doomed li b{color:var(--r);font-size:17px}#doomed li :is(em,u){font-style:normal;text-decoration:none;color:var(--soft)}#doomed li u{color:#ff9fb6}#doomed .spared u{color:var(--hot)}#doomed .spared img,#doomed .spared span{opacity:.6}.acts .danger{background:var(--red)}
+.tree{margin-top:20px}.tree .top{margin-top:0}#trees{margin-top:22px;scroll-margin-top:12px}#trees>p{color:var(--soft)}#trees>.top p b{color:var(--hot);font-size:19px}.tree .top .acts{margin:0;align-items:center}.slot{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;justify-content:space-between;margin-top:20px;padding:14px;border:3px dashed #2f6660;color:var(--soft)}
+#cache{border-color:var(--r,#2f6660);text-align:center;transition:border-color .3s}#cache::backdrop{background:#0a171af2}#cache canvas{width:100%;max-width:448px;margin:0 auto;image-rendering:pixelated}#found{min-height:132px}.slot .acts{margin:0}
+@media(max-width:480px){#shop button{display:flex;flex-direction:column;align-items:flex-start}#shop em{margin-top:auto}}
+#found h2{color:var(--r);margin:0 0 4px}#found .acts{justify-content:center}
+#clearOut{width:100%;background:#2f6660;margin-bottom:8px}#clearOut:disabled{background:var(--stone);color:#8fae9f;cursor:default}.tile s{position:absolute;left:3px;top:-3px;text-decoration:none;color:var(--hot);font-size:15px}
+#quirks{list-style:none;margin:12px 0 2px;padding:0;display:grid;gap:6px}#quirks li{background:var(--stone);padding:8px 12px}#quirks b{color:var(--hot);font-size:17px;margin-right:6px}
+#areas{margin-top:22px}#areaList{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+#areaList button{display:grid;gap:4px;align-content:start;text-align:left;padding:0 0 10px;background:var(--stone);border:3px solid #2f6660;font:15px/1.35 "Atkinson Hyperlegible",sans-serif}
+#areaList img{width:100%;aspect-ratio:320/110;object-fit:cover;image-rendering:pixelated}#areaList :is(b,span,em){padding:0 10px}#areaList b{font-size:20px;line-height:1.1}#areaList em{font-style:normal;color:var(--hot)}
+#areaList .here{border-color:var(--hot);cursor:default}#areaList .shut{cursor:default}#areaList .shut img{filter:grayscale(1) brightness(.45)}#areaList .shut em{color:var(--soft)}
+#nextSlot{font-size:15px;margin-top:6px}.acts span{align-self:center;color:var(--soft)}
+#runs{margin-top:22px;scroll-margin-top:12px}#challenge{background:var(--stone);border-left:5px solid var(--red);padding:12px 16px}#challenge .acts{margin:10px 0 6px}#challenge p[role=status]{color:var(--soft)}#challenge button{background:#2f6660}#challenge button[data-run=go]{background:var(--red)}
+#runCode{flex:0 1 260px;min-height:44px;font-size:16px;background:var(--dark);color:var(--ink);border:2px solid var(--edge);padding:0 10px;text-transform:uppercase}#runCode::placeholder{text-transform:none;color:#8fae9f}
+#choices{position:fixed;inset:0;z-index:5;display:grid;align-content:safe center;justify-items:center;gap:14px;padding:16px;overflow:auto;background:#10282bf5;text-align:center}#choices[hidden]{display:none}#choices h2{font-size:clamp(24px,5vw,36px)}#choices .acts{justify-content:center}
+.picks{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;width:min(100%,860px)}.picks button{position:relative;display:grid;justify-items:center;align-content:start;gap:6px;padding:20px 14px 16px;background:var(--stone);border:3px solid var(--r);font:15px/1.35 "Atkinson Hyperlegible",sans-serif}.picks b{font-size:20px;line-height:1.1;color:var(--r)}.picks em{font-style:normal;color:var(--soft)}.picks img{width:56px;image-rendering:pixelated}.picks kbd{position:absolute;left:6px;top:6px}.picks button:hover{background:#2f6660}
+@media(max-width:640px){.picks,.picks.many{grid-template-columns:minmax(0,1fr)}.picks button{padding:12px}#choices .face{width:56px}}
+#hud s{text-decoration:none;opacity:.3}#areaList .boss{grid-column:1/-1;grid-template-columns:minmax(0,38%) minmax(0,1fr);column-gap:6px;padding:0;border-color:#a88a3a}#areaList .boss img{grid-row:1/4;height:100%;min-height:120px}#areaList .boss b{padding-top:12px}#areaList .boss em{padding-bottom:12px}[hidden]{display:none!important}
+#looks{margin-top:22px;scroll-margin-top:12px}#looks .acts{margin:0}#wardrobe{display:grid;grid-template-columns:200px minmax(0,1fr);gap:18px 24px;align-items:start;background:var(--stone);padding:16px}
+#mirror{width:100%;image-rendering:pixelated;background:var(--bg);border:3px solid var(--edge)}#lookList{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px 24px}#lookList h3{font-size:17px;margin-bottom:6px}
+.options{display:flex;flex-wrap:wrap;gap:6px}.options button{width:38px;min-height:38px;padding:0;border:3px solid var(--dark)}.options .pose{width:46px;min-height:50px;background:var(--bg);display:grid;place-items:center}.options img{width:40px;image-rendering:pixelated}.options .on{outline:3px solid var(--hot);outline-offset:1px}
+@media(max-width:760px){#lookList{grid-template-columns:minmax(0,1fr)}}@media(max-width:560px){#wardrobe{grid-template-columns:minmax(0,1fr);padding:12px}#mirror{width:150px;justify-self:center}}
+#worn .tile:disabled{color:#8fae9f;font-size:14px}#deals{display:flex;gap:8px}#deals:empty{display:none}#deals img{width:22px;height:22px;image-rendering:pixelated;vertical-align:-5px;margin-right:2px}
+#choices .face{width:80px;image-rendering:pixelated}#choices .tell{max-width:60ch;font-style:italic}#choices .ask{max-width:60ch;font-weight:700;color:var(--hot)}.picks.many{grid-template-columns:repeat(auto-fit,minmax(200px,1fr))}.picks.many img{width:44px}.picks button:disabled{opacity:.55;cursor:default;background:var(--stone)}
+.outcome{border:3px solid var(--r);background:var(--stone);padding:18px 24px;display:grid;justify-items:center;gap:10px;max-width:520px;font-size:18px}.outcome img{width:72px;image-rendering:pixelated}
+#maker,#symbols{margin-top:30px;scroll-margin-top:12px}
+#mine{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}#mine button{background:var(--stone);padding:4px 14px;display:flex;gap:8px;align-items:center}#mine img{width:22px;image-rendering:pixelated}#mine .on{background:#3c7a72;outline:3px solid var(--ink)}
+#mine button:disabled{color:#8fae9f;cursor:default}
+.treeTop{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-bottom:12px}
+.upForms{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:10px}
+#makerForm label{display:grid;gap:2px;font-size:14px;color:var(--soft)}
+#makerForm :is(input,select){width:100%;min-height:40px;font:16px "Atkinson Hyperlegible",sans-serif;background:var(--dark);color:var(--ink);border:2px solid #2f6660;border-radius:0;padding:0 8px}
+#makerForm fieldset{border:0;margin:0;padding:12px;background:var(--stone);display:grid;gap:8px;align-content:start}
+#makerForm legend{float:left;font:700 18px "Pixelify Sans",monospace;padding:0}#makerForm legend small{color:var(--soft);font-size:14px;margin-left:6px}
+#makerForm fieldset p{color:var(--hot);font-size:15px;line-height:1.35}
+#guide{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:8px 20px}
+#guide li{display:flex;gap:10px;align-items:center;color:var(--soft);font-size:15px;line-height:1.3}#guide img{width:39px;height:39px;image-rendering:pixelated}#guide b{font-family:inherit;color:var(--ink)}
+@media(max-width:640px){.treeTop{grid-template-columns:minmax(0,1fr)}}
+#mobEntry h4{font:700 17px/1.2 "Pixelify Sans",monospace;margin:4px 0 0}#moves{list-style:none;margin:0;padding:0;display:grid;gap:4px}#moves li{display:grid;grid-template-columns:52px minmax(0,1fr);gap:8px}#moves em{font-style:normal;font-weight:700;color:var(--soft)}#moves b{margin-right:4px}#moves .later{opacity:.6}
+@media(max-width:640px){#areaList{grid-template-columns:minmax(0,1fr)}#areaList img{aspect-ratio:320/70}}
+#almanac{margin-top:30px;scroll-margin-top:12px}#book{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.5fr);gap:20px 28px;align-items:start}
+#shelves h3{margin:14px 0 8px}#shelves h3:first-child{margin-top:0}#shelves div{display:grid;grid-template-columns:repeat(auto-fill,minmax(62px,1fr));gap:8px}
+#shelves button{position:relative;aspect-ratio:1;padding:0;background:var(--stone);border:3px solid var(--edge);display:grid;place-items:center}#shelves img{width:64%;image-rendering:pixelated}#shelves .on{background:#3c7a72;outline:3px solid var(--ink)}#shelves small{position:absolute;right:4px;bottom:0;font-size:12px}
+#itemPage{background:var(--stone);padding:14px;display:grid;gap:10px;scroll-margin-top:12px}#itemPage>p b{color:var(--hot);margin-right:4px}#itemPage dl{display:flex;flex-wrap:wrap;gap:6px 20px;margin:0}#itemPage dt{color:var(--soft);font-size:14px}#itemPage dd{margin:0;font:700 20px/1.1 "Pixelify Sans",monospace}#itemPage h4{font:700 19px/1.2 "Pixelify Sans",monospace;margin:8px 0 0}#itemPage h4 small{color:var(--soft);font-weight:500;font-size:15px;margin-left:6px}#itemPage .mobTop img{width:72px}#itemPage button{background:#2f6660}
+#itemPage table{border-collapse:collapse;width:100%}#itemPage :is(th,td){text-align:left;padding:4px 8px 4px 0;border-bottom:1px solid #2f6660;font-size:15px}#itemPage th{color:var(--soft);font-weight:400}
+.powers{list-style:none;margin:0;padding:0;display:grid;gap:6px}.powers>li{display:grid;grid-template-columns:40px minmax(0,1fr) auto;gap:12px;align-items:center;background:var(--dark);padding:8px 10px;font-size:15px;line-height:1.35}.powers img{width:40px;image-rendering:pixelated}.powers b{font-size:17px;color:#7ff0d0}.powers i{font-style:normal;color:var(--hot)}.powers .hid{color:var(--soft)}.powers button{padding:4px 14px}.powers ol{margin:6px 0 0;padding-left:20px}.powers ol b{color:var(--ink);font-size:15px;margin-right:4px}.powers summary{cursor:pointer;padding:8px 0;color:var(--soft)}
+#yard{display:none}.inYard #yard{display:flex;gap:16px;align-items:start;background:var(--stone);margin:12px 3px 0;padding:14px}#yard>img{width:72px;image-rendering:pixelated}#yard>div{flex:1;min-width:0;display:grid;gap:8px}#yard p b{color:#7ff0d0;margin-right:4px}#yard .acts{align-items:end}#yard button{background:#2f6660}#yard label{display:grid;gap:4px;color:var(--soft);font-size:15px}#yard select{min-height:44px;max-width:100%;font:16px "Atkinson Hyperlegible",sans-serif;background:var(--dark);color:var(--ink);border:2px solid var(--edge);padding:0 8px}#meter{color:var(--hot);font:500 19px/1.3 "Pixelify Sans",monospace}
+.inYard :is(#nav,#areas,#runs,#looks,#gear,#maker,#almanac,#gallery,#admin,#info,#leaves,#xp){display:none!important}
+@media(max-width:800px){#book{grid-template-columns:minmax(0,1fr)}}@media(max-width:480px){#yard>img{display:none}}
+#gallery{margin-top:30px;scroll-margin-top:12px}
+#mobs{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:20px 28px;align-items:start}
+#mobGrid{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:6px}
+#mobGrid span{text-align:center;font:500 15px "Pixelify Sans",monospace}
+#mobGrid button{position:relative;aspect-ratio:1;padding:0;background:var(--stone);border:3px solid var(--r);display:grid;place-items:center}
+#mobGrid img{width:92%;image-rendering:pixelated}#mobGrid .on{background:#3c7a72;outline:3px solid var(--ink)}
+#mobGrid small{position:absolute;right:4px;bottom:0;font-size:13px;text-shadow:0 1px 0 var(--dark),1px 0 0 var(--dark),-1px 0 0 var(--dark),0 -1px 0 var(--dark)}
+.unmet{filter:brightness(0);opacity:.55}
+#mobEntry{background:var(--stone);padding:14px;display:grid;gap:8px}#mobEntry p b{color:var(--hot);margin-right:4px}
+.mobTop{display:flex;gap:12px;align-items:center}.mobTop img{width:88px;flex:none;image-rendering:pixelated}.mobTop h3{color:var(--r);font-size:24px;margin-bottom:4px}
+#mobEntry dl{display:flex;flex-wrap:wrap;gap:6px 20px;margin:0}#mobEntry dt{color:var(--soft);font-size:14px}#mobEntry dd{margin:0;font:700 20px/1.1 "Pixelify Sans",monospace}
+.drops{display:grid;gap:12px;margin-top:4px}.drops h4{font:700 17px/1.2 "Pixelify Sans",monospace;margin:0 0 6px}
+.drops ul{list-style:none;margin:0;padding:0;display:grid;gap:4px}.drops li{display:grid;grid-template-columns:92px minmax(0,1fr) 68px;gap:8px;align-items:center}
+.drops i{height:12px;background:var(--dark)}.drops u{display:block;height:100%}.drops li b{text-align:right}
+@media(max-width:760px){#mobs{grid-template-columns:minmax(0,1fr)}#mobGrid{gap:4px}#mobGrid span{font-size:13px;overflow:hidden}}
+@media(max-width:440px){#mobGrid span{font-size:11px;font-family:inherit}}
+.acts{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}
+.acts button,.top button{background:#2f6660;padding:4px 12px}
+.acts button:disabled,.top button:disabled{background:var(--stone);color:#8fae9f;cursor:default}
+.ups{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px}
+.ups button{display:flex;flex-direction:column;gap:4px;text-align:left;background:var(--stone);padding:10px;font:14px/1.35 "Atkinson Hyperlegible",sans-serif}
+.ups b{font-size:17px;line-height:1.1}
+.ups em{font-style:normal;margin-top:auto;padding-top:4px;color:var(--soft)}
+.ups .can{background:var(--hot);color:var(--dark)}.ups .can em{color:var(--dark);font-weight:700}
+.ups .own{background:#2f6660}.ups .own em{color:var(--hot)}
+.ups [aria-disabled=true]{cursor:default}
+@media(max-width:900px){.ups{grid-template-columns:minmax(0,1fr)}.ups button{display:grid;grid-template-columns:minmax(0,1fr) auto}.ups span{grid-row:2;grid-column:1/-1}.ups em{margin:0;padding:0}}
+@media(max-width:640px){#gear{grid-template-columns:minmax(0,1fr)}#bag{grid-template-columns:repeat(6,minmax(0,1fr))}}
+#info{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:20px 36px;margin-top:26px}
+#info h2{font-size:20px;margin-bottom:6px}
+#info p{color:var(--soft)}#info p b{font-family:inherit;color:var(--ink)}
+kbd{font:700 14px "Atkinson Hyperlegible",sans-serif;background:var(--stone);color:var(--ink);padding:2px 7px}
+#saves{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+#saves button{background:var(--stone);padding:4px 14px}
+#code{flex:1 1 150px;min-height:44px;font-size:16px;background:var(--dark);color:var(--ink);border:2px solid var(--edge);padding:0 10px}
+#saveNote{min-height:1.5em;margin-top:6px}
+#card .tale{font-style:italic;color:var(--ink);margin-bottom:6px}
+</style>
+<section id="areas"><div class="top"><h2>Areas</h2><p>Mobs level up with each wave and learn new moves</p></div><div id="areaList"></div></section>
+<section id="runs"><div class="top"><h2>Five-life challenge</h2><p>A roguelite run to race your friends</p></div><div id="challenge"></div></section>
+<section id="looks"><div class="top"><h2>Your looks</h2><div class="acts"><button id="shuffle">Surprise me</button><button id="plain">Back to the start</button></div></div><div id="wardrobe"><canvas id="mirror" width="26" height="28" role="img" aria-label="How you look now"></canvas><div id="lookList"></div></div></section>
+<section id="gear">
+  <div><div class="top"><h2>Equipped</h2><p id="purse"></p></div><div id="slots"></div><p class="soft" id="nextSlot"></p>
+  <div class="top"><h2>Armour</h2><p id="guardNote"></p></div><div id="worn"></div>
+  <div class="top"><h2>Bag</h2><p id="bagCount"></p></div><button id="clearOut" data-act="clear"></button><div id="bag"></div></div>
+  <div id="detail"></div>
+  <div id="tree"><div class="top"><h2>Yggdrasil</h2><p>Permanent gifts for you, paid for in leaves</p></div><div class="ups" id="shop"></div></div>
+</section>
+<section id="maker"><div class="top"><h2>Tree maker</h2><p>Design a skill tree with five upgrades, then try it straight away</p></div><div id="mine"></div><form id="makerForm"></form></section>
+<section id="almanac"><div class="top"><h2>Item gallery</h2><p id="itemCount"></p></div><div id="book"><div id="shelves"></div><div id="itemPage" aria-live="polite"></div></div></section>
+<section id="gallery"><div class="top"><h2>Mob gallery</h2><p id="mobCount"></p></div><div id="mobs"><div id="mobGrid"></div><div id="mobEntry" aria-live="polite"></div></div></section>
+<section id="symbols"><div class="top"><h2>Symbols</h2><p>The ring around a symbol drains as its time runs out</p></div><ul id="guide"></ul></section>
+<section id="info">
+  <div><h2>Controls</h2><p><kbd>WASD</kbd> or arrows to move. Click, or <kbd>J</kbd> or <kbd>Space</kbd>, to attack. Right-click, <kbd>Shift</kbd> or <kbd>K</kbd> to dodge. <kbd>1</kbd> to <kbd>7</kbd> to use a slot: weapons come to hand, artefacts and pets go off at once. The scroll wheel swaps weapon, <kbd>E</kbd> to buy an upgrade, <kbd>I</kbd> for your bag, <kbd>G</kbd> for the mob gallery and <kbd>L</kbd> for the item gallery. <kbd>P</kbd> pauses and <kbd>M</kbd> mutes.</p></div>
+  <div><h2>Unusual weapons</h2><p>The <b>anchor</b> spins for as long as you hold attack, and you run faster while it does. The <b>umbrella</b> blocks from the front whenever you aren’t attacking. For the <b>concertina</b>, wait for the shrinking ring to reach you, then play the next note. The <b>hivestaff</b> does its own chasing. <b>Bows</b> hit harder from far away, while <b>crossbows</b> suit crowds and armour.</p></div>
+  <div><h2>Armour</h2><p>Every part of the body has three kinds of armour. Helmets, chestpieces, leggings and boots are the all-rounders. <b>Hoods, wizard hats, robes, kilts and sandals</b> are light: they protect less, but make you faster or feed your mana and stamina. <b>Warplates and sabatons</b> protect more and slow you down. <b>Waders</b> are for water, and take the edge off lava. Armour never uses up a slot, and the first piece you find goes on by itself. Its trees and ethereal powers keep you standing, and a few let you heal or run faster while you burn.</p></div>
+  <div><h2>Visitors</h2><p>Now and then <b>someone turns up between waves</b> with an offer: better gear, a bet, a meal or a dangerous bargain. Walk over to meet them, or let the next wave send them on their way. Everything stops while you decide.</p></div>
+  <div><h2>Stamina and mana</h2><p>Swings and dodges use <b>stamina</b>, the blue bar. It refills quickly once you pause, and swings without enough of it do half damage. Artefacts, including the <b>fishing rod</b> that reels enemies in, as well as pets and dagger explosions, use <b>mana</b>, the purple bar, which refills slowly and with each hit you land.</p></div>
+  <div><h2>Tiers and quirks</h2><p>Mobs come in the same five tiers as items, shown by the ring under them, and never drop gear above their own tier. Epic and better items have <b>one quirk</b>, and every ethereal also has a <b>power</b> that changes how it works. For weapons, armour, pets and fishing rods that power comes from the first skill tree, so two ethereal swords can play very differently. An ethereal pet uses its power as a special attack every few hits, and whenever you press its key. Neither can be rerolled, and nor can an item's first skill tree. The symbols under an item are its skill trees. You can equip several of the same item.</p></div>
+  <div><h2>Skill trees</h2><p>Every item has <b>three tree slots</b>, and each kind of item has six trees that could land in them. Common and rare items start with one slot open, epic and mythic with two, and ethereals with all three. Leaves open the rest. Not every tree helps the others: water makes lightning hit harder, but it puts out your own fire. <b>Reroll a slot</b> until you get the build you want. You get back any XP you spent there. An item’s first tree never changes.</p></div>
+  <div><h2>Fire</h2><p>Lava and flames <b>set things alight</b>, you included. Burning hurts once a second for 3 seconds after you leave the fire. Water puts it out, and each dodge takes a second off. Mobs burn the same way, so keep them out of puddles if you want them to cook.</p></div>
+  <div><h2>Outgrowing gear</h2><p>Stronger mobs drop stronger items. An item can only grow <b>5 levels</b> past the one it dropped at, so keep trying new kits. Breaking an old item down passes half of its XP to the weapon in your hand, or to the armour it would have replaced. Items you keep safe are left alone when you clear out the bag.</p></div>
+  <div><h2>Your save</h2><p>Saves by itself in this browser. Keep a code as a backup.</p>
+    <div id="saves"><button id="copy">Copy save code</button><input id="code" aria-label="Save code to load" placeholder="Paste a code" autocomplete="off"><button id="load">Load</button><button id="reset">Start again</button></div>
+    <p id="saveNote" role="status"></p></div>
+</section>
+</main>
+<script src="js/data.js"></script>
+<script src="js/gear.js"></script>
+<script src="js/trees.js"></script>
+<script src="js/powers.js"></script>
+<script src="js/tales.js"></script>
+<script src="js/armour.js"></script>
+<script src="js/wardrobe.js"></script>
+<script src="js/items.js"></script>
+<script src="js/events.js"></script>
+<script src="js/rules.js"></script>
+<script src="js/ethereals.js"></script>
+<script src="js/hero.js"></script>
+<script src="js/art.js"></script>
+<script src="js/main.js"></script>
+</body>
+</html>

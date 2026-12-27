@@ -1,0 +1,719 @@
+// Every sprite is drawn in code at load, so there are no image files to manage.
+globalThis.Art = (() => {
+  const canvas = (w, h) => Object.assign(document.createElement('canvas'), { width: w, height: h });
+  const noise = (x, y) => {
+    let n = Math.imul(Math.floor(x) + 71, 374761393) ^ Math.imul(Math.floor(y) + 37, 668265263);
+    n = Math.imul(n ^ (n >>> 13), 1274126177);
+    return ((n ^ (n >>> 16)) >>> 0) / 4294967296;
+  };
+
+  const cache = {};
+
+  let dressUp = null; // Made on first use, once the colours below exist
+  const hero = (...how) => (dressUp ||= HeroArt({ canvas, blend, TINT, REGAL, INK }))(...how);
+
+  // The tortoise is worked out pixel by pixel, so it can face 16 ways and stay crisp.
+  function tortoise(face, heat, pace, look, bare = false, big = 1) {
+    big = Math.round(big * 20) / 20;
+    const dir = ((Math.round(face / (Math.PI / 8)) % 16) + 16) % 16;
+    const key = `t${dir}${heat}${pace}${look}${bare}${big}`;
+    if (cache[key]) return cache[key];
+    const small = look === 'young', size = small ? 0.5 : big, n = big > 1 ? Math.ceil(23 * big) * 2 : 44, c = canvas(n, n), x = c.getContext('2d');
+    const a = dir * Math.PI / 8, cos = Math.cos(a), sin = Math.sin(a), k = pace ? 1.6 : -1.6;
+    const inside = (u, v, cu, cv, ru, rv) => ((u - cu) / ru) ** 2 + ((v - cv) / rv) ** 2 < 1;
+    const glow = ['#5b2c2f', '#ff8f3d', '#fff0b0'][heat];
+    const at = (px, py) => {
+      const dx = (px + 0.5 - n / 2) / size, dy = (py + 0.5 - n / 2) / size;
+      const u = dx * cos + dy * sin, v = -dx * sin + dy * cos, light = -dx * 0.6 - dy;
+      if (inside(u, v, 13, 2.6, 1.3, 1.1) || inside(u, v, 13, -2.6, 1.3, 1.1)) return '#1b1524';
+      if (!small && !bare && inside(u, v, 8.5, 0, 3.4, 9.5) && u > 7.2) return light > 2 ? '#fdf6e0' : '#c9bfae';
+      if (inside(u, v, 0, 0, 10.5, 9)) {
+        if (Math.abs(v) < 0.75 || Math.abs(Math.abs(u) - 4.4) < 0.75) return glow;
+        return light > 5 ? '#c4624a' : light > -4 ? '#98423d' : '#6f2f38';
+      }
+      if (inside(u, v, 12, 0, 4.4, 4)) return light > -8 ? '#f0a35e' : '#c9763f';
+      if (inside(u, v, 6 + k, 9, 3.2, 2.8) || inside(u, v, -6 - k, 9, 3.2, 2.8) ||
+          inside(u, v, 6 - k, -9, 3.2, 2.8) || inside(u, v, -6 + k, -9, 3.2, 2.8) ||
+          inside(u, v, -11.5, 0, 3, 1.4)) return '#c9763f';
+      return null;
+    };
+    return cache[key] = paint(c, at, look);
+  }
+
+  // Fills a canvas from a colour function, then adds an outline and any status tint.
+  function paint(c, at, look) {
+    const x = c.getContext('2d');
+    for (let j = 1; j < c.height - 1; j++) for (let i = 1; i < c.width - 1; i++) {
+      let col = at(i, j);
+      if (!col && (at(i + 1, j) || at(i - 1, j) || at(i, j + 1) || at(i, j - 1))) col = '#1b1524';
+      if (!col) continue;
+      x.fillStyle = look === 'flash' ? '#ffffff' : look === 'wet' && noise(i, j) > 0.84 ? '#8fe3ec' : look === 'cold' && noise(i, j) > 0.55 ? '#d6f1ff' : col;
+      x.fillRect(i, j, 1, 1);
+    }
+    return c;
+  }
+
+  const oval = (u, v, cu, cv, ru, rv) => ((u - cu) / ru) ** 2 + ((v - cv) / rv) ** 2 < 1;
+  const INK = '#1b1524';
+
+  // Each creature is a colour for a point (u, v), measured from its centre. s holds its current state.
+  const CREATURE = {
+    // A straw dummy on a post, with a target painted on its chest
+    dummy(u, v, s) {
+      if (s.pose === 'windup') u -= v < 6 ? 2 : 0;
+      const n = noise(Math.round(u) + 20, Math.round(v) + 60);
+      if (Math.abs(v + 6.5) < 0.9 && Math.abs(Math.abs(u) - 2.2) < 0.9) return INK;
+      if (oval(u, v, 0, -8, 5.4, 5)) return n > 0.7 ? '#fff0b8' : u + v < -9 ? '#f0d58a' : '#d9b25f';
+      if (Math.abs(v + 2.6) < 1 && Math.abs(u) < 4.6) return '#c33f5c';
+      if (v > -2 && v < 9 && Math.abs(u) < 6.4) { const d = Math.hypot(u, v - 3.2); return d < 1.6 ? '#e8476f' : d < 3.2 ? '#f7f0dc' : d < 4.6 ? '#e8476f' : n > 0.72 ? '#fff0b8' : u < -2 ? '#f0d58a' : '#d9b25f'; }
+      if (Math.abs(v - 0.5) < 1.6 && Math.abs(u) < 13) return Math.abs(u) > 11 ? '#f0d58a' : '#a8703e';
+      if (v >= 9 && v < 15 && Math.abs(u) < 1.6) return u < 0 ? '#a8703e' : '#7a4a3a';
+      return null;
+    },
+    wickling(u, v, s) {
+      const lit = s.lit, sway = s.pace ? 1 : -1;
+      if (oval(u, v, 0, -11, 1.6, 1.6)) return '#8a6a3a';
+      if (Math.abs(u) < 5 - (v + 9) * -0.8 && v >= -10 && v < -6) return u < -1 ? '#d9b25f' : '#a87a35';
+      if (oval(u, v, -2.4, -0.5, 1, 1.5) || oval(u, v, 2.4, -0.5, 1, 1.5)) return INK;
+      if (oval(u, v, 0, 0, 7, 7)) {
+        if (!lit) return u + v < -4 ? '#7d929b' : '#526771';
+        return oval(u, v, 0, 1.5, 4, 4.6) ? '#fffbe0' : u + v < -3 ? '#ffe27a' : '#ffb03f';
+      }
+      if (v >= 6 && v < 8.5 && Math.abs(u) < 5) return '#a87a35';
+      if (v >= 8 && v < 13 && Math.abs(Math.abs(u) - 2.5 + sway * (v - 8) * 0.25) < 1.1) return lit ? '#ff8f3d' : '#526771';
+      return null;
+    },
+    mossmother(u, v, s) {
+      const slam = s.pose === 'windup' ? -7 : s.pace ? 1 : -1, n = noise(Math.round(u) + 40, Math.round(v) + 40);
+      if (oval(u, v, -5, -13, 4.4, 2.8) || oval(u, v, 6, -14, 3.4, 2.4)) return n > 0.8 ? '#ffe9e0' : v < -14 ? '#f0657e' : '#c33f5c';
+      if ((Math.abs(u + 5) < 1.2 || Math.abs(u - 6) < 1.2) && v > -13 && v < -8) return '#f4ead2';
+      if (oval(u, v, -3.2, -1, 1.3, 1.8) || oval(u, v, 3.2, -1, 1.3, 1.8)) return INK;
+      if (Math.abs(u) < 2.2 && Math.abs(v - 3) < 0.7) return INK;
+      if (oval(u, v, 0, 1, 6.6, 5.4)) return '#d9cf9b';
+      if (oval(u, v, -14, 4 + slam, 4.4, 6) || oval(u, v, 14, 4 - (s.pose === 'windup' ? 7 : slam), 4.4, 6)) return n > 0.6 ? '#7fae52' : '#4f7f45';
+      if (oval(u, v, 0, 0, 14, 12)) return n > 0.78 ? '#b9dc74' : u + v < -7 ? '#7fae52' : u + v < 6 ? '#5f9149' : '#41703f';
+      if (oval(u, v, -6, 12, 4, 2.6) || oval(u, v, 6, 12, 4, 2.6)) return '#41703f';
+      return null;
+    },
+    magpie(u, v, s) {
+      const lift = s.pose === 'windup' ? -6 : 0, step = s.pace ? 1.2 : -1.2;
+      if (oval(u, v, 2.6, -9, 1.2, 1.4)) return '#fff';
+      if (u > 4 && u < 11 && Math.abs(v + 7.5) < 2.4 - (u - 4) * 0.33) return v < -7.5 ? '#8b93a3' : '#4b5262';
+      if (oval(u, v, 1, -8, 5.4, 5)) return v < -10 ? '#4c5c80' : '#2f3b58';
+      if (oval(u, v, 9, 1 + lift, 3.6, 4.6)) return u + v < 9 + lift ? '#a9b4bd' : '#75828e';
+      if (oval(u, v, 3, 2.5, 4.4, 5)) return '#f4ead2';
+      if (u < -5 && u > -20 && Math.abs(v - 4 - (u + 5) * 0.5) < 2.2) return v < 2 + (u + 5) * 0.5 + 1.4 ? '#4fa3a0' : '#2c6470';
+      if (oval(u, v, -5, -1, 2.6, 4)) return '#f4ead2';
+      if (oval(u, v, -1, 1.5, 8.4, 8)) return u + v < -5 ? '#4c5c80' : u + v < 5 ? '#2f3b58' : '#222a41';
+      if (oval(u, v, -4, 10 + step, 2.6, 2.4) || oval(u, v, 4, 10 - step, 2.6, 2.4)) return '#75828e';
+      return null;
+    },
+    // A reveller frozen mid-dance: paper mask, party hat, trailing scarf
+    stillwight(u, v, s) {
+      const sway = s.pace ? 1 : -1, reach = s.pose === 'windup' ? 4 : 0, n = noise(Math.round(u) + 90, Math.round(v) + 90);
+      if (oval(u, v, 1, -17.5, 1.8, 1.8)) return '#ffffff';
+      if (v > -17 && v < -9 && Math.abs(u - 1) < (v + 17) * 0.55) return Math.floor((v + u + 40) / 2) % 2 ? '#e8476f' : '#f7d86c';
+      if (oval(u, v, -1.6, -5.4, 1, 1.5) || oval(u, v, 3.4, -5.4, 1, 1.5)) return INK;
+      if (Math.abs(u - 1) < 2 && Math.abs(v + 1.8 - Math.abs(u - 1) * -0.5) < 0.6) return INK;
+      if (oval(u, v, 1, -4.8, 5.4, 5)) return u + v < -6 ? '#ffffff' : '#d9e6f7';
+      if (v > -0.5 && v < 2.4 && Math.abs(u) < 5.6) return '#e8476f';
+      if (u < -4 && u > -13 && Math.abs(v - 1 - sway * 0.5 - (u + 4) * -0.25 * sway) < 1.4) return '#c33f5c';
+      if (oval(u, v, 8 + reach, 3 - reach, 4, 1.8) || oval(u, v, -7, 5, 3, 1.8)) return '#a9c8ef';
+      if (v >= 2 && v < 14 - (Math.floor(u + 20 + sway) % 3) * 1.6 && Math.abs(u) < 5 + v * 0.18) return n > 0.8 ? '#ffffff' : u < -2 ? '#bcd6f5' : u < 3 ? '#8fb2e3' : '#6a8bc4';
+      return null;
+    },
+    // A hooded collector with a scale in one hand and a coin for an eye
+    tollkeeper(u, v, s) {
+      const bob = s.pace ? 0.8 : -0.8, up = s.pose === 'windup' ? -5 : 0;
+      if (oval(u, v, 1.4, -8, 2.4, 2.4)) return oval(u, v, 0.8, -8.6, 1, 1) ? '#fff6c9' : '#f7d86c';
+      if (oval(u, v, 1.2, -7.6, 4.6, 4.4)) return INK;
+      if (oval(u, v, 0, -8.5, 7.2, 7.4) && v < -3) return u + v < -11 ? '#9a86d8' : u < 3 ? '#6c57ad' : '#4b3b82';
+      if (Math.abs(u - 11) < 0.7 && v > -7 + up && v < 5 + up) return '#f7d86c';
+      if (Math.abs(v + 6.5 - up) < 0.7 && Math.abs(u - 11) < 5) return '#f7d86c';
+      if (oval(u, v, 6.6, -1 + up + bob, 2.4, 1.5) || oval(u, v, 15.4, -1 + up - bob, 2.4, 1.5)) return '#d9a93f';
+      if (oval(u, v, 8.4, 3 + up, 2.6, 1.8)) return '#8fd6c4';
+      if (Math.abs(u) < 1.2 && v > -2 && v < 11) return '#f7d86c';
+      if (v >= -4 && v < 13 - (Math.floor(u + 21 - bob) % 4) * 1.2 && Math.abs(u) < 5.4 + (v + 4) * 0.28) return u < -3 ? '#8571c6' : u < 4 ? '#5d4a9c' : '#43346f';
+      return null;
+    },
+    // A lizard with a pair of ears like gramophone horns
+    echolisk(u, v, s) {
+      const open = s.pose === 'windup' ? 1.6 : 0, step = s.pace ? 1 : -1;
+      for (const side of [-1, 1]) {
+        const a = u * side - 9, b = v + 8;
+        if (oval(a, b, 0, 0, 5.4 + open, 6.4 + open)) return oval(a, b, 0.6, 0, 1.6, 2) ? INK : Math.floor(Math.hypot(a - 0.6, b) + 0.5) % 3 ? '#e58b5c' : '#ffd9a0';
+      }
+      if (oval(u, v, -2.6, -4, 1.3, 1.7) || oval(u, v, 2.6, -4, 1.3, 1.7)) return u * u < 6 && v < -4 ? '#ffffff' : INK;
+      if (Math.abs(u) < 2.6 + open && Math.abs(v - 0.6) < 0.6 + open) return open ? '#c33f5c' : INK;
+      if (oval(u, v, 0, -2.6, 6.4, 5.6)) return u + v < -6 ? '#8f86d9' : '#6a5fb8';
+      if (oval(u, v, 0, 6, 3.4, 4.4)) return '#ffd9a0';
+      if (oval(u, v, 0, 6, 6.4, 6)) return u < -1 ? '#6a5fb8' : '#50468f';
+      if (u > 4 && u < 15 && Math.abs(v - 10 + (u - 4) * 0.4 * step) < 2.4 - (u - 4) * 0.16) return '#50468f';
+      if (oval(u, v, -4.5, 12 + step * 0.6, 2.8, 2) || oval(u, v, 4.5, 12 - step * 0.6, 2.8, 2)) return '#3d3570';
+      return null;
+    },
+    // A cloud-bellied dragon with wide wings
+    skywyrm(u, v, s) {
+      const flap = s.pose === 'windup' ? -6 : s.pose === 'rest' || s.pose === 'stunned' ? 5 : s.pace ? -3 : 3, w = Math.abs(u) - 5;
+      if (oval(u, v, -2.4, -7, 1, 1.5) || oval(u, v, 2.4, -7, 1, 1.5)) return INK;
+      if (oval(u, v, 0, -3.6, 2.8, 1.8)) return '#fff3d6';
+      if (Math.abs(Math.abs(u) - 4.4 + (v + 11) * 0.3) < 1.1 && v < -9 && v > -15) return '#f7d86c';
+      if (oval(u, v, 0, -6.4, 5.6, 5)) return u + v < -9 ? '#9fe0f0' : '#5fb4d6';
+      if (oval(u, v, 0, 4, 3.6, 6)) return '#ffffff';
+      if (oval(u, v, 0, 3, 6, 8)) return u < -2 ? '#5fb4d6' : '#3f8fb8';
+      if (w > -1 && w < 15) { const top = -2 + flap * w / 15, deep = 8 - w * 0.35 - (Math.floor(w) % 5) * 0.8; if (v > top && v < top + deep) return v < top + 1.6 ? '#3f8fb8' : Math.floor(w) % 5 === 0 ? '#8fd6e8' : '#d5f4fb'; }
+      if (Math.abs(u - Math.sin(v * 0.5) * 2) < 2.6 - (v - 9) * 0.2 && v > 9 && v < 20) return v > 16 ? '#f7d86c' : '#3f8fb8';
+      return null;
+    },
+    // A fox made of folded glass
+    parallax(u, v, s) {
+      const step = s.pace ? 1 : -1, glow = s.pose === 'windup';
+      const face = Math.abs(u) + Math.abs(v + 4) * 0.9;
+      if (Math.abs(Math.abs(u) - 2.6) < 1 && Math.abs(v + 4.5) < 1) return glow ? '#ffffff' : INK;
+      if (oval(u, v, 0, 0.4, 1.3, 1)) return INK;
+      if (v < -7 && v > -17 && Math.abs(Math.abs(u) - 5) < (v + 17) * 0.36) return Math.abs(u) < 5 ? '#ffc7ec' : '#b795f0';
+      if (face < 9 && v < 3) return u < -1 ? (v < -5 ? '#ffffff' : '#bdf3ff') : v < -5 ? '#8fd9f2' : '#d9c2ff';
+      if (Math.abs(u) + Math.abs(v - 7) * 0.8 < 7.5) return u + v < 6 ? '#8fd9f2' : u > 2 ? '#9a86d8' : '#b795f0';
+      if (u > 4 && u < 17 && Math.abs(v - 5 + (u - 4) * 0.7) < 3.4 - Math.abs(u - 11) * 0.32) return u > 12 ? '#ffffff' : u > 8 ? '#ffc7ec' : '#b795f0';
+      if (Math.abs(Math.abs(u) - 3.6 - step * 0.4) < 1.3 && v > 9 && v < 14) return '#6f8fd0';
+      return null;
+    }
+  };
+
+  // Odrun, drawn big: down on one knee, with both arms up against the ceiling. mood is hold, strike or hurt.
+  function odrun(mood, phase, look) {
+    return cache[`odrun${mood}${phase}${look}`] ||= paint(canvas(132, 122), (i, j) => {
+      const u = i - 66, v = j - 64, n = noise(i >> 1, j >> 1), hurt = mood === 'hurt';
+      const stone = (light, mid, dark) => { const l = u * 0.6 + v * 0.7 + (n - 0.5) * 14; return l < -16 ? light : l < 14 ? mid : dark; };
+      // Cracks open as he weakens, with the light of the Cragheart behind them.
+      const crack = k => phase >= k && Math.abs(Math.sin(u * 0.23 + k * 2) * 6 + (v - 4) * 0.5 - u * 0.3 + k * 3) < (hurt ? 1.5 : 0.9) && Math.abs(u) < 24;
+      if (Math.abs(u) < 9 && Math.abs(v - 6) + Math.abs(u) < 10) return Math.abs(v - 6) + Math.abs(u) < 5 ? '#fff6c9' : hurt ? '#ffb03f' : '#f7d86c';
+      for (const x of [-7, 7]) if (oval(u, v, x, hurt ? -24 : -25, 3, hurt ? 1.2 : 2)) return hurt ? '#ff8f3d' : '#fff0b0';
+      if (oval(u, v, 0, -25, 15, 14)) {
+        if (v > -21 && Math.abs(u) < 11 + Math.sin(u) * 2) return n > 0.55 ? '#7fae52' : '#5a8a49';
+        return v < -30 ? (n > 0.6 ? '#7fae52' : '#8fa79b') : stone('#a9beb0', '#7f9a90', '#5b766f');
+      }
+      if (oval(u, v, 0, -11, 11, 9)) return n > 0.5 ? '#6d9c4e' : '#4a7440';
+      for (const side of [-1, 1]) {
+        const a = u * side, struck = mood === 'strike' && side > 0;
+        if (struck) { if (oval(a, v, 47, 38, 13, 11)) return stone('#a9beb0', '#7f9a90', '#4d6862'); if (v > -6 && v < 34 && Math.abs(a - 33 - (v + 6) * 0.32) < 8) return stone('#93ab9f', '#6d8a81', '#4d6862'); }
+        else {
+          if (oval(a, v, 44, -54, 13, 7)) return stone('#a9beb0', '#7f9a90', '#5b766f');
+          if (v > -52 && v < -4 && Math.abs(a - 42 + (v + 28) * 0.18) < 7.5) return Math.floor(v / 9) % 2 && n > 0.75 ? '#7fae52' : stone('#93ab9f', '#6d8a81', '#4d6862');
+        }
+        if (oval(a, v, 30, -4, 13, 11)) return n > 0.8 && v < -6 ? '#7fae52' : stone('#a9beb0', '#7f9a90', '#5b766f');
+      }
+      if ([0, 1, 2].some(crack) && oval(u, v, 0, 8, 26, 22)) return hurt ? '#fff0b0' : '#ffb03f';
+      if (oval(u, v, 0, 8, 27, 23)) return stone('#93ab9f', '#6d8a81', '#4d6862');
+      if (oval(u, v, -22, 36, 17, 12)) return stone('#a9beb0', '#7f9a90', '#5b766f');
+      if (oval(u, v, 20, 42, 24, 9)) return stone('#93ab9f', '#6d8a81', '#4d6862');
+      if (oval(u, v, -24, 49, 14, 6)) return '#4d6862';
+      return null;
+    }, look);
+  }
+  const boulder = worn => cache[`boulder${worn}`] ||= paint(canvas(30, 28), (i, j) => {
+    const u = i - 14.5, v = j - 13.5, n = noise(i + 5, j + 9);
+    if (!oval(u, v, 0, 0, 12.5 - (n > 0.8 ? 1 : 0), 11.5)) return null;
+    if (worn && Math.abs(u * 0.7 + Math.sin(v * 0.8) * 2.4) < 0.9) return INK;
+    return v < -6 && n > 0.45 ? '#7fae52' : u + v < -7 ? '#b9ccc0' : u + v < 6 ? '#8ba59a' : '#5f7b73';
+  }, '');
+
+  function creature(kind, flip, s, look, big = 1) {
+    big = Math.round(big * 20) / 20;
+    const key = `c${kind}${flip}${s.lit}${/windup|rest|stunned/.test(s.pose) && s.pose}${s.pace}${look}${big}`;
+    if (cache[key]) return cache[key];
+    const n = Math.ceil((kind === 'skywyrm' ? 23 : 22) * Math.max(1, big) * (big > 1 ? 1.03 : 1)) * 2;
+    return cache[key] = paint(canvas(n, n), (i, j) => CREATURE[kind]((i + 0.5 - n / 2) / big * (flip ? -1 : 1), (j + 0.5 - n / 2) / big, s), look);
+  }
+
+  // Areas share the same tiles and swap the colours.
+  const PALETTE = {
+    yard: { '#7d9f86': '#a8a06a', '#789a82': '#a29a64', '#8db096': '#c4bb82', '#698b76': '#8c8454', '#5c7f6d': '#746c48', '#10282b': '#26341f', '#183639': '#33482a', '#2f6660': '#7a5a3a', '#5fa08e': '#c99a5c', '#234f4d': '#5a4030', '#3d7a70': '#9a7448' },
+    deepspine: {},
+    stillwinter: {
+      '#7d9f86': '#c6d5e8', '#789a82': '#bfcfe4', '#8db096': '#e6eef8', '#698b76': '#a9bcd6', '#5c7f6d': '#93a6c6', '#10282b': '#1c2342', '#183639': '#2a3259',
+      '#2f6660': '#8a5a4e', '#5fa08e': '#ffffff', '#234f4d': '#5f3b3c', '#3d7a70': '#c9d8ee', '#2d8fa3': '#7db8e0', '#1d5f72': '#4f83b8', '#7fb09a': '#f4f9ff', '#bff0e6': '#ffffff',
+      '#4f7a4d': '#c33f5c', '#76a45b': '#f7d86c', '#f7d86c': '#8fd0ff', '#fff6c9': '#ffffff'
+    },
+    choir: {
+      '#7d9f86': '#74809f', '#789a82': '#6e7a99', '#8db096': '#8995b3', '#698b76': '#5d6988', '#5c7f6d': '#4a5474', '#10282b': '#171b36', '#183639': '#232a4e',
+      '#2f6660': '#4a5487', '#5fa08e': '#a4aede', '#234f4d': '#333c66', '#3d7a70': '#5f6aa6', '#2d8fa3': '#23788a', '#1d5f72': '#15505f', '#7fb09a': '#a4aede', '#bff0e6': '#9ff0dc',
+      '#4f7a4d': '#2d6f5a', '#76a45b': '#6fc09a', '#f7d86c': '#c08cf5', '#fff6c9': '#f0e0ff'
+    },
+    kilnlands: {
+      '#7d9f86': '#8d6a5e', '#789a82': '#866358', '#8db096': '#a8806c', '#698b76': '#6e4e4a', '#5c7f6d': '#55393c', '#10282b': '#24141c', '#183639': '#38202a',
+      '#2f6660': '#6a3a3a', '#5fa08e': '#d98a5a', '#234f4d': '#472630', '#3d7a70': '#8a4f45', '#4f7a4d': '#3a2830', '#76a45b': '#e8543a', '#f7d86c': '#ff8f3d', '#fff6c9': '#ffe27a'
+    },
+    steppe: {
+      '#7d9f86': '#94bf62', '#789a82': '#8db85c', '#8db096': '#b4d97a', '#698b76': '#76a14e', '#5c7f6d': '#5f8a4a', '#10282b': '#2b5470', '#183639': '#3a6a88',
+      '#2f6660': '#8a6a4a', '#5fa08e': '#d9c08a', '#234f4d': '#674c3a', '#3d7a70': '#a9d070', '#4f7a4d': '#5f9149', '#76a45b': '#ffffff', '#f7d86c': '#9fe0f0', '#fff6c9': '#ffffff'
+    },
+    glass: {
+      '#7d9f86': '#dcb894', '#789a82': '#d6b08c', '#8db096': '#f3d8b4', '#698b76': '#bd9276', '#5c7f6d': '#9a7268', '#10282b': '#3a2750', '#183639': '#54386e',
+      '#2f6660': '#5d8fb5', '#5fa08e': '#e6fbff', '#234f4d': '#3f6590', '#3d7a70': '#9fdcf0', '#2d8fa3': '#54a8c4', '#1d5f72': '#347a9c', '#7fb09a': '#fff0d0', '#bff0e6': '#ffffff',
+      '#4f7a4d': '#8fd9f2', '#76a45b': '#ffffff', '#f7d86c': '#ffc7ec', '#fff6c9': '#ffffff'
+    },
+    odrun: { '#7d9f86': '#6b8a78', '#789a82': '#668573', '#8db096': '#7f9f8a', '#698b76': '#577666', '#5c7f6d': '#48665a' }
+  };
+
+  function room(area) {
+    const { T, COLS, ROWS } = Rules, map = Rules.maps[area], swap = PALETTE[area], c = canvas(COLS * T, ROWS * T), x = c.getContext('2d');
+    const dot = (col, a, b, w = 1, h = 1) => { x.fillStyle = swap[col] || col; x.fillRect(a, b, w, h); };
+    for (let j = 0; j < ROWS; j++) for (let i = 0; i < COLS; i++) {
+      const px = i * T, py = j * T, t = map[j][i], r = noise(i, j);
+      if (t === '#') {
+        const front = map[j + 1] && map[j + 1][i] !== '#';
+        dot('#10282b', px, py, T, T);
+        if (r > 0.5) dot('#183639', px + 3 + r * 6, py + 4, 4, 2);
+        if (front) {
+          dot('#2f6660', px, py + 3, T, 13);
+          dot('#5fa08e', px, py + 3, T, 2);
+          dot('#234f4d', px, py + 12, T, 4);
+          dot('#234f4d', px + 4 + Math.floor(r * 6), py + 5, 1, 7);
+          dot('#234f4d', px, py + 8, 6 + Math.floor(r * 5), 1);
+          // Lit windows in the town, stained glass in the cathedral
+          if (area === 'stillwinter' && i % 2) { dot(INK, px + 5, py + 6, 6, 7); x.fillStyle = '#ffd66b'; x.fillRect(px + 6, py + 7, 4, 5); }
+          if (area === 'choir' && i % 3 === 1) ['#e8476f', '#f7d86c', '#6fdfe0'].forEach((q, n) => { x.fillStyle = q; x.fillRect(px + 5 + n * 2, py + 5, 2, 7); });
+        }
+        if (map[j - 1] && map[j - 1][i] !== '#') dot('#3d7a70', px, py, T, 1);
+      } else if (t === '!') {
+        dot('#e8543a', px, py, T, T);
+        for (let n = 0; n < 4; n++) dot(n % 2 ? '#ffb03f' : '#ff7a35', px + Math.floor(noise(i * 5 + n, j) * 11), py + Math.floor(noise(i, j * 5 + n) * 14), 5, 2);
+        if (map[j - 1][i] !== '!') { dot('#43202a', px, py, T, 4); dot('#8f2f35', px, py + 4, T, 1); }
+        if (map[j][i - 1] !== '!') dot('#8f2f35', px, py, 2, T);
+        if (map[j][i + 1] !== '!') dot('#ffe27a', px + T - 1, py, 1, T);
+      } else if (t === '_') {
+        // Open sky, with the cut edge of the island above it
+        dot('#7ec4e6', px, py, T, T);
+        if (r > 0.6) dot('#a9dcf2', px + 1 + Math.floor(r * 5), py + 6, 9, 3);
+        if (r > 0.75) dot('#d5f0fb', px + 3 + Math.floor(r * 5), py + 5, 6, 2);
+        if (map[j - 1][i] !== '_') { dot('#76a14e', px, py, T, 3); dot('#674c3a', px, py + 3, T, 6); dot('#8a6a4a', px + Math.floor(r * 8), py + 5, 5, 2); dot('#4d382e', px + 2, py + 9, 5 + Math.floor(r * 6), 3); }
+      } else if (t === '~') {
+        dot('#2d8fa3', px, py, T, T);
+        if (map[j - 1][i] !== '~') { dot('#1d5f72', px, py, T, 4); dot('#7fb09a', px, py, T, 1); }
+        if (map[j + 1][i] !== '~') dot('#bff0e6', px, py + T - 1, T, 1);
+        if (map[j][i - 1] !== '~') dot('#1d5f72', px, py, 2, T);
+        if (map[j][i + 1] !== '~') dot('#bff0e6', px + T - 1, py, 1, T);
+      } else {
+        dot((i + j) % 2 ? '#7d9f86' : '#789a82', px, py, T, T);
+        for (let n = 0; n < 5; n++) {
+          const a = noise(i * 9 + n, j * 5), b = noise(j * 7, i * 3 + n);
+          dot(a > 0.5 ? '#8db096' : '#698b76', px + Math.floor(a * 14), py + Math.floor(b * 14), a > 0.7 ? 3 : 2, 1);
+        }
+        if (map[j - 1][i] === '#') dot('#5c7f6d', px, py, T, 4);
+        if (r > 0.965) { // Crystal cluster
+          ['...o.....', '..oyo....', '..oyo.o..', '.owyyooyo', '.owyyowyo', '.owyyowyo', '.owyyowyo', '..oooooo.'].forEach((row, b) =>
+            [...row].forEach((q, a) => q !== '.' && dot({ o: '#1b1524', y: '#f7d86c', w: '#fff6c9' }[q], px + 3 + a, py + 4 + b)));
+        } else if (r < 0.1) { // Moss tuft
+          dot('#4f7a4d', px + 4, py + 7, 7, 3); dot('#76a45b', px + 5, py + 6, 2, 2); dot('#76a45b', px + 8, py + 7, 2, 1);
+        }
+      }
+    }
+    return c;
+  }
+
+  // Artefact icons, drawn like the creatures: a colour for each point from the centre
+  const ARTEFACTS = {
+    staff(u, v) {
+      const a = (u - v) * 0.7071, b = (u + v) * 0.7071;
+      if (oval(a, b, 7, 0, 2.6, 2.6)) return a + b < 6.4 ? '#ffffff' : '#9df3ff';
+      if (oval(a, b, 7, 0, 5, 5) && !oval(a, b, 7.8, 0, 3.8, 3.8) ) return '#f7d86c';
+      return Math.abs(b) < 1.2 && a < 4 && a > -11 ? (Math.floor(a + 20) % 4 ? '#6c57ad' : '#f7d86c') : null;
+    },
+    quickroot(u, v) {
+      if (oval(u, v, 4, -5.5, 3.4, 2) || oval(u, v, -3, -7.5, 2.8, 1.8)) return '#a4e060';
+      if (Math.abs(u) < 0.9 && v < 0 && v > -7) return '#5f8a3c';
+      if (Math.abs(v - 0.5) < 1.2 && Math.abs(u) < 4.6) return '#f4ead2';
+      return oval(u, v, 0, 4.6, 7, 5) ? (u + v < 0 ? '#c98f52' : '#96623a') : null;
+    },
+    totem(u, v) {
+      if (Math.abs(u) > 5.4) return Math.abs(v + 6) < 2 && Math.abs(u) < 9 ? '#c08a52' : null;
+      if (Math.abs(v) > 9.4) return null;
+      if (Math.abs(Math.abs(u) - 2.4) < 1.1 && Math.abs(v + 5.5) < 1.1) return '#9df3ff';
+      if (Math.abs(u) < 3 && Math.abs(v + 1.6) < 0.8) return INK;
+      if (Math.abs(v - 1.4) < 0.8) return '#6b3f2e';
+      return Math.abs(Math.abs(u) - 2.4) < 1.1 && Math.abs(v - 4.6) < 1.1 ? '#f7d86c' : u < -1 ? '#d9a066' : '#a8703e';
+    },
+    horn(u, v) {
+      const d = Math.hypot(u + 2, v + 6), wide = 1.4 + (u + 10) * 0.2;
+      if (oval(u, v, 7.4, -3, 2, 4.6)) return '#7a4a3a';
+      if (v > -5 && Math.abs(d - 9) < wide) return Math.floor(u + 20) % 5 ? '#f4ead2' : '#7fd6b4';
+      return null;
+    },
+    lens(u, v) {
+      if (oval(u, v, 1.5, -2, 5, 5)) return u + v < -2 ? '#f0d6ff' : '#b06be8';
+      if (oval(u, v, 1.5, -2, 7, 7)) return '#f7d86c';
+      return Math.abs(u + v - 0.5) < 1.6 && u < -2 && u > -9 ? '#7a4a3a' : null;
+    },
+    bell(u, v) {
+      if (oval(u, v, 0, 7.6, 2, 1.8)) return '#f7d86c';
+      if (oval(u, v, 0, -8, 2, 1.8)) return '#8571c6';
+      if (Math.abs(v - 5) < 1.3 && Math.abs(u) < 8) return '#8571c6';
+      if (v > -7 && v < 5 && Math.abs(u) < 3.6 + Math.max(0, v + 2) * 0.45) return noise(Math.round(u) + 12, Math.round(v) + 77) > 0.86 ? '#ffffff' : u < -1.5 ? '#4b3b82' : '#2a2050';
+      return null;
+    }
+  };
+  // Weapons that came later and pets are drawn the same way. col is the rarity colour, u runs from grip to tip.
+  const GEAR = {
+    dagger(u, v, col) {
+      if (oval(u, v, -9, 0, 1.6, 1.6)) return '#f7d86c';
+      if (u > -3 && u < -0.6 && Math.abs(v) < 4) return '#f7d86c';
+      if (u <= -3 && u > -9 && Math.abs(v) < 1.3) return Math.floor(u) % 2 ? '#8a5638' : '#6b3f2e';
+      return u >= -0.6 && u < 10 && Math.abs(v) < Math.min(2.4, (10 - u) * 0.6) ? (Math.abs(v) < 0.6 ? '#ffffff' : v < 0 ? col : '#8b7f8f') : null;
+    },
+    crossbow(u, v, col) {
+      if (Math.abs(v) < 0.8 && u > -3 && u < 11) return u > 8 ? '#ffffff' : '#f4ead2';
+      if (Math.abs(v) < 2 && u > -11 && u <= 6) return u < -7 ? '#6b3f2e' : v < 0 ? '#a8703e' : '#8a5638';
+      if (Math.abs(u - 6 + Math.abs(v) * 0.35) < 1.3 && Math.abs(v) < 10) return Math.abs(v) > 8 ? '#f7d86c' : col;
+      return Math.abs(u - 2.4 + (9.5 - Math.abs(v)) * 0.42) < 0.6 && Math.abs(v) < 9.5 ? '#f4ead2' : null;
+    },
+    anchor(u, v, col) {
+      if (oval(u, v, -9.5, 0, 2.6, 2.6)) return oval(u, v, -9.5, 0, 1.2, 1.2) ? null : '#f7d86c';
+      if (Math.abs(u + 5) < 1.1 && Math.abs(v) < 5) return '#8a5638';
+      const d = Math.hypot(u - 0.5, v);
+      if (u > 9 && u < 11.5 && Math.abs(v) < 11.5 - u) return '#ffffff';
+      if (u > 1.5 && Math.abs(d - 8.6) < 1.7) return Math.abs(v) > 6.6 ? '#ffffff' : v < 0 ? col : '#8b7f8f';
+      if (Math.abs(Math.abs(v) - 7.6) < 2.4 - (u < 1.5 ? (1.5 - u) * 0.9 : 9) && u > -1.5) return '#ffffff';
+      return Math.abs(v) < 1.3 && u > -7 && u < 8.6 ? (v < 0 ? col : '#8b7f8f') : null;
+    },
+    rod(u, v, col) {
+      if (oval(u, v, -5, 2.4, 2.4, 2.4)) return oval(u, v, -5, 2.4, 1, 1) ? '#ffffff' : col;
+      if (Math.abs(v) < 1.3 && u > -12 && u < -3) return Math.floor(u) % 3 ? '#8a5638' : '#6b3f2e';
+      if (Math.abs(v + (u + 3) * 0.05) < 0.8 && u >= -3 && u < 11) return '#d9a066';
+      if (Math.abs(u - 10) < 0.6 && v > 0 && v < 5) return '#f4ead2';
+      return Math.abs(Math.hypot(u - 8.8, v - 6) - 1.7) < 0.7 && !(u < 8.5 && v < 6) ? '#c4ccd8' : null;
+    },
+    umbrella(u, v, col) {
+      if (u > 10 && u < 12 && Math.abs(v) < 0.8) return '#f7d86c';
+      const dome = oval(u, v, 1, 0, 9.4, 10) && u > 1.6 + (Math.floor(Math.abs(v) / 3.4) % 2 ? 1.1 : 0);
+      if (dome) return Math.abs(v) < 2 ? '#f4ead2' : Math.abs(v) < 5.6 ? col : '#f4ead2';
+      if (Math.abs(v) < 0.8 && u > -9 && u < 3) return '#c4ccd8';
+      return Math.abs(Math.hypot(u + 9, v - 2.2) - 2.2) < 0.9 && u < -8.6 ? '#8a5638' : null;
+    },
+    concertina(u, v, col) {
+      if (Math.abs(Math.abs(u) - 8) < 1.8 && Math.abs(v) < 6.4) return Math.abs(v) < 1 || Math.abs(Math.abs(v) - 3.4) < 0.8 ? '#f7d86c' : u < 0 ? '#8a5638' : '#6b3f2e';
+      const fold = Math.floor((u + 12) / 1.6) % 2;
+      return Math.abs(u) <= 6.2 && Math.abs(v) < (fold ? 6.2 : 4.8) ? (fold ? col : v < 0 ? '#e8476f' : '#a81f4a') : null;
+    },
+    beehive(u, v, col) {
+      if (oval(u, v, 4, -0.6, 1.7, 1.7)) return INK;
+      if (oval(u, v, 4.2, 0, 7, 6.6)) return Math.abs(u - 0.4) < 0.8 ? col : Math.floor((u + 12) / 2.2) % 2 ? '#f7c948' : u + v < 3 ? '#ffe27a' : '#d9932f';
+      return grip(u, v, '#8a5638', '#6b3f2e');
+    },
+    ball(u, v, col) {
+      if (oval(u, v, 9.6, 0, 1.7, 1.7)) return '#fff0b0';
+      if (u > 7 && u < 9 && Math.abs(v) < 1.6) return col;
+      if (!oval(u, v, 0, 0, 7.8, 7.8)) return null;
+      if (Math.abs(v) < 0.6 || Math.abs(u) < 0.6 || Math.abs(Math.hypot(u, Math.abs(v) - 9.5) - 5.4) < 0.6) return '#43271f';
+      return v < -2.5 ? '#ffb469' : v < 3 ? '#f08a3c' : '#c4632a';
+    }
+  };
+  // The flat pixel grid: pets and artefacts sit upright, weapons lie along the diagonal.
+  const petIcon = (i, j, col) => {
+    const u = i - 11.5, v = j - 12.5;
+    if (oval(u, v, 6.4, 1, 0.9, 1.1)) return INK;
+    if (oval(u, v, -1.5, 0, 7, 5.6) && v < 2.4) return Math.abs(v + 1.4) < 0.6 || Math.abs(u + 1.5) < 0.6 ? '#ff8f3d' : u + v < -5 ? '#c4624a' : '#98423d';
+    if (oval(u, v, 7, 1.6, 3.4, 3)) return '#f0a35e';
+    if (v >= 2.4 && v < 3.6 && Math.abs(u + 1.5) < 7) return col;
+    return (oval(u, v, -5.5, 5.4, 2, 2.2) || oval(u, v, 2.5, 5.4, 2, 2.2) || oval(u, v, -9, 2.6, 1.8, 1)) ? '#c9763f' : null;
+  };
+  // The hatchling is a small Skywyrm with a collar in the colour of its rarity.
+  const wyrmIcon = (i, j, col) => Math.abs(i - 11.5) < 3 && j === 11 ? col : CREATURE.skywyrm((i - 11.5) / 0.52, (j - 10.5) / 0.52, { pose: 'hunt', pace: 0 });
+  const drawn = (type, col) => (i, j) => NEW.ARMOUR[type] ? NEW.ARMOUR[type](i - 11.5, j - 11.5, col) : type === 'pet' ? petIcon(i, j, col) : type === 'wyrm' ? wyrmIcon(i, j, col) : ARTEFACTS[type] ? ARTEFACTS[type](i - 11.5, j - 11.5) : GEAR[type]((i - j) * 0.7071, (i + j - 23) * 0.7071, col);
+  // Ethereals without art of their own glow in the colours of their first tree.
+  const glowing = (at, col) => (i, j) => at(i, j) || (at(i + 2, j) || at(i - 2, j) || at(i, j + 2) || at(i, j - 2) || at(i + 1, j + 1) || at(i - 1, j - 1) || at(i + 1, j - 1) || at(i - 1, j + 1) ? col : (i * 7 + j * 5) % 23 === 0 && (at(i + 4, j) || at(i - 4, j) || at(i, j + 4) || at(i, j - 4)) ? '#ffffff' : null);
+  // Their greys and browns are recast in the element's own dark, middle and light, so no two trees' ethereals look the same.
+  const channels = h => [1, 3, 5].map(n => parseInt(h.slice(n, n + 2), 16));
+  const blend = (a, b, t) => `#${channels(a).map((v, n) => Math.round(v + (channels(b)[n] - v) * t).toString(16).padStart(2, '0')).join('')}`;
+  const REGAL = { Flame: ['#7a1f1a', '#ffd23f'], Plasma: ['#5a1f7a', '#8ff5ff'], Mind: ['#8a2f63', '#fff0c2'], Void: ['#1f1440', '#ff7be0'], Venom: ['#23401f', '#c08cf5'], Thunder: ['#2a2f6e', '#ffffff'], Wave: ['#144a6e', '#ffd6c2'], Earth: ['#4a2a1f', '#ffb469'], Metal: ['#2b3245', '#f7d86c'], Nature: ['#2f4a26', '#ffb8d2'], Gust: ['#2f6e68', '#f7d86c'], Frost: ['#2b3f8a', '#ffffff'] };
+  const regal = (at, element) => {
+    const main = TINT[element], [dark, trim] = REGAL[element];
+    return (i, j) => {
+      const c = at(i, j);
+      if (!c || c === INK) return c;
+      const [r, g, b] = channels(c), light = (r * 0.3 + g * 0.59 + b * 0.11) / 255, spread = Math.max(r, g, b) - Math.min(r, g, b);
+      if (light > 0.78) return blend(main, '#ffffff', 0.75);
+      // The brightest metalwork becomes trim, and everything else keeps its shading.
+      if (spread > 110 && light > 0.55) return trim;
+      return light < 0.42 ? blend(dark, main, light) : blend(dark, main, 0.45 + light * 0.75 > 1 ? 1 : 0.45 + light * 0.75);
+    };
+  };
+  const pixels = type => (i, j) => {
+    const row = ICONS[type][j - 5], p = row && row[i - 5], ink = { L: '#ffffff', l: '#ffd1dc', D: '#8b7f8f', w: '#8a5638', g: '#f7d86c', s: '#f4ead2', o: INK };
+    return ink[p] || null;
+  };
+
+  const artefact = id => cache[`a${id}`] ||= paint(canvas(24, 24), (i, j) => ARTEFACTS[id](i - 11.5, j - 11.5), '');
+
+  const ICONS = {
+    sword: ['..........ooo', '.........oLlo', '........oLlo.', '.......oLlo..', '......oLlo...', '.oo..oLlo....', '.ogooLlo.....', '..ogglo......', '...oggo......', '..owoggo.....', '.owo.ooo.....', 'owo..........', 'oo...........'],
+    hammer: ['.....ooooo...', '....oLLLLlo..', '...oLLllllDo.', '...oLllllDDo.', '...ollllDDDo.', '....oDDDDDo..', '....owooooo..', '...owo.......', '..owo........', '.owo.........', 'owo..........', 'oo...........', '.............'],
+    bow: ['....ooooo....', '..oowwwwLo...', '.owwoooooso..', '.owo....so...', 'owo....s.o...', 'owo...s.LLo..', 'owooosooLlo..', 'owo.s...ooo..', '.owsoo.......', '.osowwo......', '.oL.owwo.....', '..oo.ooo.....', '.............']
+  };
+
+  // Ethereal weapons have their own art. u runs from the grip to the tip, v runs across.
+  const limb = (u, v) => Math.hypot(u + 7, v) - 13;
+  const grip = (u, v, col, dark) => Math.abs(v) < 1.2 && u > -12 && u < 4 ? (Math.floor(u) % 3 ? col : dark) : null;
+  const NEW = EtherealArt({ oval, noise, INK });
+  const ETHEREAL = {
+    ...NEW.HELD,
+    stormcaller(u, v) {
+      if (oval(u, v, -11, 0, 1.9, 1.9)) return '#f7d86c';
+      if (u > -5 && u < -2.6 && Math.abs(v) < 5.2) return Math.abs(v) > 3.6 ? '#fff6c9' : '#f7d86c';
+      const w = v - (Math.floor((u + 3) / 3.6) % 2 ? 1.5 : -1.5), wide = u > 8 ? (13 - u) * 0.55 : 2.7;
+      if (u >= -2.6 && u < 13 && Math.abs(w) < wide) return Math.abs(w) < 0.9 ? '#ffffff' : w < 0 ? '#9df3ff' : '#3fa9e0';
+      return u < -4 ? grip(u, v, '#3b4a8a', '#232c5c') : null;
+    },
+    tidecutter(u, v) {
+      if (oval(u, v, -11, 0, 1.8, 1.8)) return '#ffd6c2';
+      if (oval(u, v, -3.4, 0, 2.2, 5)) return Math.floor(v + 20) % 2 ? '#ff9d86' : '#ffd6c2';
+      const w = v - Math.sin(u * 0.55) * 2.1, wide = u > 6 ? (13 - u) * 0.5 : 3.2;
+      if (u > -2 && u < 13 && Math.abs(w) < wide) return w < -wide + 1.4 ? '#ffffff' : w < 0.6 ? '#6fdfe0' : '#2688ad';
+      return u < -4 ? grip(u, v, '#2d6f8a', '#1d4a66') : null;
+    },
+    aftershock(u, v) {
+      if (u > 2.6 && u < 11 && Math.abs(v) < 8.4 - Math.max(0, u - 9)) {
+        const crack = Math.abs(u - 6.8 - Math.sin(v * 1.4) * 1.7);
+        if (crack < 0.9) return '#fff0b0';
+        if (crack < 1.9) return '#ff8f3d';
+        return u + v * 0.4 > 8 ? '#a89a86' : noise(Math.round(u) + 9, Math.round(v) + 30) > 0.7 ? '#6b5f58' : '#857668';
+      }
+      return oval(u, v, -11.5, 0, 1.7, 1.7) ? '#ff8f3d' : grip(u, v, '#6b3f2e', '#43271f');
+    },
+    grudgeholder(u, v) {
+      if (oval(u, v, 6.6, 0, 1.6, 2.4)) return Math.abs(v) < 0.8 ? '#1b1524' : '#ff4d63';
+      if (u > 3 && u < 10.4 && Math.abs(v) < 7) return Math.abs(Math.abs(v) - 5.2) < 0.8 && Math.abs(u - 6.7) > 2 ? '#f4ead2' : u > 8 ? '#c4ccd8' : u > 5 ? '#8790a3' : '#5a6178';
+      if (Math.abs(v) >= 7 && Math.abs(v) < 11 && Math.abs(u - 6.7) < (11 - Math.abs(v)) * 0.8) return '#e6ebf2';
+      return oval(u, v, -11.5, 0, 1.8, 1.8) ? '#c4ccd8' : grip(u, v, '#a81f4a', '#6e1735');
+    },
+    mosstrous(u, v) {
+      const n = noise(Math.round(u) + 60, Math.round(v) + 60);
+      if (oval(u, v, 11.4, -3.4, 2, 2.6)) return n > 0.7 ? '#ffe9e0' : '#f0657e';
+      if (oval(u, v, 6.4, 8, 3.4, 1.6) || oval(u, v, 6.4, -8, 3.4, 1.6)) return oval(u, v, 6.4, v > 0 ? 8 : -8, 1.6, 0.9) ? '#a8774a' : '#e0bd84';
+      if (u > 2.8 && u < 10.6 && Math.abs(v) < 8) return u > 7 + Math.sin(v * 1.3) * 1.3 ? (n > 0.65 ? '#c9ee82' : '#7fbf4d') : n > 0.6 ? '#6b3f2e' : '#8a5638';
+      if (oval(u, v, -3.6, 3, 2.8, 1.7) || oval(u, v, -7, -2.8, 2.4, 1.5)) return u > -4 ? '#c9ee82' : '#7fbf4d';
+      return grip(u, v, '#8a5638', '#5f8a3c');
+    },
+    galefletcher(u, v) {
+      const d = limb(u, v), a = Math.abs(v);
+      if (Math.abs(v) < 0.8 && u > -6 && u < 11) return u > 8 ? '#f7d86c' : u < -4 ? '#7fd6b4' : '#f4ead2';
+      if (u > -2 && a > 3.5 && a < 12 && d > 1 && d < 1 + (a - 3) * 0.55) return Math.floor(a) % 2 ? '#ffffff' : '#bff0dc';
+      if (u > -2 && a < 11.6 && Math.abs(d) < 1.5) return a < 2.5 ? '#f7d86c' : d > 0 ? '#7fd6b4' : '#3f9c86';
+      return Math.abs(u + 1.2) < 0.6 && a < 11 ? '#f4ead2' : null;
+    },
+    frostmark(u, v) {
+      const d = limb(u, v), a = Math.abs(v);
+      if (a < 0.8 && u > -6 && u < 11) return u > 8 ? '#ffffff' : '#b9a6ff';
+      if (u > -2 && a > 1.5 && a < 11.5 && d > 1 && d < 4.2 - Math.abs((a % 3.6) - 1.8) * 2) return '#ffffff';
+      if (u > -2 && a < 11.6 && Math.abs(d) < 1.6) return d > 0.3 ? '#d6f1ff' : a % 3 < 1 ? '#ffffff' : '#7f9cf0';
+      return Math.abs(u + 1.2) < 0.6 && a < 11 ? '#d6f1ff' : null;
+    },
+    emberedge(u, v) {
+      if (oval(u, v, -11, 0, 1.9, 1.9)) return '#ffd23f';
+      if (u > -5 && u < -2.4 && Math.abs(v) < 5.6 - Math.abs(u + 3.6)) return Math.abs(v) > 3.4 ? '#ffd23f' : '#7a1f1a';
+      const w = v - Math.sin(u * 1.1) * 1.1, wide = u > 7 ? (13 - u) * 0.55 : 3.1;
+      if (u >= -2.4 && u < 13 && Math.abs(w) < wide) return Math.abs(w) < 0.9 ? '#fff0b0' : Math.abs(w) < 2 ? '#ffb03f' : '#e8543a';
+      return u < -4 ? grip(u, v, '#7a1f1a', '#4a1216') : null;
+    },
+    duskblade(u, v) {
+      if (oval(u, v, -11, 0, 1.8, 1.8)) return '#ff7be0';
+      if (oval(u, v, -3.6, 0, 2.6, 5.4) && !oval(u, v, -1.4, 0, 2.6, 3.4)) return '#c08cf5';
+      const w = v - (u * u) * 0.018 + 0.8, wide = u > 6 ? (13 - u) * 0.5 : 3.1;
+      if (u >= -3.4 && u < 13 && Math.abs(w) < wide) return w < -wide + 1.3 ? '#f0d6ff' : (Math.round(u) * 7 + Math.round(v) * 3) % 11 === 0 ? '#ffffff' : w < 0.6 ? '#7a4fd0' : '#3a2470';
+      return u < -4 ? grip(u, v, '#3a2470', '#1f1440') : null;
+    },
+    winterguard(u, v) {
+      if (oval(u, v, -11, 0, 1.9, 1.9)) return '#ffffff';
+      if (u > -5 && u < -2.2 && Math.abs(v) < 6.2 && Math.abs(v) > (u + 2.2) * 1.4) return Math.abs(v) > 4.4 ? '#ffffff' : '#7f9cf0';
+      const a = Math.abs(v), wide = u > 8 ? (13 - u) * 0.8 : 2.4 + ((u + 24) % 3.4) * 0.6;
+      if (u >= -2.4 && u < 13 && a < wide) return a < 0.7 ? '#ffffff' : v < 0 ? '#d6f1ff' : a > wide - 1.2 ? '#4f6fd0' : '#a9c8ff';
+      return u < -4 ? grip(u, v, '#4f6fd0', '#2b3f8a') : null;
+    },
+    mirrorblade(u, v) {
+      if (oval(u, v, -11, 0, 1.8, 1.8)) return '#fff0c2';
+      if (oval(u, v, -3.4, 0, 2.4, 2.4)) return oval(u, v, -3.4, 0, 1.1, 1.1) ? '#ffffff' : '#ff7d9b';
+      if (u > -4.6 && u < -2.4 && Math.abs(v) < 5.4) return '#fff0c2';
+      const a = Math.abs(Math.abs(v) - 2.5), wide = u > 9 ? (13 - u) * 0.45 : 1.7;
+      if (u >= -2.4 && u < 13 && a < wide) return Math.abs(v) > 2.5 ? (v < 0 ? '#ffffff' : '#c4527f') : '#ffb8d2';
+      return u < -4 ? grip(u, v, '#c4527f', '#8a2f63') : null;
+    },
+    skybreaker(u, v) {
+      const a = Math.abs(v);
+      if (u > 3 && u < 11 && a < 8.6 && a > 0) {
+        const jag = Math.abs(u - 7 - (Math.floor((v + 20) / 2.4) % 2 ? 1.1 : -1.1));
+        return jag < 0.9 ? '#ffffff' : a > 6.8 ? '#ffe45c' : u > 8.4 ? '#7f9cf0' : u > 5 ? '#4a5fc0' : '#2a2f6e';
+      }
+      if (a < 1.4 && u >= 11 && u < 13) return '#ffe45c';
+      return oval(u, v, -11.5, 0, 1.8, 1.8) ? '#ffe45c' : grip(u, v, '#4a5fc0', '#2a2f6e');
+    },
+    emberforge(u, v) {
+      const a = Math.abs(v);
+      if (u > 2.4 && u < 11.4 && a < 7 + (u - 7) * 0.3) return a < 1.2 ? '#fff0b0' : a < 2.4 ? '#ffb03f' : (Math.round(u) + Math.round(v) * 2) % 7 === 0 ? '#ff8f3d' : u > 9 ? '#8b5a5a' : u > 5 ? '#5a3a40' : '#3a2530';
+      if (oval(u, v, 1.8, 0, 1.6, 3)) return '#ffd23f';
+      return oval(u, v, -11.5, 0, 1.8, 1.8) ? '#ff8f3d' : grip(u, v, '#8a4a2f', '#4a2420');
+    },
+    worldweight(u, v) {
+      const d = Math.hypot(u - 6, v);
+      if (d < 5.6) return Math.hypot(u - 7.6, v + 1.8) < 1.4 ? '#c9a8f5' : Math.hypot(u - 4.4, v - 2) < 1.6 || Math.hypot(u - 8, v - 2.8) < 1 ? '#5a3a9a' : u - v > 8 ? '#f0d6ff' : u - v > 3 ? '#a87be8' : '#7a4fd0';
+      // A tilted ring
+      const r = Math.hypot((u - 6) * 1.9, v);
+      if (r > 7.4 && r < 9.8) return v < 0 ? '#ff7be0' : '#c4527f';
+      return oval(u, v, -11.5, 0, 1.8, 1.8) ? '#ff7be0' : grip(u, v, '#5a3a9a', '#2a1a50');
+    },
+    starfall(u, v) {
+      const d = limb(u, v), a = Math.abs(v);
+      if (Math.abs(u - 9) + a < 3 || (Math.abs(u - 9) < 0.7 && a < 4)) return a < 1 ? '#ffffff' : '#ffd6f5';
+      if (a < 0.8 && u > -6 && u < 9) return '#8ff5ff';
+      if (Math.hypot(u - 0.5, a - 10.6) < 1.8) return '#8ff5ff';
+      if (u > -2 && a < 11.6 && Math.abs(d) < 1.7) return (Math.round(a) + 1) % 4 === 0 ? '#ffffff' : d > 0.2 ? '#ff7be0' : '#8a3fb0';
+      return Math.abs(u + 1.2) < 0.6 && a < 11 ? '#ffd6f5' : null;
+    },
+    sunpiercer(u, v) {
+      const d = limb(u, v), a = Math.abs(v);
+      if (a < 0.8 && u > -6 && u < 12) return u > 8 ? '#ffffff' : '#ffd23f';
+      if (oval(u, v, 6, 0, 2.6, 2.6)) return '#fff0b0';
+      if (u > -2 && a > 2 && a < 11 && d > 1 && d < 3.8 && Math.floor(a) % 3 === 0) return '#ffd23f';
+      if (u > -2 && a < 11.6 && Math.abs(d) < 1.7) return d > 0.3 ? '#ffb03f' : '#e8543a';
+      return Math.abs(u + 1.2) < 0.6 && a < 11 ? '#fff0b0' : null;
+    },
+    wildwood(u, v) {
+      const d = limb(u, v), a = Math.abs(v);
+      if (a < 0.8 && u > -6 && u < 11) return u > 8 ? '#c9ee82' : '#e0bd84';
+      if (oval(u, a, 5, 4.6, 1.9, 1.3) || oval(u, a, 2.6, 8.6, 1.9, 1.4)) return v < 0 ? '#c9ee82' : '#7fbf4d';
+      if (oval(u, v, 8, 2.6, 1.5, 1.5)) return '#ffb8d2';
+      if (u > -2 && a < 11.6 && Math.abs(d) < 1.6) return d > 0.2 ? '#a8703e' : '#6b3f2e';
+      return Math.abs(u + 1.2) < 0.6 && a < 11 ? '#a4e060' : null;
+    },
+    farseer(u, v) {
+      const d = limb(u, v), a = Math.abs(v);
+      if (oval(u, v, 5.6, 0, 2.9, 3.6)) return oval(u, v, 6, 0, 1.1, 1.4) ? '#1b1524' : oval(u, v, 5.8, 0, 2, 2.2) ? '#ff7d9b' : '#ffffff';
+      if (a < 0.8 && u > -6 && u < 3) return '#fff0c2';
+      if (Math.hypot(u - 0.2, a - 10.8) < 1.6) return '#fff0c2';
+      if (u > -2 && a < 11.6 && Math.abs(d) < 1.6) return d > 0.3 ? '#ffd1e0' : a % 4 < 1 ? '#fff0c2' : '#c4527f';
+      return Math.abs(u + 1.2) < 0.6 && a < 11 ? '#ffffff' : null;
+    }
+  };
+
+  // Small symbols for each element, shown under weapons in the hotbar.
+  const TINT = { Flame: '#ff8f3d', Plasma: '#ff7be0', Mind: '#ffb8d2', Void: '#c08cf5', Venom: '#b7e04a', Thunder: '#ffe45c', Wave: '#6fdfe0', Earth: '#e0a368', Metal: '#c4ccd8', Nature: '#a4e060', Gust: '#c5f5e2', Frost: '#a9c8ff' };
+  const SYMBOLS = {
+    Flame: ['...x...', '..xx...', '..xxx..', '.xxxxx.', '.xx.xx.', '.x...x.', '..xxx..'],
+    Plasma: ['.x...x.', '..xxx..', '.xx.xx.', 'xx...xx', '.xx.xx.', '..xxx..', '.x...x.'],
+    Mind: ['.xx.xx.', 'xxxxxxx', 'xxxxxxx', 'xxxxxxx', '.xxxxx.', '..xxx..', '...x...'],
+    Void: ['..xxx..', '.x...x.', 'x..x..x', 'x.xxx.x', 'x..x..x', '.x...x.', '..xxx..'],
+    Venom: ['.xxxxx.', 'xxxxxxx', 'x..x..x', 'xxxxxxx', '.xx.xx.', '..xxx..', '..x.x..'],
+    Thunder: ['....xx.', '...xx..', '..xx...', '.xxxxx.', '...xx..', '..xx...', '.xx....'],
+    Wave: ['...x...', '...x...', '..xxx..', '.xxxxx.', '.xxxxx.', '.xxxxx.', '..xxx..'],
+    Earth: ['.......', '...x...', '..xxx..', '..xxxx.', '.xxxxx.', 'xxxxxxx', 'xxxxxxx'],
+    Metal: ['xxx.xxx', 'xxxxxxx', 'xxxxxxx', 'xxxxxxx', '.xxxxx.', '..xxx..', '...x...'],
+    Nature: ['....xxx', '..xxxxx', '.xxxx.x', '.xxx.xx', '.xx.xx.', '.x.xx..', 'x......'],
+    Gust: ['..xxx..', '.....x.', 'xxxxx..', '.......', 'xxxxxx.', '......x', '...xxx.'],
+    Frost: ['...x...', '.x.x.x.', '..xxx..', 'xxxxxxx', '..xxx..', '.x.x.x.', '...x...']
+  };
+  function symbol(element) {
+    const key = `s${element}`;
+    return cache[key] ||= paint(canvas(11, 11), (i, j) => (SYMBOLS[element][j - 2] || '')[i - 2] === 'x' ? TINT[element] : null, '');
+  }
+
+  // Badges for everything that can happen to a mob or the player. x is the main colour, w is white, d is a darker shade.
+  const BADGE = {
+    soaked: ['#6fd8ec', '....x....|...xxx...|...xxx...|..xxxxx..|.xxxxxxx.|.xwxxxxx.|.xwwxxxx.|..xxxxx..|...xxx...'],
+    chilled: ['#bfe6ff', '....x....|.x..x..x.|..x.x.x..|...xxx...|xxxxwxxxx|...xxx...|..x.x.x..|.x..x..x.|....x....'],
+    tangled: ['#a4e060', '.......xx|..x..xxx.|...xxx...|xx..x..xx|.xxxxxxx.|....x....|..xxx..x.|.x..xxx..|x.....xx.'],
+    burning: ['#ff8f3d', '....x....|...xx....|...xxx.x.|.x.xxxxx.|.xxxxxxx.|xxxxwxxxx|xxxwwwxxx|.xxwwwxx.|..xxxxx..'],
+    poisoned: ['#b7e04a', '..xxxxx..|.xxxxxxx.|xxxxxxxxx|x...x...x|x...x...x|xxxx.xxxx|.xxxxxxx.|..x.x.x..|..x.x.x..'],
+    withered: ['#d9a3ff', '..xxxxx..|.x.....x.|x...x...x|x..xwx..x|x..xwx..x|.x..x..x.|..xxxxx..|....x....|...xxx...'],
+    stunned: ['#f7d86c', '....x....|....x....|...xxx...|xxxxxxxxx|.xxxwxxx.|..xxxxx..|..xxxxx..|.xxx.xxx.|.x.....x.'],
+    broken: ['#e9ddc2', 'xxx..xxxx|xxxx.xxxx|xxx..xxxx|xxxx..xxx|xxx..xxxx|.xxx..xx.|.xx..xxx.|..xx..x..|....x....'],
+    snuffed: ['#b9c7cc', '...x.....|....x....|...x.....|....x....|.........|...xxx...|...xwx...|...xwx...|..xxxxx..'],
+    warded: ['#ff9fd0', 'xxxxxxxxx|xwwwxxxxx|xwxxxxxxx|xwxxxxxxx|xxxxxxxxx|.xxxxxxx.|.xxxxxxx.|..xxxxx..|....x....'],
+    still: ['#d6f1ff', '.........|..xxxxx..|.x.....x.|x..xxx..x|x..xwx..x|x..xxx..x|.x.....x.|..xxxxx..|.........'],
+    charge: ['#9df3ff', '.....xx..|....xx...|...xx....|..xxxxxx.|.....xx..|....xx...|...xx....|..xx.....|..x......'],
+    arrow: ['#f4ead2', '.....xxxx|......xxx|.....xxxx|....xx..x|...xx....|x.xx.....|xxx......|.xxx.....|..xx.....'],
+    mana: ['#c08cf5', '....x....|...xxx...|..xxxxx..|.xxwxxxx.|xxwxxxxxx|.xxxxxxx.|..xxxxx..|...xxx...|....x....'],
+    haste: ['#7fd6b4', '.........|x...x....|xx..xx...|.xx..xx..|..xx..xx.|.xx..xx..|xx..xx...|x...x....|.........'],
+    guard: ['#7fc4ff', 'xxxxxxxxx|xwwwxxxxx|xwxxxxxxx|xwxxxxxxx|xxxxxxxxx|.xxxxxxx.|.xxxxxxx.|..xxxxx..|....x....'],
+    might: ['#ff7d9b', '.......xx|......xxx|.....xxx.|x...xxx..|xx.xxx...|.xxxx....|..xxx....|.xx.xx...|xx...x...'],
+    fused: ['#ff9ff0', '....x....|.x..x..x.|..xxxxx..|..xwwwx..|xxxwwwxxx|..xwwwx..|..xxxxx..|.x..x..x.|....x....'],
+    barrier: ['#ffe9a8', '..xxxxx..|.x.....x.|x..ww...x|x.ww....x|x.w.....x|x.......x|x.......x|.x.....x.|..xxxxx..'],
+    swap: ['#f7d86c', '..x......|.xx......|xxxxxxxx.|.xx......|..x...x..|......xx.|.xxxxxxxx|......xx.|......x..'],
+    breath: ['#7fc4ff', '...xxx...|......x..|xxxxxx...|.........|xxxxxxxx.|........x|......xx.|xxxx.....|....x....'],
+    target: ['#f4ead2', '....x....|..xxxxx..|.x..x..x.|.x.....x.|xxx.x.xxx|.x.....x.|.x..x..x.|..xxxxx..|....x....'],
+    heal: ['#a9e36b', '...xxx...|...xxx...|...xxx...|xxxxxxxxx|xxxxxxxxx|xxxxxxxxx|...xxx...|...xxx...|...xxx...'],
+    worn: ['#ff7d9b', '......xx.|.....xxx.|....xxx..|...x.....|.....x...|..xxx....|.xxx.....|xxx......|xx.......'],
+    bag: ['#e0a368', '...xxx...|..x...x..|.xxxxxxx.|xxxxxxxxx|xxxwwwxxx|xxxwxwxxx|xxxwwwxxx|xxxxxxxxx|.xxxxxxx.'],
+    recharge: ['#ff8f3d', '..xxxxx..|.xx...xx.|xx.....xx|xx.......|xx....x..|xx...xxx.|.xx.xxxxx|..x...x..|......x..'],
+    flare: ['#ffb03f', '....x....|...xxx...|...xwx...|....x....|.x.....x.|xxx...xxx|xwx...xwx|.x.....x.|.........'],
+    lantern: ['#ffb03f', '...xxx...|....x....|..xxxxx..|.xxwwwxx.|.xwwwwwx.|.xwwwwwx.|.xxwwwxx.|..xxxxx..|...xxx...'],
+    spores: ['#c9ee82', '..xxx....|.xxxxx...|.xxwxx.x.|..xxx.xxx|.......x.|..x......|.xxx..xx.|..x..xxxx|......xx.'],
+    ripple: ['#f7d86c', '..xxxxx..|.x.....x.|x..xxx..x|x.x...x.x|x.x.w.x.x|x.x...x.x|x..xxx..x|.x.....x.|..xxxxx..'],
+    darts: ['#7fd6d2', '......xxx|....xxxxx|...xxwxx.|..xxwxxx.|..xwxxx..|..wxxx...|.w.......|w........|.........'],
+    swoop: ['#a9c8ff', '...xxx...|...xxx...|...xxx...|...xxx...|xxxxxxxxx|.xxxxxxx.|..xxxxx..|...xxx...|....x....'],
+    double: ['#f7d86c', '..xxx....|.xxwxx...|xxwxxxx..|xxwxx.xx.|xxwx.xxxx|.xxx.xwxx|..xx.xwxx|.....xxxx|......xx.']
+  };
+  Object.assign(BADGE, {
+    trait_frenzied: ['#ff7d9b', 'x.......x|xx.....xx|.xx...xx.|..x...x..|.........|.xx...xx.|.xx...xx.|.........|xxxxxxxxx'],
+    trait_ironhide: ['#c4ccd8', 'xxxxxxxxx|xwx.x.xwx|xxxxxxxxx|x.......x|x.xx.xx.x|x.......x|xxxxxxxxx|xwx.x.xwx|xxxxxxxxx'],
+    trait_mending: BADGE.heal, trait_stormcalled: BADGE.charge, trait_warding: BADGE.warded
+  });
+  BADGE.cinder = BADGE.burning; BADGE.interest = BADGE.heal; BADGE.frostbite = BADGE.chilled; BADGE.lurch = BADGE.haste;
+  Object.assign(BADGE, {
+    air: ['#9fe0f0', '.........|xx.....xx|xxx...xxx|xxxx.xxxx|.xxxwxxx.|..xxwxx..|...xwx...|....x....|.........'],
+    chorus: ['#ffd9a0', '...x....x|...xx...x|...x.x..x|...x..x.x|...x...xx|.xxx....x|xxxx..xxx|.xx..xxxx|......xx.'],
+    feedback: ['#e58b5c', 'x.......x|.x..x..x.|..x.x.x..|.........|...xxx...|..xxwxx..|..xwwwx..|..xxwxx..|...xxx...'],
+    shell: ['#f7d86c', '....x....|...xxx...|..xxwxx..|.xxwwxxx.|xxxwxxxxx|.xxxxxxx.|..xxxxx..|...xxx...|....x....'],
+    unarmoured: ['#f7d86c', 'x...x...x|.x..x..x.|...xxx...|..xxwxx..|xxxwwwxxx|..xxwxx..|...xxx...|.x..x..x.|x...x...x']
+  });
+  Object.assign(BADGE, {
+    linked: ['#a4e060', '.xx......|x..x.....|x..x.....|.xxxx....|...xwx...|....xxxx.|.....x..x|.....x..x|......xx.'],
+    veil: ['#d9a3ff', '...xxx...|..xxxxx..|.xxxxxxx.|.xwxxxwx.|.xwxxxwx.|.xxxxxxx.|.xxxxxxx.|.xxxxxxx.|.x.x.x.x.'],
+    focus: ['#ffb469', 'x...x...x|.x..x..x.|.........|..xxxxx..|xx.xwx.xx|..xxxxx..|.........|.x..x..x.|x...x...x']
+  });
+  BADGE.gale = BADGE.haste; BADGE.circle = BADGE.swoop; BADGE.refract = BADGE.swap;
+  function badge(id) {
+    const [col, rows] = BADGE[id], map = rows.split('|');
+    return cache[`b${id}`] ||= paint(canvas(13, 13), (i, j) => ({ x: col, w: '#ffffff' })[(map[j - 2] || '')[i - 2]] || null, '');
+  }
+  const badgeTint = id => BADGE[id][0];
+
+  // Food that mobs drop
+  const FOOD = {
+    roll: (u, v) => !oval(u, v, 0, 1, 7, 4.6) ? null : Math.abs(u + v * 0.6 + 2.5) < 0.7 || Math.abs(u + v * 0.6 - 2) < 0.7 ? '#ffe0a3' : v < 0 ? '#e0a356' : '#b87333',
+    tart: (u, v) => oval(u, v, -2.4, -1.5, 2, 1.8) || oval(u, v, 2, -2, 2, 1.8) ? '#8571ff' : oval(u, v, 0, -0.4, 6, 3.2) ? '#d8325f' : v > 0 && v < 5 && Math.abs(u) < 7 - v * 0.5 ? (Math.floor(u + 20) % 3 ? '#e0a356' : '#b87333') : null,
+    lunch: (u, v) => oval(u, v, -2.4, -5, 2.6, 1.6) || oval(u, v, 2.4, -5, 2.6, 1.6) ? '#f4ead2' : Math.abs(u) < 1.4 && v > -5 && v < -1.5 ? '#cfc0a4' : oval(u, v, 0, 2, 7, 5) ? ((Math.floor((u + 30) / 3) + Math.floor((v + 30) / 3)) % 2 ? '#e8476f' : '#ffd6e2') : null
+  };
+  // Adds what makes an ethereal pet its own: a tower, a mane of fire, a halo of sunlight.
+  const dressed = (id, at, where) => (i, j) => { const [x, y] = where(i, j); return NEW.OVER[id]?.(x, y) || at(i, j) || NEW.UNDER[id]?.(x, y) || null; };
+  // Pets as they look in the world. An ethereal pet is recast in its element's colours.
+  function pet(it, face, hot, step) {
+    const own = Items.isEthereal(it) && DATA.trees[it.trees[0].id].element, first = own && it.trees[0].id, wyrm = it.type === 'wyrm', turn = wyrm ? Math.cos(face) < 0 : Math.round(face / (Math.PI / 8)) & 15;
+    const key = `pet${it.type}${own}${first}${turn}${hot}${step}`;
+    if (cache[key]) return cache[key];
+    const base = wyrm ? creature('skywyrm', turn, { lit: true, pose: 'hunt', pace: step }, '', 0.6) : tortoise(face, hot ? 2 : 1, step, 'young');
+    if (!own) return cache[key] = base;
+    const n = base.width, data = base.getContext('2d').getImageData(0, 0, n, n).data;
+    const at = (i, j) => { const k = (j * n + i) * 4; return data[k + 3] < 128 ? null : `#${[0, 1, 2].map(o => data[k + o].toString(16).padStart(2, '0')).join('')}`; };
+    return cache[key] = paint(canvas(n, n), dressed(it.trees[0].id, regal(at, own), (i, j) => [i - n / 2 + 0.5, j - n / 2 + 0.5]), '');
+  }
+
+  const food = id => cache[`f${id}`] ||= paint(canvas(18, 16), (i, j) => FOOD[id](i - 8.5, j - 7.5), '');
+
+  // Weapon metal takes the colour of the item's rarity.
+  function icon(it) {
+    const { type, rarity } = it, own = Items.isEthereal(it) && it.trees[0].id, key = `i${type}${rarity}${own}${own ? DATA.trees[own].element : ''}`;
+    if (cache[key]) return cache[key];
+    const col = DATA.rarities[rarity].colour, big = canvas(24, 24);
+    if (own && ETHEREAL[own]) return cache[key] = paint(big, (i, j) => NEW.HELD[own] ? ETHEREAL[own]((i - j) * 0.78 + 2.4, (i + j - 23) * 0.78) : ETHEREAL[own]((i - j) * 0.7071, (i + j - 23) * 0.7071), '');
+    const upright = own && (NEW.UPRIGHT[own] || NEW.UPRIGHT[type]);
+    if (upright) return cache[key] = paint(big, (i, j) => upright(i - 11.5, j - 11.5), '');
+    if (own && (type === 'pet' || type === 'wyrm')) { const down = type === 'pet' ? 3 : 0, base = regal(drawn(type, col), DATA.trees[own].element), at = (i, j) => base(i, j - down); return cache[key] = paint(big, dressed(own, at, (i, j) => type === 'pet' ? [(i - 10) / 1.25, (j - 14.5) / 1.25] : [(i - 11.5) / 1.02, (j - 11.5) / 1.02]), ''); }
+    if (own) return cache[key] = paint(big, glowing(regal(ICONS[type] ? pixels(type) : drawn(type, col), DATA.trees[own].element), TINT[DATA.trees[own].element]), '');
+    if (!ICONS[type]) return cache[key] = paint(big, drawn(type, col), '');
+    const c = canvas(13, 13), x = c.getContext('2d');
+    const ink = { o: '#1b1524', L: '#ffffff', l: col, D: '#8b7f8f', w: '#8a5638', g: '#f7d86c', s: '#f4ead2' };
+    ICONS[type].forEach((row, j) => [...row].forEach((p, i) => { if (ink[p]) { x.fillStyle = ink[p]; x.fillRect(i, j, 1, 1); } }));
+    return cache[key] = c;
+  }
+
+  return { badge, badgeTint, food, artefact, TINT, symbol, hero, pet, tortoise, creature, odrun, boulder, room, noise, icon };
+})();

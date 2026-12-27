@@ -1,0 +1,1826 @@
+// Browser side: input, drawing, sound, interface and saving.
+{
+  const $ = id => document.getElementById(id);
+  const view = $('view'), ctx = view.getContext('2d');
+  let W = view.width, H = view.height;
+  const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const { T, COLS, ROWS } = Rules, KEY = 'pixelrifts-save';
+
+  // ---------- Saving ----------
+  const readStore = () => { try { return Rules.readSave(JSON.parse(localStorage.getItem(KEY))); } catch { return null; } };
+  // Runs are kept apart, so nothing that happens in one can touch the main save.
+  const RUN = 'pixelrifts-run', BEST = 'pixelrifts-best';
+  const writeStore = () => { if (game.yard) return; try { localStorage.setItem(game.run ? RUN : KEY, JSON.stringify(Rules.toSave(game))); } catch {} };
+  const readKey = key => { try { return JSON.parse(localStorage.getItem(key)); } catch { return null; } };
+  let game = Rules.create(readStore(), Date.now() >>> 0);
+  let running = false, resetArmed = false;
+
+  // ---------- Input ----------
+  const keys = new Set(), mouse = { x: W / 2, y: H / 2 }, stick = { x: 0, y: 0 };
+  let casting = null, usingMouse = false;
+  let attack = false, dash = false, aimMouse = false;
+  const holding = new Set(); // Whatever is holding attack down: keys, the mouse or the touch button
+  const MOVE = { KeyW: [0, -1], ArrowUp: [0, -1], KeyS: [0, 1], ArrowDown: [0, 1], KeyA: [-1, 0], ArrowLeft: [-1, 0], KeyD: [1, 0], ArrowRight: [1, 0] };
+
+  addEventListener('keydown', e => {
+    if (/^(INPUT|SELECT)$/.test(e.target.tagName) || document.querySelector('dialog[open]') || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.code === 'KeyM' && !e.repeat) { muted = !muted; return; }
+    if (game.yard && /^Key[IGL]$/.test(e.code)) return;
+    if (e.code === 'KeyL' && !e.repeat) { openAlmanac(); return; }
+    if (e.code === 'KeyI' && !e.repeat) { openGear(); return; }
+    if (e.code === 'KeyG' && !e.repeat) { openGallery(); return; }
+    if (e.code === 'KeyP' && !e.repeat) { running ? pause() : start(); return; }
+    if (/^(Digit|Numpad)[1-9]$/.test(e.code) && !$('choices').hidden && (game.event || game.run?.choose)) { if (!e.repeat) choose(e.code.at(-1) - 1); return; }
+    if (!running) return;
+    if (MOVE[e.code]) keys.add(e.code);
+    if (!e.repeat) {
+      if (e.code === 'KeyJ' || e.code === 'Space') { attack = true; holding.add(e.code); aimMouse = usingMouse = false; }
+      if (e.code === 'KeyK' || e.key === 'Shift') dash = true;
+      if (e.code === 'KeyE') buyNext();
+      if (/^(Digit|Numpad)[1-7]$/.test(e.code)) useSlot(e.code.at(-1) - 1);
+      if (e.code === 'KeyQ') cycle(1);
+    }
+    if (MOVE[e.code] || e.code === 'Space') e.preventDefault();
+  });
+  addEventListener('keyup', e => { keys.delete(e.code); holding.delete(e.code); });
+  for (const end of ['pointerup', 'pointercancel']) addEventListener(end, e => holding.delete(e.pointerId));
+  addEventListener('blur', () => running && pause());
+  document.addEventListener('visibilitychange', () => document.hidden && running && pause());
+
+  const track = e => {
+    usingMouse = e.pointerType === 'mouse';
+    const r = view.getBoundingClientRect();
+    mouse.x = (e.clientX - r.left) / r.width * W;
+    mouse.y = (e.clientY - r.top) / r.height * H;
+  };
+  view.addEventListener('pointermove', track);
+  view.addEventListener('pointerdown', e => {
+    if (!running) return;
+    track(e);
+    if (e.button === 2) dash = true; else { attack = true; holding.add(e.pointerId); aimMouse = e.pointerType === 'mouse'; }
+  });
+  const cycle = way => { const all = game.slots.length; for (let n = 1; n < all; n++) if (Rules.swap(game, (game.held + way * n + all) % all)) return; };
+  // Weapons come to hand, everything else goes off on the spot.
+  const useSlot = i => { const it = Items.find(game, game.slots[i]); if (Items.isWeapon(it)) Rules.swap(game, i); else if (it) casting = i; };
+  let wheelAt = 0;
+  view.addEventListener('wheel', e => {
+    if (!running) return;
+    e.preventDefault();
+    if (e.timeStamp - wheelAt > 160 && Math.abs(e.deltaY) > 3) { wheelAt = e.timeStamp; cycle(Math.sign(e.deltaY)); }
+  }, { passive: false });
+  view.addEventListener('contextmenu', e => e.preventDefault());
+
+  // Sideways there is no room below the game, so the pad moves on top of it, under the pause screen.
+  const sideways = matchMedia('(pointer:coarse) and (orientation:landscape)');
+  const placePad = () => { sideways.matches ? $('cover').before($('pad')) : $('nav').after($('pad')); dropStick(); };
+  sideways.addEventListener('change', placePad);
+  const nub = $('stick').firstElementChild;
+  const moveStick = e => {
+    const r = $('stick').getBoundingClientRect();
+    let x = (e.clientX - r.left - r.width / 2) / 42, y = (e.clientY - r.top - r.height / 2) / 42;
+    const n = Math.max(1, Math.hypot(x, y));
+    stick.x = x / n; stick.y = y / n;
+    nub.style.transform = `translate(${stick.x * 32}px,${stick.y * 32}px)`;
+  };
+  const dropStick = () => { stick.x = stick.y = 0; nub.style.transform = ''; };
+  $('stick').addEventListener('pointerdown', e => { $('stick').setPointerCapture(e.pointerId); moveStick(e); });
+  $('stick').addEventListener('pointermove', e => $('stick').hasPointerCapture(e.pointerId) && moveStick(e));
+  $('stick').addEventListener('pointerup', dropStick);
+  $('stick').addEventListener('pointercancel', dropStick);
+  placePad();
+  $('hitBtn').addEventListener('pointerdown', e => { attack = true; holding.add(e.pointerId); aimMouse = false; });
+  $('dashBtn').addEventListener('pointerdown', () => { dash = true; });
+
+  function readInput() {
+    let x = stick.x, y = stick.y;
+    for (const k of keys) { x += MOVE[k][0]; y += MOVE[k][1]; }
+    const input = { x, y, attack, dash, hold: holding.size > 0, aim: null };
+    if (aimMouse) input.aim = Math.atan2(mouse.y + cam.y - game.player.y, mouse.x + cam.x - game.player.x);
+    if (casting !== null) { input.cast = casting; input.castAim = usingMouse ? Math.atan2(mouse.y + cam.y - game.player.y, mouse.x + cam.x - game.player.x) : null; }
+    attack = dash = false; casting = null;
+    return input;
+  }
+
+  // ---------- Sound ----------
+  let audio = null, muted = false;
+  function tone(from, to, time, type = 'square', vol = 0.05) {
+    if (!audio || muted) return;
+    const o = audio.createOscillator(), g = audio.createGain(), t = audio.currentTime;
+    o.type = type;
+    o.frequency.setValueAtTime(from, t);
+    o.frequency.exponentialRampToValueAtTime(to, t + time);
+    g.gain.setValueAtTime(vol, t);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + time);
+    o.connect(g).connect(audio.destination);
+    o.start(t); o.stop(t + time);
+  }
+  const SOUND = {
+    swing: e => e.heavy ? tone(200, 70, 0.22, 'triangle', 0.07) : tone(420, 180, 0.07, 'triangle', 0.05),
+    note: e => { const n = [262, 294, 330, 392, 440, 523, 587][e.tempo] || 262; tone(n, n, 0.22, 'sawtooth', 0.045); if (e.combo === 3) tone(n * 1.5, n * 1.5, 0.3, 'sawtooth', 0.035); },
+    hurl: () => { tone(160, 520, 0.18, 'sawtooth', 0.06); tone(90, 40, 0.25, 'square', 0.05); },
+    launch: () => tone(120, 300, 0.12, 'square', 0.08),
+    shatter: () => tone(300, 50, 0.2, 'square', 0.05),
+    sheltered: () => tone(700, 1100, 0.12, 'triangle', 0.06),
+    tremor: () => { tone(70, 24, 0.7, 'square', 0.1); tone(45, 20, 0.9, 'sawtooth', 0.07); },
+    speak: () => tone(70, 55, 0.9, 'sawtooth', 0.07),
+    boss: () => { tone(40, 90, 1.4, 'sawtooth', 0.09); tone(60, 45, 1.8, 'square', 0.04); },
+    felled: () => { tone(330, 1320, 0.8, 'triangle', 0.08); tone(220, 880, 1.2, 'triangle', 0.06); },
+    echo: () => { tone(420, 200, 0.12, 'triangle', 0.04); tone(420, 200, 0.3, 'triangle', 0.02); },
+    grounded: () => tone(500, 70, 0.25, 'triangle', 0.08),
+    shell: () => tone(900, 1500, 0.25, 'triangle', 0.07),
+    sizzle: () => tone(1400, 500, 0.08, 'sawtooth', 0.02),
+    doused: () => tone(900, 200, 0.3, 'sawtooth', 0.03),
+    lift: () => tone(260, 900, 0.4, 'triangle', 0.06),
+    draw: () => tone(180, 320, 0.05, 'triangle', 0.04),
+    shoot: () => tone(900, 260, 0.09, 'triangle', 0.06),
+    empty: () => tone(140, 110, 0.06, 'square', 0.03),
+    swap: () => tone(520, 700, 0.05, 'triangle', 0.04),
+    primed: () => tone(600, 1300, 0.12, 'square', 0.04),
+    quake: () => tone(80, 28, 0.25, 'square', 0.07),
+    break: () => { tone(1100, 100, 0.25, 'sawtooth', 0.06); tone(150, 40, 0.3, 'square', 0.07); },
+    freeze: () => tone(2200, 1400, 0.18, 'triangle', 0.05),
+    pickup: () => { tone(500, 800, 0.1, 'triangle', 0.06); tone(800, 1600, 0.25, 'triangle', 0.05); },
+    worn: () => tone(300, 90, 0.4, 'sawtooth', 0.05),
+    hit: e => tone(e.heavy ? 190 : 260, 60, e.heavy ? 0.18 : 0.1, 'square', 0.06),
+    clang: () => tone(1500, 900, 0.12, 'triangle', 0.07),
+    lightning: () => tone(1900, 90, 0.2, 'sawtooth', 0.04),
+    crit: () => { tone(1200, 2000, 0.09, 'square', 0.04); tone(300, 90, 0.12, 'square', 0.06); },
+    execute: () => { tone(500, 60, 0.3, 'sawtooth', 0.06); tone(1600, 800, 0.15, 'triangle', 0.05); },
+    spread: () => tone(300, 700, 0.18, 'triangle', 0.05),
+    hurt: () => tone(200, 50, 0.3, 'sawtooth', 0.07),
+    kill: () => { tone(300, 40, 0.35, 'square', 0.06); },
+    wave: e => { tone(220, 440, 0.25, 'triangle', 0.06); if (e.monarch) tone(110, 55, 0.7, 'sawtooth', 0.06); },
+    clear: () => { tone(440, 880, 0.2, 'triangle', 0.06); tone(660, 1320, 0.4, 'triangle', 0.05); },
+    monarch: () => { tone(60, 160, 0.9, 'sawtooth', 0.08); tone(90, 240, 0.9, 'square', 0.04); },
+    dethroned: () => { tone(400, 1600, 0.5, 'triangle', 0.08); tone(300, 1200, 0.7, 'square', 0.04); },
+    spit: () => tone(700, 300, 0.14, 'triangle', 0.05),
+    swat: () => tone(1200, 1900, 0.07, 'triangle', 0.06),
+    catch: () => tone(900, 500, 0.08, 'square', 0.04),
+    snuff: () => tone(600, 90, 0.3, 'triangle', 0.06),
+    absorb: () => tone(300, 500, 0.12, 'triangle', 0.04),
+    overload: () => { tone(200, 1800, 0.2, 'sawtooth', 0.05); tone(1800, 60, 0.4, 'square', 0.05); },
+    mend: () => tone(500, 750, 0.3, 'triangle', 0.04),
+    windup: () => tone(90, 170, 0.45, 'sawtooth', 0.03),
+    slam: () => tone(90, 30, 0.3, 'square', 0.09),
+    dash: () => tone(250, 620, 0.1, 'triangle', 0.05),
+    cast: e => ({ rod: () => tone(1200, 400, 0.18, 'triangle', 0.05), staff: () => tone(300, 1500, 0.15, 'square', 0.04), quickroot: () => tone(160, 420, 0.25, 'triangle', 0.07), totem: () => tone(140, 90, 0.3, 'square', 0.06),
+      horn: () => tone(330, 220, 0.5, 'sawtooth', 0.05), lens: () => tone(900, 500, 0.35, 'triangle', 0.06), bell: () => tone(220, 70, 0.9, 'triangle', 0.09), pet: () => tone(240, 480, 0.25, 'square', 0.05), wyrm: () => { tone(500, 1100, 0.2, 'triangle', 0.06); tone(1100, 700, 0.3, 'triangle', 0.04); } })[e.id]?.(),
+    guest: () => { tone(440, 660, 0.18, 'triangle', 0.06); tone(660, 990, 0.4, 'triangle', 0.05); },
+    event: () => tone(520, 780, 0.2, 'triangle', 0.05),
+    pactWon: () => { tone(330, 1320, 0.7, 'triangle', 0.08); tone(495, 1980, 1, 'triangle', 0.05); },
+    pactLost: () => tone(300, 70, 0.6, 'sawtooth', 0.05),
+    ray: () => { tone(1300, 200, 0.25, 'sawtooth', 0.04); tone(260, 120, 0.2, 'square', 0.03); },
+    nova: e => { if (!e.soft) tone(140, 50, 0.25, 'square', 0.05); tone(500, 1000, 0.2, 'triangle', 0.04); },
+    blink: () => tone(1500, 300, 0.14, 'triangle', 0.05),
+    defy: () => { tone(110, 440, 0.6, 'sawtooth', 0.07); tone(660, 1320, 0.6, 'triangle', 0.06); },
+    special: () => { tone(200, 520, 0.22, 'square', 0.05); tone(400, 1040, 0.28, 'triangle', 0.05); },
+    puff: () => tone(700, 1000, 0.05, 'triangle', 0.025),
+    noMana: () => tone(180, 120, 0.1, 'square', 0.03),
+    stolen: () => { tone(1500, 1900, 0.06, 'square', 0.04); tone(500, 200, 0.2, 'triangle', 0.05); },
+    refund: () => tone(700, 1700, 0.3, 'triangle', 0.06),
+    boom: () => { tone(130, 32, 0.35, 'square', 0.08); tone(500, 60, 0.18, 'sawtooth', 0.05); },
+    bounce: e => e.ball ? tone(170, 300, 0.08, 'triangle', 0.08) : tone(1300, 1700, 0.06, 'triangle', 0.05),
+    eat: () => { tone(400, 620, 0.08, 'triangle', 0.06); tone(620, 900, 0.16, 'triangle', 0.05); },
+    slot: () => { tone(500, 1000, 0.3, 'triangle', 0.07); tone(750, 1500, 0.5, 'triangle', 0.05); },
+    opened: () => { tone(330, 660, 0.4, 'triangle', 0.07); tone(495, 990, 0.7, 'triangle', 0.05); },
+    leaf: () => tone(700, 1400, 0.14, 'triangle', 0.05),
+    buy: () => { tone(500, 1000, 0.2); tone(750, 1500, 0.35, 'triangle'); }
+  };
+
+  // ---------- Effects ----------
+  let bits = [], words = [], bolts = [], ghosts = [], rings = [], ghostArcs = [], rays = [], shake = 0, speech = null;
+  const burst = (x, y, cols, n, speed) => {
+    for (let i = 0; i < n; i++) {
+      const a = Math.random() * 6.28, v = speed * (0.3 + Math.random());
+      bits.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, life: 0.25 + Math.random() * 0.35, col: cols[i % cols.length] });
+    }
+  };
+  function bolt(x, y, from) {
+    const a = from || { x: x + 14, y: y - 130 }, pts = [[a.x, a.y]];
+    for (let i = 1; i < 8; i++) pts.push([a.x + (x - a.x) * i / 8 + (Math.random() - 0.5) * 16, a.y + (y - a.y) * i / 8 + (Math.random() - 0.5) * 8]);
+    pts.push([x, y]);
+    bolts.push({ pts, life: 0.18 });
+  }
+  const KIND = { sword: '#fff6c9', blocked: '#c9bfae', storm: '#9df3ff', wave: '#8fe3ec', quake: '#f7d86c', moss: '#a4e060', orbit: '#ffe9a8', splinter: '#e3f3ff', gust: '#c5f5e2', void: '#c08cf5', boom: '#ffb03f', burning: '#ff8f3d', poisoned: '#b7e04a', ray: '#fff0b0', nova: '#ffd9f4', field: '#e6f7b0', spirit: '#f0d6ff', linked: '#a4e060' };
+  let puffed = 0, beam = null;
+  const mobName = e => `${DATA.rarities[e.tier].name} ${DATA.mobs[e.kind].name}`;
+  let opened = null;
+  const say = (e, text, col, life = 1.1) => words.push({ x: e.x, y: e.y - 20, text, life, col });
+  // A symbol that floats up. "not" crosses it out, for things you're missing.
+  const pop = (e, badge, not = false, life = 0.9) => words.push({ x: e.x, y: e.y - 22, badge, not, life });
+  const EFFECT = {
+    hit: e => { burst(e.x, e.y, ['#fff', '#f0a35e', '#f7d86c'], e.heavy ? 14 : 7, 120); shake = e.heavy ? 5 : 2; },
+    clang: e => burst(e.x, e.y, ['#fff', '#c9bfae'], 5, 90),
+    damage: e => words.push({ x: e.x + Math.random() * 10 - 5, y: e.y - 14, text: String(e.dmg), life: 0.6, col: KIND[e.kind] }),
+    crit: e => { burst(e.x, e.y, ['#ffffff', '#f7d86c'], 12, 170); shake = Math.max(shake, 3); },
+    execute: e => { burst(e.x, e.y, ['#c08cf5', '#ffffff', '#1b1524'], 18, 150); shake = Math.max(shake, 4); },
+    spread: e => rings.push({ x: e.x, y: e.y, r: e.r, t: 0, col: e.col || '#b7e04a' }),
+    lightning: e => { bolt(e.x, e.y, e.from); burst(e.x, e.y, ['#9df3ff', '#fff'], 8, 110); shake = Math.max(shake, 3); },
+    hurt: e => { shake = 7; burst(e.x, e.y, ['#e8476f', '#fff'], 10, 100); words.push({ x: e.x, y: e.y - 14, text: String(e.dmg), life: 0.7, col: '#ff7d9b' }); },
+    kill: e => { burst(e.x, e.y, ['#98423d', '#c4624a', '#ff8f3d', '#fdf6e0'], 26, 130); shake = 6; },
+    slam: e => { shake = 6; burst(e.x, e.y, ['#5fa08e', '#8db096'], 14, 90); },
+    note: e => rings.push({ x: e.x, y: e.y - 4, r: e.r, t: 0, col: ['#f4ead2', '#fff6c9', '#f7d86c', '#ffb469', '#ff8f3d'][Math.min(4, e.tempo)] }),
+    lift: e => burst(e.x, e.y + 6, ['#ffffff', '#c5f5e2'], 18, 110),
+    dance: e => { pop(e, 'stunned'); burst(e.x, e.y - 8, ['#ff7be0', '#f7d86c', '#7fd6b4'], 10, 80); },
+    quake: e => { rings.push({ ...e, t: 0 }); shake = Math.max(shake, 4); },
+    break: e => { shake = 7; burst(e.x, e.y, ['#fdf6e0', '#c9bfae', '#fff'], 20, 150); pop(e, 'broken'); },
+    freeze: e => burst(e.x, e.y, ['#d6f1ff', '#fff'], 12, 70),
+    heal: e => burst(e.x, e.y, ['#a9e36b'], 6, 40),
+    empty: e => pop(e, 'arrow', true, 0.6),
+    tired: e => { if (performance.now() - puffed > 900) { puffed = performance.now(); pop(e, 'breath', true, 0.7); } },
+    noTarget: e => pop(e, 'target', true, 0.7),
+    noMana: e => pop(e, 'mana', true, 0.7),
+    move: e => pop({ x: e.x, y: e.y - 8 }, e.id),
+    stolen: e => { burst(e.x, e.y, ['#f7d86c', '#c08cf5'], 12, 90); pop(e, 'mana', true); },
+    refund: e => { burst(e.x, e.y, ['#c08cf5', '#f7d86c'], 24, 120); pop(e, 'mana'); },
+    cast: e => {
+      const col = { quickroot: '#a4e060', totem: '#e0a368', horn: '#c5f5e2' }[e.id];
+      if (col) rings.push({ x: e.x, y: e.y, r: e.r, t: 0, col });
+      if (e.id === 'horn') burst(e.x, e.y, ['#ffffff', '#c5f5e2'], 30, 260);
+      if (e.id === 'lens') beam = { ...e, life: 0.35 };
+    },
+    hurl: e => { shake = Math.max(shake, 4); burst(e.x, e.y, ['#ffffff', '#c4ccd8'], 10, 120); },
+    launch: e => { shake = Math.max(shake, 3); burst(e.x, e.y, ['#8ba59a', '#fff'], 8, 100); },
+    shatter: e => { shake = Math.max(shake, 4); burst(e.x, e.y, ['#8ba59a', '#5f7b73', '#7fae52'], 18, 120); },
+    sheltered: e => pop(e, 'guard'),
+    tremor: () => { shake = 10; },
+    boss: e => { shake = 9; banner(DATA.bosses[e.id].name, 'Hit the boulders into him, and hide behind them'); note1.life = 4.5; },
+    speak: e => { shake = 8; speech = { x: e.x, y: e.y + 62, text: e.text, life: 2.6 }; },
+    felled: e => {
+      const star = DATA.stars[DATA.bosses[e.id].star];
+      shake = 12; burst(e.x, e.y, ['#f7d86c', '#fff6c9', '#8ba59a'], 80, 200);
+      speech = { x: e.x, y: e.y + 62, text: DATA.bosses[e.id].lines[2], life: 4 };
+      if (e.first) { banner(`You have the ${star.name}`, star.text); note1.life = 6; } else banner(`${DATA.bosses[e.id].name} rests`, 'Leave by the light');
+    },
+    echo: e => rings.push({ x: e.x, y: e.y - 8, r: 22, t: 0, col: '#ffd9a0' }),
+    grounded: e => { shake = Math.max(shake, 4); burst(e.x, e.y + 6, ['#ffffff', '#9fe0f0'], 16, 90); },
+    shell: e => { rings.push({ x: e.x, y: e.y, r: 26, t: 0, col: '#f7d86c' }); pop(e, 'shell'); },
+    sizzle: e => burst(e.x, e.y + 4, ['#ff8f3d', '#ffe27a', '#8f8f8f'], e.you ? 9 : 5, 50),
+    doused: e => burst(e.x, e.y, ['#e9f4f0', '#a9c8d0', '#6fdfe0'], 14, 45),
+    travel: e => { speech = null; banner(DATA.areas[e.area].name, DATA.areas[e.area].text); },
+    opened: e => { opened = e.area; },
+    slot: e => banner('A new slot opened', `You can carry ${e.count} items now`),
+    guest: e => { const v = DATA.events[e.id]; banner(v.name, `${v.hail}. Walk over to meet them`); note1.life = 4.5; rings.push({ x: e.x, y: e.y, r: 30, t: 0, col: '#fff6c9' }); burst(e.x, e.y, ['#fff6c9', '#7ff0d0'], 24, 90); },
+    pactWon: e => { shake = 6; banner('The bargain is honoured', Items.label(e.item)); note1.life = 4.5; burst(game.player.x, game.player.y, [DATA.rarities[4].colour, '#fff'], 50, 170); },
+    pactLost: () => { banner('The bargain is off', 'The stranger has gone, and so has the prize'); note1.life = 4; },
+    ray: e => { rays.push({ ...e, life: 0.3 }); shake = Math.max(shake, 3); },
+    nova: e => { rings.push({ x: e.x, y: e.y - 5, r: e.r, t: 0, col: e.col }); burst(e.x, e.y, [e.col, '#fff'], e.soft ? 14 : 8, e.r * 3); if (!e.soft) shake = Math.max(shake, 3); },
+    blink: e => { for (let i = 0; i < 5; i++) ghosts.push({ x: e.x + (e.to.x - e.x) * i / 4, y: e.y + (e.to.y - e.y) * i / 4, life: 0.12 + i * 0.05 }); burst(e.x, e.y, ['#c08cf5', '#1b1524', '#fff'], 14, 90); },
+    defy: e => { shake = 9; for (const r of [40, 70, 100]) rings.push({ x: e.x, y: e.y, r, t: 0, col: '#f7d86c' }); burst(e.x, e.y, ['#f7d86c', '#fff'], 40, 170); pop(e, 'barrier'); },
+    special: e => { rings.push({ x: e.x, y: e.y - 4, r: 24, t: 0, col: '#ffffff' }); burst(e.x, e.y - 4, ['#fff', '#f7d86c'], 12, 90); },
+    boom: e => { shake = Math.max(shake, 5); rings.push({ ...e, y: e.y - 5, t: 0, col: '#fff0b0' }); burst(e.x, e.y, ['#ff8f3d', '#ffd27a', '#fff', '#e8543a'], 20, e.r * 4.5); },
+    bounce: e => burst(e.x, e.y, ['#fff6c9'], 4, 70),
+    eat: e => { burst(e.x, e.y, ['#a9e36b', '#fff'], 14, 60); pop(e, 'heal'); },
+    primed: e => {},
+    worn: e => pop(e, 'worn', true, 1.8),
+    full: e => pop(e, 'bag', true),
+    fizzle: e => burst(e.x, e.y, ['#cfe0cf'], 3, 40),
+    loot: e => burst(e.x, e.y, [DATA.rarities[e.rarity].colour, '#fff'], 24, 90),
+    ghost: e => { ghostArcs.push({ ...e, t: 0 }); burst(e.x + Math.cos(e.angle) * 20, e.y + Math.sin(e.angle) * 20, ['#9df3ff', '#fff'], 8, 80); },
+    pickup: e => { const own = Items.signature(e.item); if (own) banner(Items.label(e.item), `${own.name}: ${own.text}`); else say(e, Items.label(e.item), DATA.rarities[e.item.rarity].colour, 1.8); },
+    monarch: e => { shake = 9; banner(`${e.mob.name}, ${mobName(e.mob)} Monarch`, (q => `${q.name}: ${q.text}`)(DATA.monarch.traits[e.mob.trait])); burst(e.x, e.y, ['#ff9fd0', '#d8327f', '#fff'], 40, 150); },
+    dethroned: e => { shake = 10; burst(e.x, e.y, ['#f7d86c', '#ff9fd0', '#fff'], 60, 190); },
+    wave: e => banner(`Wave ${e.wave}`, e.fresh ? `New: ${DATA.mobs[e.fresh].name}` : ''),
+    clear: e => { if (!game.run) banner(`Wave ${e.wave} cleared`, 'Press I to spend your leaves'); },
+    swat: e => burst(e.x, e.y, ['#ffb03f', '#fff'], 7, 90),
+    catch: e => pop(e, 'arrow'),
+    snuff: e => { burst(e.x, e.y, ['#7d929b', '#cfe0cf'], 12, 50); pop(e, 'snuffed'); },
+    absorb: e => bolt(e.x, e.y),
+    overload: e => { shake = 8; burst(e.x, e.y, ['#9df3ff', '#fff'], 30, 160); pop(e, 'charge'); },
+    mend: e => { rings.push({ ...e, t: 0, col: '#a9e36b' }); },
+    spawn: e => {
+      const { kind, tier } = e.mob;
+      burst(e.x, e.y, tier ? [DATA.rarities[tier].colour, '#fff'] : ['#ff9fd0', '#fff'], 16 + tier * 8, 80 + tier * 15);
+      if (tier > 1 && !game.beaten[kind].tiers[tier]) banner(mobName(e.mob), 'Your first of this tier');
+    },
+    dash: e => burst(e.x, e.y + 6, ['#cfe0cf'], 6, 40),
+    leaf: e => burst(e.x, e.y, ['#a9e36b', '#fff'], 6, 50)
+  };
+
+  // ---------- Drawing ----------
+  // Ground left by ethereal powers: fire, honey, moonlight, thorns, crackling ground, whirlwinds and rain clouds.
+  function drawField(w, t) {
+    const fade = Math.min(1, w.life * 2), n = Math.round(w.r * 0.9);
+    const spot = (i, turn = 0) => { const a = i * 2.4 + turn, d = Math.sqrt((i + 0.5) / n) * w.r; return [w.x + Math.cos(a) * d, w.y + Math.sin(a) * d * 0.75]; };
+    if (w.hunt) {
+      for (let i = 0; i < 34; i++) { const k = i / 34, a = i * 0.9 - t * 9, d = 4 + k * w.r * 0.7; ctx.globalAlpha = fade * (1 - k * 0.4); box(i % 4 ? w.col : '#ffffff', w.x + Math.cos(a) * d, w.y + 6 - k * 34 + Math.sin(a) * d * 0.35, 3, 2); }
+      ctx.globalAlpha = 1; return;
+    }
+    ctx.fillStyle = w.col; ctx.globalAlpha = fade * (w.follow ? 0.12 : 0.26);
+    ctx.beginPath(); ctx.ellipse(w.x, w.y, w.r, w.r * 0.75, 0, 0, 7); ctx.fill();
+    ctx.globalAlpha = fade;
+    if (w.follow) {
+      for (let i = 0; i < n; i++) { const [x, y] = spot(i), k = (t * 2.4 + i * 0.37) % 1; if (k < 0.8) box('#bff0f7', x, y - 26 * (1 - k), 1, 5); else box('#ffffff', x - 1, y, 3, 1); }
+      ctx.globalAlpha = 1; return;
+    }
+    for (let i = 0; i < n; i++) {
+      const [x, y] = spot(i), beat = (t * 1.6 + i * 0.31) % 1;
+      if (w.snare) { box('#2f4a26', x - 2, y, 5, 2); box(w.col, x, y - 3, 1, 5); box('#ffffff', x + (i % 2 ? 1 : -1), y - 4, 1, 1); }
+      else if (w.status === 'burning') { const h = 2 + ((Math.floor(t * 9) + i * 3) % 4); box(i % 2 ? '#ff8f3d' : '#e8543a', x - 1, y - h, 3, h + 1); box('#fff0b0', x, y - 1, 1, 1); }
+      else if (w.zap) { if ((Math.floor(t * 14) + i * 5) % 7 < 2) { box('#ffffff', x, y - 3, 1, 3); box(w.col, x + 1, y, 1, 3); } else if (i % 3 === 0) box(w.col, x, y, 2, 1); }
+      else if (w.heal) box(i % 3 ? '#ffffff' : w.col, x, y - beat * 10, 1, i % 3 ? 2 : 3);
+      else { box(w.col, x - 2, y, 4, 2); if (i % 4 === 0) box('#ffffff', x - 1, y - (beat > 0.7 ? 2 : 0), 2, 1); }
+    }
+    ctx.globalAlpha = 1;
+  }
+  function drawTurret(s, t) {
+    shadow(s.x, s.y + 6, 9);
+    if (s.life < 1.5 && Math.floor(t * 8) % 2) ctx.globalAlpha = 0.5;
+    if (s.look === 'flower') {
+      box('#1b1524', s.x - 2, s.y - 8, 4, 15); box('#5f9149', s.x - 1, s.y - 8, 2, 14); box('#5f9149', s.x + 1, s.y - 1, 4, 2);
+      for (let i = 0; i < 6; i++) { const a = i * Math.PI / 3 + t * 0.8, x = s.x + Math.cos(a) * 6, y = s.y - 13 + Math.sin(a) * 6; box('#1b1524', x - 3, y - 3, 6, 6); box(s.col, x - 2, y - 2, 4, 4); }
+      box('#fff6c9', s.x - 3, s.y - 16, 6, 6); box('#ffb03f', s.x - 1, s.y - 14, 2, 2);
+    } else {
+      const foe = game.enemies.filter(e => e.hp > 0).sort((a, b) => Rules.dist(a, s) - Rules.dist(b, s))[0], a = foe ? Math.atan2(foe.y - s.y, foe.x - s.x) : 0, c = Math.cos(a), n = Math.sin(a);
+      box('#1b1524', s.x - 6, s.y - 1, 12, 8); box('#8a5638', s.x - 5, s.y, 3, 6); box('#8a5638', s.x + 2, s.y, 3, 6);
+      for (let i = -7; i <= 7; i++) box('#8a5638', s.x + c * i - 1, s.y - 5 + n * i, 3, 3);
+      for (let i = -9; i <= 9; i++) { const f = 5 - i * i / 14; box(Math.abs(i) > 7 ? '#ffffff' : s.col, s.x + c * f - n * i, s.y - 5 + n * f + c * i, 2, 2); }
+      box('#ffffff', s.x + c * 8, s.y - 5 + n * 8, 2, 2);
+    }
+    ctx.globalAlpha = 1;
+  }
+  const rooms = {}, roomOf = area => rooms[area] ||= Art.room(area), cam = { x: 0, y: 200 };
+  const shade = document.createElement('canvas');
+  // Boss fights pull the camera back, so the whole hall fits.
+  function frameView() {
+    const wide = game.arena ? 400 : 320;
+    if (view.width !== wide || !shade.painted) {
+      if (view.width !== wide) { view.width = W = wide; view.height = H = wide * 0.625; cam.x = game.player.x - W / 2; cam.y = game.player.y - H / 2; }
+      paintShade();
+    }
+  }
+  function paintShade() {
+    shade.width = W; shade.height = H; shade.painted = true;
+    const s = shade.getContext('2d'), g = s.createRadialGradient(W / 2, H / 2, W * 0.22, W / 2, H / 2, W * 0.625);
+    g.addColorStop(0, '#10282b00'); g.addColorStop(1, '#10282bcc');
+    s.fillStyle = g; s.fillRect(0, 0, W, H);
+  }
+  const box = (col, x, y, w, h) => { ctx.fillStyle = col; ctx.fillRect(Math.round(x), Math.round(y), w, h); };
+  const shadow = (x, y, w) => { ctx.fillStyle = '#10282b66'; ctx.beginPath(); ctx.ellipse(Math.round(x), Math.round(y), w, w * 0.45, 0, 0, 7); ctx.fill(); };
+
+  function drawRift(rift, t) {
+    const wide = Math.min(1, Math.max(0, game.time - rift.born) * 1.6); // They tear open rather than appear
+    if (wide <= 0) return;
+    t += rift.x;
+    shadow(rift.x, rift.y + 20, 14 * wide);
+    for (let j = -22; j <= 22; j++) {
+      const w = (1 - (j / 23) ** 2) * 9 + Math.sin(j * 0.9 + t * 5) * 1.6 * wide - 9 * (1 - wide);
+      if (w < 1) continue;
+      const x = rift.x + Math.sin(j * 0.35 + t * 2) * 2;
+      box('#d8327f', x - w, rift.y + j, Math.round(w * 2), 1);
+      box('#ffd6ec', x - w * 0.6, rift.y + j, Math.round(w * 1.2), 1);
+      if (w > 4) box('#3a1740', x - w * 0.35, rift.y + j, Math.round(w * 0.7), 1);
+    }
+  }
+
+  const place = (img, x, y, angle, size = 1, wide = 1) => { ctx.save(); ctx.translate(Math.round(x), Math.round(y)); ctx.rotate(angle); ctx.scale(size * wide, size); ctx.rotate(Math.PI / 4); ctx.drawImage(img, -12, -12); ctx.restore(); };
+  const chain = (x, y, a, b, col) => { const n = Math.floor(Math.hypot(a - x, b - y) / 4); for (let i = 1; i < n; i++) box(i % 2 ? col : '#6a7183', x + (a - x) * i / n - 1, y + (b - y) * i / n - 1, 2, 2); };
+  // How the stranger weapons are held
+  const WIELD = {
+    anchor(p, w, item) {
+      if (game.shots.some(s => s.kind === 'anchor' && s.item === item)) return;
+      const k = Items.type(item), a = w ? w.angle + w.t / k.swing * Math.PI * 2 : p.face + 0.9, far = w ? k.reach - 10 + w.tempo * k.tempo.reach : 12;
+      const x = p.x + Math.cos(a) * far, y = p.y + Math.sin(a) * far;
+      if (w) chain(p.x, p.y, x, y, '#c4ccd8');
+      place(Art.icon(item), x, y, a);
+    },
+    umbrella(p, w, item) {
+      const k = w ? Math.min(1, w.t / 0.08) : 0, a = w ? w.angle : p.face, open = w && w.combo === 2, far = w ? 8 + 14 * k : 10;
+      place(Art.icon(item), p.x + Math.cos(a) * far, p.y + Math.sin(a) * far, a, open ? 1 + k * 0.7 : 0.9);
+    },
+    concertina(p, w, item, t) {
+      const squeeze = w ? 0.65 + Math.abs(w.t / 0.14 - 0.5) * 0.7 : 0.9 + Math.sin(t * 3) * 0.06, flat = Math.cos(p.face) * 5;
+      place(Art.icon(item), p.x + flat, p.y + 4, 0, 0.75, squeeze);
+    },
+    beehive(p, w, item, t) {
+      const a = p.face - (w ? 0.9 - w.t * 6 : 0.5), x = p.x + Math.cos(a) * 11, y = p.y + Math.sin(a) * 11;
+      place(Art.icon(item), x, y, a);
+      for (let i = 0; i < Math.min(3, Rules.ammo(game, item)); i++) box('#f7c948', x + Math.cos(t * 5 + i * 2.1) * 9, y + Math.sin(t * 6 + i * 2.1) * 8, 2, 2);
+    }
+  };
+
+  // The ring that shows a concertina's beat. It turns gold when it's time to play.
+  function drawBeat(p, item) {
+    const k = Items.type(item).beat, since = game.time - p.swungAt, ease = Items.bonus(item, 'beatEase');
+    if (!k || p.dead > 0 || since > k.at + k.late + ease) return;
+    const now = since > k.at - k.early - ease;
+    ctx.strokeStyle = now ? '#f7d86c' : '#f4ead2'; ctx.lineWidth = now ? 3 : 1.5; ctx.globalAlpha = now ? 1 : 0.55;
+    ctx.beginPath(); ctx.arc(p.x, p.y, 13 + 30 * Math.max(0, 1 - since / k.at), 0, 7); ctx.stroke(); ctx.globalAlpha = 1;
+  }
+
+  // What's being worn, for drawing
+  const dressed = () => Object.fromEntries(Object.entries(game.armour).map(([part, id]) => [part, id && Items.find(game, id)]));
+
+  // Visitors are drawn like you are, each with something of their own beside them.
+  const GUESTS = {
+    smith: { look: { skin: 'moss', hair: 'bald', dye: 'ginger', face: 'beard', scarf: 'white', clothes: 'rust', boots: 'leather' }, prop(x, y, t) { box('#1b1524', x + 8, y - 1, 16, 5); box('#7b88a6', x + 9, y, 14, 3); box('#1b1524', x + 11, y + 3, 10, 6); box('#4d5874', x + 12, y + 3, 8, 5); if (t % 1.2 < 0.25) for (let i = 0; i < 5; i++) box(i % 2 ? '#ffe27a' : '#ff8f3d', x + 12 + i * 2, y - 3 - (i * 7 % 5), 1, 2); } },
+    gambler: { look: { skin: 'dusk', hair: 'crest', dye: 'rose', face: 'glasses', scarf: 'gold', clothes: 'plum', boots: 'red' }, prop(x, y, t) { for (let i = 0; i < 3; i++) { const h = Math.floor(t * 2) % 3 === i ? 3 : 0; box('#1b1524', x - 15 + i * 11, y + 9 - h, 9, 8); box(['#8ecb5a', '#6fb7ff', '#c08cf5'][i], x - 14 + i * 11, y + 10 - h, 7, 6); box('#f7d86c', x - 11 + i * 11, y + 10 - h, 1, 6); } } },
+    stranger: { look: { skin: 'dusk', hair: 'hood', dye: 'black', face: 'paint', scarf: 'red', clothes: 'ink', boots: 'black' }, prop(x, y, t) { for (let i = 0; i < 3; i++) box('#e8476f', x + Math.cos(t * 2 + i * 2.1) * 15, y - 2 + Math.sin(t * 2 + i * 2.1) * 6, 3, 3); } },
+    cook: { look: { skin: 'amber', hair: 'bun', dye: 'silver', face: 'freckles', scarf: 'green', clothes: 'cream', boots: 'leather' }, prop(x, y, t) { box('#e8543a', x + 11, y + 6, 9, 3); box('#ffd27a', x + 13 + Math.floor(t * 6) % 3, y + 5, 3, 3); box('#1b1524', x + 9, y - 3, 13, 9); box('#4d5874', x + 10, y - 1, 11, 6); box('#ffb469', x + 10, y - 2, 11, 2); for (let i = 0; i < 3; i++) box('#ffffff', x + 12 + i * 3 + Math.sin(t * 3 + i) * 1.5, y - 7 - (t * 9 + i * 5) % 10, 2, 2); } },
+    gardener: { look: { skin: 'umber', hair: 'long', dye: 'leaf', face: 'plain', scarf: 'white', clothes: 'forest', boots: 'leather' }, prop(x, y, t) { box('#1b1524', x + 9, y + 1, 11, 8); box('#8b9aa6', x + 10, y + 2, 9, 6); box('#1b1524', x + 13, y - 6, 3, 8); box('#8ecb5a', x + 14, y - 5, 1, 7); box('#a4e060', x + 11, y - 6 + Math.sin(t * 2), 3, 2); box('#ffb8d2', x + 15, y - 8 + Math.sin(t * 2), 3, 3); } },
+    collector: { look: { skin: 'fair', hair: 'bob', dye: 'indigo', face: 'glasses', scarf: 'purple', clothes: 'navy', boots: 'white' }, prop(x, y) { box('#1b1524', x + 8, y - 2, 14, 11); box('#a8703e', x + 9, y - 1, 12, 9); box('#f7d86c', x + 14, y + 2, 2, 3); box('#ffffff', x + 10, y - 5, 2, 4); box('#7ff0d0', x + 17, y - 5, 3, 4); } },
+    lantern: { draw(x, y, t) { [0.75, 0.95, 0.65, 0.55].forEach((size, i) => { const at = x - 24 + i * 16, img = Art.creature('wickling', false, { lit: true, pose: 'hunt', pace: 0 }, 'dry', size); shadow(at, y + 6, 4); ctx.drawImage(img, Math.round(at - img.width / 2), Math.round(y - img.height / 2 - 3 + Math.sin(t * 3 + i) * 1.5)); }); } },
+    banner: { draw(x, y, t) { box('#1b1524', x - 2, y - 32, 4, 42); box('#8a5638', x - 1, y - 31, 2, 40); for (let i = 0; i < 20; i++) { const w = Math.round(Math.sin(t * 5 - i * 0.4) * i / 8); box('#1b1524', x + 1 + i, y - 31 + w, 1, 18 - (i > 14 ? Math.abs(17 - i) * -2 + 6 : 0)); box(i % 7 === 3 ? '#f7d86c' : '#d8325f', x + 1 + i, y - 30 + w, 1, 15 - (i > 14 ? 5 : 0)); } box('#f7d86c', x - 2, y - 34, 4, 3); } },
+    idol: { draw(x, y, t) { box('#1b1524', x - 11, y - 22, 22, 32); box('#8ba59a', x - 10, y - 21, 10, 30); box('#5f7b73', x, y - 21, 10, 30); box('#1b1524', x - 7, y - 14, 3, 3); box('#1b1524', x + 4, y - 14, 3, 3); const lit = Math.sin(t * 2) > 0; box(lit ? '#7ff0d0' : '#ff7be0', x + (lit ? -6 : 5), y - 13, 1, 1); box('#1b1524', x - 8, y - 5, 6, 2); box('#1b1524', x - 9, y - 6, 1, 2); box('#1b1524', x + 2, y - 5, 6, 2); box('#1b1524', x + 8, y - 4, 1, 2); box('#7fae52', x - 10, y - 21, 6, 3); box('#f7d86c', x - 10, y + 2, 20, 2); } }
+  };
+  function drawGuest(v, t) {
+    const who = GUESTS[DATA.events[v.id].face], bob = calm ? 0 : Math.round(Math.sin(t * 4) * 1.5), tall = who.draw ? 40 : 24;
+    if (who.draw) { shadow(v.x, v.y + 9, 12); who.draw(v.x, v.y, t); }
+    else { shadow(v.x, v.y + 7, 6); ctx.drawImage(Art.hero(game.player.y < v.y - 20 ? 'up' : 'down', 0, false, { ...DATA.look, ...who.look }), Math.round(v.x) - 10, Math.round(v.y) - 14); who.prop(Math.round(v.x), Math.round(v.y), t); }
+    // The arrow bobs until you come over.
+    for (let i = 0; i < 5; i++) { box('#1b1524', v.x - 6 + i, v.y - tall - 9 + i * 2 + bob, 12 - i * 2, 3); if (i < 4) box('#fff6c9', v.x - 4 + i, v.y - tall - 9 + i * 2 + bob, 8 - i * 2, 2); }
+  }
+
+  // Flames licking up whoever is on fire. They shrink as the fire runs out.
+  function alight(who, t, wide, high) {
+    if (!(who.burning > 0)) return;
+    const n = who.burning > 1 ? 5 : 3;
+    for (let i = 0; i < n; i++) {
+      const at = (i / (n - 1) - 0.5) * 2, x = Math.round(who.x + at * wide / 2), y = Math.round(who.y + high - Math.abs(at) * 5), h = 3 + ((Math.floor(t * 10) + i * 3) % 4);
+      box('#e8543a', x - 2, y - 3, 5, 3); box('#ff8f3d', x - 1, y - h, 3, h); box('#ffe27a', x, y - h - 2, 1, 3); box('#fff0b0', x, y - 2, 1, 2);
+    }
+  }
+  function drawPlayer(p, t) {
+    if (p.dead > 0) { box('#f4ead2', p.x - 7, p.y + 3, 14, 4); box('#d8325f', p.x - 3, p.y + 2, 5, 3); return; }
+    if (p.safe > 0 && p.lift <= 0 && p.dash <= 0 && Math.floor(t * 18) % 2) return;
+    const c = Math.cos(p.face), s = Math.sin(p.face);
+    const dir = Math.abs(c) > Math.abs(s) * 0.9 ? 'side' : s < 0 ? 'up' : 'down';
+    const img = Art.hero(dir, p.moving ? [1, 0, 2, 0][Math.floor(t * 10) % 4] : 0, dir === 'side' && c < 0, game.look, dressed());
+    shadow(p.x, p.y + 7, 6);
+    // An updraft lifts the drawing but leaves the shadow on the ground.
+    if (p.lift > 0) p = { ...p, y: p.y - Math.sin(p.lift / DATA.signatures.umbrella.time * Math.PI) * 22 };
+    const item = Items.held(game), kind = item.type, ranged = !!Items.type(item).ammo, metal = DATA.rarities[item.rarity].colour, w = p.swing;
+    const weapon = () => {
+      // Ethereals swing their own sprite, trailing motes of their element.
+      if (Items.isEthereal(item) || !['sword', 'hammer', 'bow'].includes(kind)) {
+        const big = kind === 'hammer', side = w && w.combo === 1 ? -1 : 1, k = w ? Math.max(0, Math.min(1, big ? (w.t - 0.16) / 0.12 : w.t / 0.13)) : 0;
+        const a = ranged ? p.face : w ? w.angle + side * (-1.5 + 3 * k) : p.face + 0.9, far = ranged ? (kind === 'ball' ? 10 : 6) - (w && w.done ? 3 : 0) : w ? (kind === 'dagger' ? 16 : 20) : 11;
+        if (kind === 'ball' && Rules.ammo(game, item) < 1) return;
+        if (WIELD[kind]) { WIELD[kind](p, w, item, t); return; }
+        const x = p.x + Math.cos(a) * far, y = p.y + Math.sin(a) * far, img = Art.icon(item);
+        ctx.save(); ctx.translate(Math.round(x), Math.round(y)); ctx.rotate(a + Math.PI / 4); if (kind === 'ball') ctx.scale(0.6, 0.6); ctx.drawImage(img, -12, -12); ctx.restore();
+        if (Items.isEthereal(item) && running && Math.random() < (w ? 0.6 : 0.12)) bits.push({ x: x + Math.cos(a) * 8, y: y + Math.sin(a) * 8, vx: Math.random() * 20 - 10, vy: -15, life: 0.5, col: Art.TINT[DATA.trees[item.trees[0].id].element] });
+        return;
+      }
+      if (kind === 'bow') {
+        const a = p.face, bx = p.x + Math.cos(a) * 8, by = p.y + Math.sin(a) * 8, pull = w && !w.done ? 4 : 0;
+        for (let i = -7; i <= 7; i++) {
+          const f = 3 - i * i / 14;
+          box(Math.abs(i) > 5 ? metal : '#8a5638', bx + Math.cos(a) * f - Math.sin(a) * i, by + Math.sin(a) * f + Math.cos(a) * i, 2, 2);
+          const g = -1 - pull * (1 - Math.abs(i) / 7);
+          box('#f4ead2', bx + Math.cos(a) * g - Math.sin(a) * i, by + Math.sin(a) * g + Math.cos(a) * i, 1, 1);
+        }
+        return;
+      }
+      const big = kind === 'hammer', side = w && w.combo === 1 ? -1 : 1, k = w ? Math.max(0, Math.min(1, big ? (w.t - 0.16) / 0.12 : w.t / 0.13)) : 0;
+      const a = w ? w.angle + side * (-1.5 + 3 * k) : p.face + 0.9, len = w ? 26 : 15;
+      const at = (i, o, col, z) => box(col, p.x + Math.cos(a) * i - Math.sin(a) * o - 1, p.y + Math.sin(a) * i + Math.cos(a) * o, z, z);
+      for (let i = 5; i < len; i++) at(i, 0, big || i < 8 ? '#6b3f2e' : i === 8 ? '#f7d86c' : i % 5 ? '#e9f4f0' : metal, 2);
+      if (big) for (let i = len - 3; i < len + 4; i += 2) for (let o = -6; o <= 6; o += 2) at(i, o, Math.abs(o) > 4 ? '#1b1524' : i > len ? '#e9f4f0' : metal, 3);
+    };
+    if (s < 0) weapon();
+    if (p.veil > 0) ctx.globalAlpha = 0.4;
+    ctx.drawImage(img, Math.round(p.x) - 10, Math.round(p.y) - 14);
+    ctx.globalAlpha = 1;
+    if (s >= 0) weapon();
+    // A rod is in your other hand for as long as its lines are out.
+    for (const line of new Map(game.shots.filter(o => o.kind === 'hook').map(o => [o.item.id, o])).values()) place(Art.icon(line.item), p.x + Math.cos(line.angle) * 12, p.y + Math.sin(line.angle) * 12, line.angle);
+    if (w && !ranged && kind === 'anchor') {
+      const r = DATA.types.anchor.reach - 8 + w.tempo * 2, a = w.angle + w.t / DATA.types.anchor.swing * Math.PI * 2;
+      ctx.strokeStyle = w.combo === 3 ? '#f7d86c' : '#ffffff'; ctx.globalAlpha = 0.25 + w.tempo * 0.1; ctx.lineWidth = 3 + w.tempo * 0.6;
+      ctx.beginPath(); ctx.arc(p.x, p.y, r, a - 0.8 - w.tempo * 0.25, a); ctx.stroke(); ctx.globalAlpha = 1;
+    } else if (w && !ranged && kind !== 'concertina') {
+      const t0 = kind === 'hammer' ? 0.16 : 0, k = (w.t - t0) / 0.12, last = w.combo === DATA.types[kind].combo.length - 1, size = DATA.types[kind].reach - 7;
+      if (k > 0 && k < 1.4) {
+        const d = w.combo === 1 ? -1 : 1, big = last ? 5 : 0;
+        ctx.strokeStyle = last ? '#f7d86c' : '#ffffffdd';
+        ctx.lineWidth = 3 + big / 2 + (kind === 'hammer' ? 2 : 0);
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, size + big, w.angle + d * (-1.3 + 1.2 * Math.min(1, k)), w.angle + d * (-1.3 + 2.6 * Math.min(1, k)), d < 0);
+        ctx.stroke();
+      }
+    }
+    if (p.primed > 0) for (let i = 0; i < 4; i++) box('#f7d86c', p.x + Math.cos(t * 8 + i * 1.57) * 12, p.y + Math.sin(t * 8 + i * 1.57) * 9, 2, 2);
+  }
+
+  function drawEnemy(e, t) {
+    const look = e.flash > 0 ? 'flash' : e.chilled > 0 ? 'cold' : e.soaked > 0 ? 'wet' : 'dry', pace = Math.floor(e.walk / 7) % 2;
+    const jolt = e.state === 'windup' ? Math.round(Math.sin(t * 70)) : 0;
+    let img;
+    const lift = liftOf(e, t);
+    if (e.boss) { drawBoss(e, t, look); return; }
+    if (e.kind === 'kilnback') {
+      const heat = e.state === 'charge' ? 2 : e.state === 'windup' ? (Math.floor(t * 14) % 2 ? 2 : 1) : e.state === 'stunned' ? 0 : 1;
+      img = Art.tortoise(e.face, heat, pace, look, e.broken, e.size);
+    } else {
+      img = Art.creature(e.kind, Math.cos(e.face) < 0, { lit: e.snuff <= 0, pose: e.state, pace }, look, e.size);
+    }
+    if (e.tier) {
+      ctx.strokeStyle = DATA.rarities[e.tier].colour; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.ellipse(Math.round(e.x), Math.round(e.y + 8 * e.size), 15 * e.size, 7 * e.size, 0, 0, 7); ctx.stroke();
+    }
+    shadow(e.x, e.y + 7 * e.size, e.kind === 'wickling' ? 6 * e.size : 14 * e.size);
+    if (e.monarch) {
+      ctx.strokeStyle = '#ff9fd0'; ctx.lineWidth = 2; ctx.globalAlpha = 0.5 + Math.sin(t * 5) * 0.3;
+      ctx.beginPath(); ctx.ellipse(e.x, e.y + 9, 21 + Math.sin(t * 5) * 2, 10, 0, 0, 7); ctx.stroke(); ctx.globalAlpha = 1;
+      if (running && Math.random() < 0.3) bits.push({ x: e.x + Math.random() * 30 - 15, y: e.y + 8, vx: 0, vy: -45, life: 0.6, col: '#ff9fd0' });
+    }
+    if (e.state === 'emerge') ctx.globalAlpha = Math.max(0, 1 - e.t / 0.7);
+    // A Parallax appears beside itself. Only the shadow stays where it belongs.
+    for (const off of wrongPlaces(e)) {
+      if (e.kind === 'parallax' && e.state !== 'stunned') ctx.globalAlpha *= 0.85;
+      ctx.drawImage(img, Math.round(e.x + off.x - img.width / 2 + jolt), Math.round(e.y + off.y - img.height / 2 - 2 - lift));
+    }
+    ctx.globalAlpha = 1;
+    const head = e.y - top(e) - lift;
+    if (e.monarch) for (const [i, h] of [[-6, 6], [-4, 3], [-2, 4], [0, 8], [2, 4], [4, 3], [6, 6]]) box(h > 5 ? '#fff6c9' : '#f7d86c', e.x + i - 1, head + 5 - h, 2, h + 2);
+    if (e.kind === 'magpie') for (let i = 0; i < e.caught; i++) box('#f4ead2', e.x - 10 + i * 5, e.y - 20, 2, 7);
+    if (e.state === 'stunned') for (let i = 0; i < 3; i++) {
+      const a = t * 5 + i * 2.1;
+      box('#f7d86c', e.x + Math.cos(a) * 11, head + 4 + Math.sin(a) * 3, 2, 2);
+    }
+  }
+  // How high off the ground something is drawn
+  const liftOf = (e, t) => e.kind === 'wickling' ? 6 + Math.round(Math.sin(t * 3 + e.id) * 2) : !e.air ? 0
+    : e.state === 'windup' && e.t < 0 ? Math.round(24 * Math.max(0, 1 + e.t / DATA.mobs.skywyrm.dive)) : 24 + Math.round(Math.sin(t * 4 + e.id) * 2);
+  const wrongPlaces = e => {
+    if (e.kind !== 'parallax' || e.state === 'stunned' || e.state === 'emerge') return [{ x: 0, y: 0 }];
+    const far = DATA.mobs.parallax.apart, at = a => ({ x: Math.cos(a) * far, y: Math.sin(a) * far * 0.8 });
+    return e.level >= 48 ? [at(e.fake || 0), at((e.fake || 0) + 2.6)] : [at(e.fake || 0)];
+  };
+
+  function drawBoss(e, t, look) {
+    const mood = e.state === 'stunned' ? 'hurt' : e.armed > 0 ? 'strike' : 'hold', img = Art.odrun(mood, e.phase, look);
+    const shiver = e.state === 'windup' ? Math.round(Math.sin(t * 60) * 1.5) : e.state === 'stunned' ? 0 : Math.round(Math.sin(t * 1.6));
+    shadow(e.x, e.y + 34, 52);
+    ctx.drawImage(img, Math.round(e.x - 66 + (e.state === 'windup' ? shiver : 0)), Math.round(e.y - 74 + (e.state === 'windup' ? 0 : shiver)));
+    if (e.state === 'windup') { ctx.strokeStyle = '#ff5c5c'; ctx.lineWidth = 2; ctx.globalAlpha = 0.8; ctx.beginPath(); ctx.arc(e.x, e.y, 20 + (1 - Math.max(0, e.t) / DATA.mobs.odrun.windup) * 26, 0, 7); ctx.stroke(); ctx.globalAlpha = 1; }
+    if (e.state === 'stunned') for (let i = 0; i < 5; i++) { const a = t * 4 + i * 1.26; box('#f7d86c', e.x + Math.cos(a) * 24, e.y - 52 + Math.sin(a) * 6, 3, 3); }
+  }
+
+  const top = e => ({ kilnback: 15, wickling: 14, mossmother: 19, magpie: 17, stillwight: 20, tollkeeper: 17, echolisk: 17, skywyrm: 17, parallax: 19, odrun: 60, dummy: 19 })[e.kind] * e.size;
+
+  // ---------- Status bars ----------
+  // Drawn on a second canvas at full screen resolution, so small text stays sharp.
+  const over = $('over'), pen = over.getContext('2d');
+  let note1 = { text: '', sub: '', life: 0 };
+  const banner = (text, sub) => { note1 = { text, sub, life: 2.6 }; };
+  // The status badges on a mob: a symbol, the time left if it runs out, and a count if it holds something.
+  const STATUS = [
+    ['air', e => e.air], ['unarmoured', e => e.boss && e.state === 'stunned' && e.t], ['still', e => e.still], ['broken', e => e.broken], ['warded', e => Rules.warded(game, e)],
+    ['stunned', e => !e.boss && e.state === 'stunned' && e.t], ['withered', e => e.withered], ['burning', e => e.burning], ['poisoned', e => e.poisoned],
+    ['fused', e => e.fused], ['linked', e => e.linked], ['tangled', e => e.tangled], ['soaked', e => e.soaked], ['chilled', e => e.chilled], ['snuffed', e => e.kind === 'wickling' && e.snuff],
+    ['mana', e => e.stolen > 0, e => Math.round(e.stolen)], ['charge', e => e.kind === 'mossmother' && e.charge > 0, e => e.charge], ['arrow', e => e.kind === 'magpie' && e.caught > 0, e => e.caught]
+  ];
+  const charge = p => { const it = Items.held(game), own = it && Items.powerOf(it), c = own && Items.isEthereal(it) && own.charge; return c ? p.charges[it.id] || 0 : 0; };
+  const built = p => { const it = Items.held(game); return !it ? 0 : Items.bonus(it, 'flurry') ? p.flurry.n : Items.bonus(it, 'focus') ? p.focus : 0; };
+  const MINE = [
+    ['burning', p => p.burning],
+    ['veil', p => p.veil], ['charge', p => charge(p) > 0, charge], ['focus', p => built(p) > 0, built],
+    ['shell', p => p.shell], ['barrier', p => p.barrier.t], ['swap', p => p.primed], ['might', p => p.might.t || p.stored > 0], ['haste', p => p.haste.t], ['guard', p => Math.max(p.guard.t, ...game.totems.filter(o => Rules.dist(o, p) < o.r).map(o => o.life))], ['chilled', p => p.slow]
+  ];
+  // The longest time seen for each status, so its ring starts full.
+  const longest = new WeakMap();
+  function statuses(who, table = STATUS) {
+    if (!longest.has(who)) longest.set(who, {});
+    const most = longest.get(who), out = [];
+    for (const [id, on, count] of table) {
+      const left = on(who);
+      if (!left || left < 0) { delete most[id]; continue; }
+      if (left === true) { out.push({ id, left: null, n: count?.(who) }); continue; }
+      if (!(most[id] >= left)) most[id] = left;
+      out.push({ id, left: left / most[id] });
+    }
+    return out;
+  }
+  // A row of round badges. The coloured ring drains as the time runs out.
+  function badges(list, x, y, size) {
+    const gap = size * 1.14;
+    x -= gap * (list.length - 1) / 2;
+    pen.imageSmoothingEnabled = false;
+    for (const s of list) {
+      const r = size / 2, art = Math.max(1, Math.round(size * 0.87 / 13)) * 13, col = Art.badgeTint(s.id);
+      pen.fillStyle = '#10181f'; pen.beginPath(); pen.arc(x, y, r, 0, 7); pen.fill();
+      pen.lineWidth = size * 0.11; pen.strokeStyle = s.left === null ? col : '#4b5a66';
+      pen.beginPath(); pen.arc(x, y, r * 0.86, 0, 7); pen.stroke();
+      if (s.left !== null) { pen.strokeStyle = col; pen.beginPath(); pen.arc(x, y, r * 0.86, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * s.left); pen.stroke(); }
+      pen.drawImage(Art.badge(s.id), Math.round(x - art / 2), Math.round(y - art / 2), art, art);
+      if (s.n) label(String(s.n), x + r * 0.8, y + r * 1.05, size * 0.5, '#ffffff');
+      x += gap;
+    }
+  }
+
+  function label(text, x, y, size, col, align = 'center', font = '"Atkinson Hyperlegible", sans-serif') {
+    pen.font = `700 ${size}px ${font}`; pen.textAlign = align;
+    pen.lineWidth = size / 4; pen.strokeStyle = '#10181f'; pen.lineJoin = 'round';
+    text = String(text).replace(/f(?=[fil])/g, 'f\u200c'); // The pixel font joins “fl” into something that reads as an A
+    pen.strokeText(text, x, y); pen.fillStyle = col; pen.fillText(text, x, y);
+  }
+  function meter(x, y, w, h, share, col, edge) {
+    pen.fillStyle = '#10181f'; pen.fillRect(x - edge, y - edge, w + edge * 2, h + edge * 2);
+    pen.fillStyle = '#4a2a3a'; pen.fillRect(x, y, w, h);
+    pen.fillStyle = col; pen.fillRect(x, y, w * Math.max(0, share), h);
+  }
+
+  function drawBars(dt) {
+    const dpr = Math.min(2, devicePixelRatio || 1), wide = Math.round(over.clientWidth * dpr), high = Math.round(over.clientHeight * dpr);
+    if (over.width !== wide || over.height !== high) { over.width = wide; over.height = high; }
+    pen.clearRect(0, 0, wide, high);
+    const k = wide / W, css = dpr, size = Math.max(11, Math.min(14, over.clientWidth / 62)) * css, cx = Math.round(cam.x), cy = Math.round(cam.y);
+    const badgeSize = over.clientWidth > 600 ? 30 : 22;
+    // Labels nearest the bottom are placed first, and any that would overlap move up.
+    const placed = [];
+    for (const e of [...game.enemies].sort((a, b) => b.y - a.y)) {
+      if (e.monarch || e.state === 'emerge') continue;
+      const off = wrongPlaces(e)[0], x = (e.x + off.x - cx) * k, y = (e.y + off.y - cy - top(e) - (e.kind === 'wickling' ? 7 : liftOf(e, 0))) * k, w = 62 * css, h = 6 * css;
+      if (x < -w || x > wide + w || y < 0 || y > high + 40) continue;
+      const list = statuses(e), coin = badgeSize * css, tall = size * 1.5 + (list.length ? coin * 1.12 : 0) + h, span = 150 * css;
+      let base = y;
+      for (let again = true; again;) {
+        again = false;
+        for (const o of placed) if (Math.abs(o.x - x) < span && base > o.y - o.tall && base - tall < o.y) { base = o.y - o.tall - 2 * css; again = true; }
+      }
+      placed.push({ x, y: base, tall });
+      let line = base - h - 2 * css;
+      if (list.length) { badges(list, x, line + h - coin / 2, coin); line -= coin * 1.12; }
+      meter(x - w / 2, line, w, h, e.hp / e.maxHp, '#e8476f', 2 * css);
+      label(game.yard ? `${Math.ceil(e.hp)}` : `Lv ${e.level} ${mobName(e)} ${Math.ceil(e.hp)}`, x, line - 5 * css, size, e.tier ? DATA.rarities[e.tier].colour : '#ffffff');
+    }
+    for (const [i, boss] of game.enemies.filter(e => e.monarch).entries()) {
+      const w = Math.min(wide * 0.62, 460 * css), x = wide / 2, y = (62 + i * 72) * css, big = size * 1.3;
+      label(boss.boss ? boss.name : `${boss.name}, ${mobName(boss)} Monarch`, x, y - 8 * css, big, boss.boss ? '#f7d86c' : DATA.rarities[boss.tier].colour, 'center', '"Pixelify Sans", monospace');
+      meter(x - w / 2, y, w, 11 * css, boss.hp / boss.maxHp, '#d8327f', 3 * css);
+      label(`${Math.ceil(boss.hp)} / ${boss.maxHp}`, x, y + 10 * css, size * 0.95, '#fff');
+      if (boss.boss) for (const share of [0.33, 0.66]) { pen.fillStyle = '#10181f'; pen.fillRect(x - w / 2 + w * share - css, y, 2 * css, 11 * css); }
+      badges([...(boss.boss ? [] : [{ id: 'trait_' + boss.trait, left: null }]), ...statuses(boss)], x, y + 29 * css, badgeSize * css);
+    }
+    // A mark at the edge of the screen for every rift that's out of sight and still has mobs to send
+    if (!game.arena && !game.yard && (!game.queue || game.queue.length)) for (const r of game.rifts || []) {
+      const x = (r.x - cx) * k, y = (r.y - cy) * k, pad = 20 * css;
+      if (x > 0 && x < wide && y > 0 && y < high) continue;
+      const a = Math.max(pad, Math.min(wide - pad, x)), b = Math.max(pad * 3.4, Math.min(high - pad, y)), s = (calm ? 8 : 8 + Math.sin(game.time * 5) * 1.5) * css;
+      pen.save(); pen.translate(a, b); pen.rotate(Math.atan2(y - b, x - a));
+      for (const [col, n] of [['#10181f', s + 3 * css], ['#ff5fa8', s]]) { pen.fillStyle = col; pen.beginPath(); pen.moveTo(n * 1.2, 0); pen.lineTo(-n * 0.8, -n); pen.lineTo(-n * 0.3, 0); pen.lineTo(-n * 0.8, n); pen.fill(); }
+      pen.restore();
+    }
+    const p = game.player, mine = p.dead > 0 ? [] : statuses(p, MINE);
+    if (mine.length) badges(mine, (p.x - cx) * k, (p.y - cy - 18) * k, badgeSize * css);
+    if (speech && (speech.life -= running ? dt : 0) > 0) {
+      pen.globalAlpha = Math.min(1, speech.life * 2);
+      label(speech.text, (speech.x - cx) * k, Math.max(120 * css, (speech.y - cy) * k), 24 * css, '#ffffff', 'center', '"Pixelify Sans", monospace');
+      pen.globalAlpha = 1;
+    }
+    if (note1.life > 0) {
+      if (running) note1.life -= dt;
+      pen.globalAlpha = Math.max(0, Math.min(1, note1.life * 2));
+      const mid = high * (game.arena ? 0.55 : 0.36);
+      label(note1.text, wide / 2, mid, Math.min(34 * css, wide / Math.max(17, note1.text.length * 0.68)), '#fff6c9', 'center', '"Pixelify Sans", monospace');
+      if (note1.sub) label(note1.sub, wide / 2, mid + 28 * css, size * 1.25, '#ffd6ec');
+      pen.globalAlpha = 1;
+    }
+  }
+
+  function draw(t, dt) {
+    frameView();
+    const p = game.player;
+    const tx = game.arena ? 320 - W / 2 : Math.max(0, Math.min(COLS * T - W, p.x - W / 2)), ty = game.arena ? 32 + Math.max(0, Math.min(44, p.y - 215)) : Math.max(0, Math.min(ROWS * T - H, p.y - H / 2));
+    cam.x += (tx - cam.x) * Math.min(1, dt * 7);
+    cam.y += (ty - cam.y) * Math.min(1, dt * 7);
+    shake = Math.max(0, shake - dt * 22);
+    const sx = calm ? 0 : (Math.random() - 0.5) * shake, sy = calm ? 0 : (Math.random() - 0.5) * shake;
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.imageSmoothingEnabled = false;
+    ctx.fillStyle = '#10282b'; ctx.fillRect(0, 0, W, H);
+    ctx.translate(-Math.round(cam.x + sx), -Math.round(cam.y + sy));
+    const here = game.yard ? 'yard' : game.arena || game.area;
+    ctx.drawImage(roomOf(here), 0, 0);
+    drawSecret(t);
+
+    const map = Rules.maps[here];
+    for (let j = 2; j < ROWS - 2; j++) for (let i = 2; i < COLS - 2; i++) if (map[j][i] === '~') {
+      const n = Art.noise(i, j), f = (t * 0.5 + n) % 1;
+      if (n > 0.45 && f < 0.6) box('#8fe3ec', i * T + 2 + n * 7, j * T + 3 + f * 9, 5, 1);
+    } else if (map[j][i] === '!') {
+      const n = Art.noise(i, j), f = (t * 0.35 + n) % 1;
+      if (n > 0.4) box(f < 0.5 ? '#ffe27a' : '#ff9a45', i * T + 2 + n * 8, j * T + 5 + f * 6, f < 0.5 ? 3 : 5, 2);
+    }
+    if (game.arena && game.won) {
+      const s = DATA.bosses[game.arena].start;
+      for (const [r, a] of [[22, 0.18], [15, 0.3], [8, 0.5]]) { ctx.globalAlpha = a; ctx.fillStyle = '#fff6c9'; ctx.beginPath(); ctx.ellipse(s.x, s.y, r + Math.sin(t * 3) * 1.5, r * 0.6, 0, 0, 7); ctx.fill(); }
+      ctx.globalAlpha = 1;
+    }
+    for (const w of game.waves) for (const [col, wide] of [['#ff5c5c', 7], ['#ffd6a0', 2]]) { ctx.strokeStyle = col; ctx.lineWidth = wide; ctx.globalAlpha = 0.75; ctx.beginPath(); ctx.arc(w.x, w.y, w.r, 0, 7); ctx.stroke(); ctx.globalAlpha = 1; }
+
+    for (const o of game.puddles) {
+      ctx.globalAlpha = Math.min(1, o.life) * 0.8; ctx.fillStyle = '#2d8fa3';
+      ctx.beginPath(); ctx.ellipse(o.x, o.y, 15, 8, 0, 0, 7); ctx.fill(); ctx.globalAlpha = 1;
+      box('#8fe3ec', o.x - 6, o.y - 2, 5, 1);
+    }
+    for (const m of game.moss) {
+      ctx.globalAlpha = Math.min(1, m.life) * 0.75;
+      for (let i = 0; i < 46; i++) {
+        const a = i * 2.4, d = Math.sqrt(i / 46) * m.r, x = m.x + Math.cos(a) * d, y = m.y + Math.sin(a) * d * 0.7;
+        box(i % 3 ? '#4f7f45' : '#7fae52', x - 3, y - 2, 6, 4);
+        if (i % 9 === 0) box(i % 2 ? '#f0657e' : '#c9ee82', x, y - 3, 2, 2);
+      }
+      ctx.globalAlpha = 1;
+    }
+    for (const w of game.fields) drawField(w, t);
+    ghostArcs = ghostArcs.filter(a => (a.t += dt) < 0.28);
+    for (const a of ghostArcs) {
+      const k = Math.min(1, a.t / 0.12);
+      ctx.strokeStyle = '#9df3ff'; ctx.lineWidth = 6; ctx.globalAlpha = 0.8 * (1 - a.t / 0.28);
+      ctx.beginPath(); ctx.arc(a.x, a.y, a.r - 6, a.angle - 1.4, a.angle - 1.4 + 2.8 * k); ctx.stroke(); ctx.globalAlpha = 1;
+    }
+    rings = rings.filter(r => (r.t += dt) < 0.3);
+    for (const r of rings) {
+      ctx.strokeStyle = r.col || '#f7d86c'; ctx.globalAlpha = 1 - r.t / 0.3; ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.ellipse(r.x, r.y + 5, r.r * r.t / 0.3, r.r * 0.8 * r.t / 0.3, 0, 0, 7); ctx.stroke(); ctx.globalAlpha = 1;
+    }
+
+    for (const f of game.fires) {
+      ctx.globalAlpha = Math.min(1, f.life * 2);
+      for (let i = 0; i < f.r; i++) { const a = i * 2.4, d = Math.sqrt(i / f.r) * f.r, h = 2 + ((Math.floor(t * 9) + i * 3) % 4); box(i % 2 ? '#ff8f3d' : '#e8543a', f.x + Math.cos(a) * d - 1, f.y + Math.sin(a) * d * 0.7 - h, 3, h + 1); box('#fff0b0', f.x + Math.cos(a) * d, f.y + Math.sin(a) * d * 0.7 - 1, 1, 1); }
+      ctx.globalAlpha = 1;
+    }
+    for (const o of game.totems) {
+      ctx.strokeStyle = '#e0a368'; ctx.fillStyle = '#e0a368'; ctx.lineWidth = 2;
+      ctx.globalAlpha = 0.14; ctx.beginPath(); ctx.arc(o.x, o.y, o.r, 0, 7); ctx.fill();
+      ctx.globalAlpha = Math.min(1, o.life) * 0.8; ctx.stroke(); ctx.globalAlpha = 1;
+      shadow(o.x, o.y + 8, 8); ctx.drawImage(Art.artefact('totem'), Math.round(o.x - 12), Math.round(o.y - 15));
+    }
+    for (const o of game.wells) {
+      for (let i = 0; i < 40; i++) {
+        const k = (i / 40 + t * 0.9) % 1, a = i * 2.4 + k * 5, d = (1 - k) * o.r * 0.8;
+        box(i % 3 ? o.col || '#c08cf5' : '#ffffff', o.x + Math.cos(a) * d, o.y + Math.sin(a) * d * 0.8, 2, 2);
+      }
+      ctx.fillStyle = o.col || '#c08cf5'; ctx.beginPath(); ctx.arc(o.x, o.y, 9, 0, 7); ctx.fill();
+      ctx.fillStyle = '#1b1524'; ctx.beginPath(); ctx.arc(o.x, o.y, 7, 0, 7); ctx.fill();
+    }
+    for (const d of game.drops) {
+      if (d.food) {
+        if (d.t > DATA.foodDrop.life - 4 && Math.floor(t * 6) % 2) continue;
+        shadow(d.x, d.y + 5, 7); ctx.drawImage(Art.food(d.food), Math.round(d.x - 9), Math.round(d.y - 9 + Math.sin(t * 3 + d.x) * 1.5));
+        continue;
+      }
+      if (d.item) {
+        const col = DATA.rarities[d.item.rarity].colour, up = Math.round(Math.sin(t * 3) * 2);
+        ctx.globalAlpha = 0.35; box(col, d.x - 3, d.y - 46, 6, 48); ctx.globalAlpha = 0.6; box('#fff', d.x - 1, d.y - 40, 2, 42); ctx.globalAlpha = 1;
+        shadow(d.x, d.y + 6, 8);
+        const art = Art.icon(d.item);
+        ctx.drawImage(art, Math.round(d.x - art.width / 2), Math.round(d.y - 3 - art.height / 2 + up));
+        continue;
+      }
+      const y = d.y - Math.abs(Math.sin(t * 4)) * 3;
+      shadow(d.x, d.y + 4, 4);
+      box('#1b1524', d.x - 4, y - 4, 8, 8); box('#a9e36b', d.x - 3, y - 3, 6, 6); box('#e4ffc0', d.x - 1, y - 3, 1, 6);
+    }
+    // Red patches show where a blow is about to land
+    for (const z of game.zones) {
+      const full = 1 - z.t / z.total, col = ({ bolt: '#9df3ff', spore: '#c9ee82', fire: '#ff8f3d', sky: '#9df3ff', echo: '#ffb469' })[z.kind] || '#ff5c5c';
+      ctx.fillStyle = col; ctx.strokeStyle = col; ctx.lineWidth = 1.5;
+      ctx.globalAlpha = 0.22; ctx.beginPath(); ctx.arc(z.x, z.y, z.r, 0, 7); ctx.fill();
+      ctx.globalAlpha = 0.35; ctx.beginPath(); ctx.arc(z.x, z.y, z.r * full, 0, 7); ctx.fill();
+      ctx.globalAlpha = 0.9; ctx.beginPath(); ctx.arc(z.x, z.y, z.r, 0, 7); ctx.stroke(); ctx.globalAlpha = 1;
+      if (z.kind === 'rock') { const rock = Art.boulder(false); ctx.drawImage(rock, Math.round(z.x - 15), Math.round(z.y - 14 - 150 * (z.t / z.total) ** 1.5)); }
+    }
+    for (const m of game.meteors) {
+      const k = m.t / m.total;
+      ctx.strokeStyle = m.col; ctx.fillStyle = m.col; ctx.lineWidth = 1.5;
+      ctx.globalAlpha = 0.25; ctx.beginPath(); ctx.ellipse(m.x, m.y + 3, m.r * (1 - k), m.r * 0.7 * (1 - k), 0, 0, 7); ctx.fill();
+      ctx.globalAlpha = 0.8; ctx.beginPath(); ctx.ellipse(m.x, m.y + 3, m.r, m.r * 0.7, 0, 0, 7); ctx.stroke(); ctx.globalAlpha = 1;
+      if (m.below) { for (let i = 0; i < 9; i++) { const a = i * 2.4 + t * 5, d = m.r * 0.7 * (i / 9); box(i % 3 ? m.col : '#ffffff', m.x + Math.cos(a) * d, m.y + Math.sin(a) * d * 0.7 - (1 - k) * 8 * (i % 3), 2, 3); } continue; }
+      const x = m.x + 50 * k, y = m.y - 150 * k;
+      for (let i = 7; i >= 0; i--) box(i > 3 ? m.col : '#fff6c9', x + i * 3 - 2, y - i * 8 - 2, 6 - i * 0.6, 6 - i * 0.6);
+      box('#1b1524', x - 5, y - 5, 10, 10); box(m.col, x - 4, y - 4, 8, 8); box('#ffffff', x - 3, y - 3, 4, 4);
+    }
+    if (p.dash > 0) ghosts.push({ x: p.x, y: p.y, life: 0.2 });
+    ghosts = ghosts.filter(g => (g.life -= dt) > 0);
+    for (const g of ghosts) { ctx.globalAlpha = g.life * 2; box('#f4ead2', g.x - 4, g.y - 7, 8, 13); }
+    ctx.globalAlpha = 1;
+
+    [
+      ...(game.arena || game.yard ? [] : (game.rifts || []).map(r => ({ y: r.y + 18, f: () => drawRift(r, calm ? 0 : t) }))),
+      ...game.rocks.map(o => ({ y: o.y, f: () => { const rock = Art.boulder(o.hp < 2); shadow(o.x, o.y + 9, 12); ctx.drawImage(rock, Math.round(o.x - 15), Math.round(o.y - 15 - (o.fly ? 5 : 0))); } })),
+      { y: p.y, f: () => { drawPlayer(p, t); if (p.dead <= 0) alight(p, t, 12, 8); } },
+      ...(game.guest ? [{ y: game.guest.y, f: () => drawGuest(game.guest, t) }] : []),
+      ...game.enemies.map(e => ({ y: e.y, f: () => { drawEnemy(e, t); if (e.hp > 0) alight(e, t, e.r * 1.6, e.r * 0.8); } })),
+      ...game.pets.map(q => ({ y: q.y, f: () => {
+        const it = q.item, big = q.small ? 0.7 : 1, side = Math.round(44 * big);
+        ctx.strokeStyle = tint(it); ctx.lineWidth = 1.5; ctx.beginPath(); ctx.ellipse(Math.round(q.x), Math.round(q.y + 4), 9 * big, 4 * big, 0, 0, 7); ctx.stroke();
+        // The hatchling hovers above its shadow and leans back when it lets its special attack go.
+        const flies = it.type === 'wyrm', art = Art.pet(it, q.face, q.frenzy > 0, Math.floor(q.walk / (flies ? 8 : 5)) % 2), size = flies ? Math.round(art.width * big) : side, up = flies ? 9 + Math.sin(t * 5) * 1.5 : 1;
+        if ((q.show = Math.max(0, (q.show || 0) - (running ? dt : 0))) > 0) { ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(q.x, q.y - up, 13 * big + q.show * 10, 0, 7); ctx.stroke(); }
+        shadow(q.x, q.y + 4, 6 * big); ctx.drawImage(art, Math.round(q.x - size / 2), Math.round(q.y - size / 2 - up), size, size);
+        if (running && (q.frenzy > 0 || Items.isEthereal(it)) && Math.random() < 0.4) bits.push({ x: q.x, y: q.y - 4, vx: Math.random() * 20 - 10, vy: -25, life: 0.4, col: q.frenzy > 0 ? '#ff8f3d' : Art.TINT[DATA.trees[it.trees[0].id].element] });
+      } })),
+      ...game.young.map(y => ({ y: y.y, f: () => { shadow(y.x, y.y + 4, 6); ctx.drawImage(Art.tortoise(y.face, 1, Math.floor(y.walk / 5) % 2, 'young'), Math.round(y.x - 22), Math.round(y.y - 23)); } }))
+    ].sort((a, b) => a.y - b.y).forEach(o => o.f());
+
+    for (const f of game.foeShots) {
+      const c = Math.cos(f.angle), n = Math.sin(f.angle);
+      if (f.kind === 'straw') { box('#1b1524', f.x - 4, f.y - 4, 9, 9); box('#d9b25f', f.x - 3, f.y - 3, 7, 7); box('#fff0b8', f.x - 2, f.y - 2, 3, 2); box('#a8703e', f.x - 3, f.y + 1, 7, 1); continue; }
+      if (f.kind === 'coin') { const w = 1 + Math.round(Math.abs(Math.sin(t * 12 + f.life * 9)) * 3); box('#1b1524', f.x - w - 1, f.y - 5, w * 2 + 2, 10); box('#f7d86c', f.x - w, f.y - 4, w * 2, 8); box('#fff6c9', f.x - w, f.y - 4, 1, 6); continue; }
+      if (f.kind === 'dart') { for (let i = -5; i < 6; i++) box(i > 3 ? '#ffffff' : i % 2 ? '#4fa3a0' : '#2f3b58', f.x + c * i - n * (i < 0 ? 1 : 0), f.y + n * i, 2, 2); continue; }
+      if (f.kind === 'note') { const y = f.y + Math.sin(t * 14 + f.life * 5) * 2; box('#1b1524', f.x - 4, y - 7, 8, 12); box('#ffd9a0', f.x + 1, y - 6, 2, 8); box('#e58b5c', f.x - 3, y, 5, 4); box('#ffd9a0', f.x + 2, y - 6, 2, 3); continue; }
+      if (f.kind === 'shard') { for (let i = -5; i < 6; i++) { const w = 2 - Math.abs(i) / 3; box(i > 2 ? '#ffffff' : i % 2 ? '#bdf3ff' : '#d9a8ff', f.x + c * i - w / 2, f.y + n * i - w / 2, Math.ceil(w) + 1, Math.ceil(w) + 1); } continue; }
+      if (f.kind === 'arrow') { for (let i = -7; i < 5; i++) box(i > 2 ? '#ff5c5c' : '#f4ead2', f.x + c * i, f.y + n * i, 2, 2); continue; }
+      for (let i = 3; i > 0; i--) box(i > 1 ? '#e8543a' : '#ff8f3d', f.x - c * i * 4 - 1, f.y - n * i * 4 - 1, 4 - i, 4 - i);
+      box('#1b1524', f.x - 4, f.y - 4, 8, 8); box('#ff8f3d', f.x - 3, f.y - 3, 6, 6); box('#fff0b0', f.x - 2, f.y - 2, 3, 3);
+    }
+    for (const s of game.shots) {
+      const c = Math.cos(s.angle), n = Math.sin(s.angle);
+      if (s.kind === 'arrow') for (let i = -7; i < 5; i++) box(i > 2 ? DATA.rarities[s.item.rarity].colour : i < -5 ? '#e8476f' : s.primed ? '#f7d86c' : '#f4ead2', s.x + c * i, s.y + n * i, 2, 2);
+      else if (s.kind === 'bolt') { for (let i = -5; i < 5; i++) box(i > 2 ? DATA.rarities[s.item.rarity].colour : i < -3 ? '#6fdfe0' : s.primed ? '#f7d86c' : '#a8703e', s.x + c * i, s.y + n * i, 3, 3); }
+      else if (s.kind === 'ball') { const hop = Math.abs(Math.sin(s.life * 9)) * 6; shadow(s.x, s.y + 5, 5); for (const [col, r] of [['#1b1524', 5], [s.primed ? '#f7d86c' : '#f08a3c', 4]]) { ctx.fillStyle = col; ctx.beginPath(); ctx.arc(Math.round(s.x) + 0.5, Math.round(s.y - 1 - hop) + 0.5, r, 0, 7); ctx.fill(); } box('#43271f', s.x, s.y - 4 - hop, 1, 7); box('#43271f', s.x - 3, s.y - 1 - hop, 7, 1); box(Math.floor(t * 20) % 2 ? '#fff0b0' : '#ff5c5c', s.x + 3, s.y - 7 - hop, 2, 2); }
+      else if (s.kind === 'bee') { const flap = Math.floor(t * 30 + s.life * 9) % 2; box('#1b1524', s.x - 3, s.y - 2, 6, 5); box('#f7c948', s.x - 2, s.y - 1, 1, 3); box('#f7c948', s.x, s.y - 1, 1, 3); box('#ffffff', s.x - 2, s.y - (flap ? 5 : 4), 2, 2); box('#ffffff', s.x + 1, s.y - (flap ? 4 : 5), 2, 2); }
+      else if (s.kind === 'hook') { ctx.strokeStyle = '#f4ead2'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(game.player.x + Math.cos(s.angle) * 20, game.player.y + Math.sin(s.angle) * 20); ctx.lineTo(s.x, s.y); ctx.stroke(); box('#1b1524', s.x - 3, s.y - 3, 6, 6); box(DATA.rarities[s.item.rarity].colour, s.x - 2, s.y - 2, 4, 4); box('#ffffff', s.x - 1, s.y - 1, 1, 1); }
+      else if (s.kind === 'anchor') { chain(game.player.x, game.player.y, s.x, s.y, '#c4ccd8'); place(Art.icon(s.item), s.x, s.y, s.angle + (s.back ? Math.PI : 0), 1.2); }
+      else if (s.kind === 'splinter') for (let i = -3; i < 4; i++) box(i > 1 ? '#ffffff' : s.col, s.x + c * i, s.y + n * i, 2, 2);
+      else if (s.kind === 'knife') for (let i = -4; i < 5; i++) box(i > 1 ? '#ffffff' : i > -2 ? '#c4ccd8' : '#8a5638', s.x + c * i, s.y + n * i, 2, 2);
+      else if (s.kind === 'breath') for (let i = 4; i >= 0; i--) box(i > 2 ? s.col : i ? '#fff6c9' : '#ffffff', s.x - c * i * 3 - (i > 2 ? 1 : 2), s.y - n * i * 3 - 9 - (i > 2 ? 1 : 2), i > 2 ? 3 : 4, i > 2 ? 3 : 4);
+      else if (s.kind === 'spirit') { for (let i = 5; i > 0; i--) box(s.col, s.x - c * i * 3 + Math.sin(t * 14 + i) * 1.5 - 1, s.y - n * i * 3 - 1, 4 - i * 0.6, 4 - i * 0.6); box('#1b1524', s.x - 4, s.y - 4, 8, 8); box(s.col, s.x - 3, s.y - 3, 6, 6); box('#ffffff', s.x - 2, s.y - 2, 2, 2); box('#ffffff', s.x + 1, s.y - 2, 1, 2); }
+      else if (s.kind === 'tide') for (let i = -13; i <= 13; i++) { const f = (s.dark ? 9 : 6) - i * i / (s.dark ? 13 : 24), wide = s.dark ? 5 - Math.abs(i) / 3.4 : 5; for (let j = 0; j < wide; j += 2) box(j === 0 ? '#ffffff' : s.dark ? '#7a3fc0' : '#4fb8d8', s.x + c * (f - j) - n * i, s.y + n * (f - j) + c * i, 2, 2); }
+      else if (s.kind === 'returned') { box('#1b1524', s.x - 4, s.y - 4, 8, 8); box('#c5f5e2', s.x - 3, s.y - 3, 6, 6); box('#ffffff', s.x - 2, s.y - 2, 3, 3); }
+      else for (let i = -10; i <= 10; i++) { const f = 5 - i * i / 12; box(i % 3 ? '#8fe3ec' : '#ffffff', s.x + c * f - n * i, s.y + n * f + c * i, 3, 2); }
+    }
+
+    drawBeat(game.player, Items.held(game));
+    for (const o of game.orbits) for (let i = 0; i < o.count; i++) {
+      const a = (o.turn || 0) + i * Math.PI * 2 / o.count, x = game.player.x + Math.cos(a) * 34, y = game.player.y - 4 + Math.sin(a) * 34;
+      for (let j = -5; j <= 5; j++) { const bend = j * j / 9; box(Math.abs(j) < 3 ? '#ffffff' : o.col, x - Math.sin(a) * j - Math.cos(a) * bend, y + Math.cos(a) * j - Math.sin(a) * bend, 2, 2); }
+    }
+    for (const s of game.storms) {
+      if (s.look) { drawTurret(s, t); continue; }
+      if (s.seed) {
+        const sway = Math.sin(t * 4 + s.x) > 0 ? 1 : 0;
+        shadow(s.x, s.y + 6, 8);
+        box('#1b1524', s.x - 2, s.y - 4, 5, 11); box('#8a5638', s.x - 1, s.y - 4, 3, 10);
+        box('#1b1524', s.x - 8 + sway, s.y - 16, 17, 13); box('#1b1524', s.x - 5 + sway, s.y - 19, 11, 17);
+        box(s.col, s.x - 7 + sway, s.y - 15, 15, 11); box(s.col, s.x - 4 + sway, s.y - 18, 9, 15);
+        box('#ffffff', s.x - 4 + sway, s.y - 15, 3, 2); box('#ffb8d2', s.x + 3 + sway, s.y - 9, 2, 2); box('#ffb8d2', s.x - 5 + sway, s.y - 8, 2, 2);
+        continue;
+      }
+      const y = s.y - 38 + Math.sin(t * 3) * 2;
+      box('#1b1524', s.x - 13, y - 4, 26, 9); box('#4b6b7a', s.x - 12, y - 3, 24, 7); box('#7fa3ae', s.x - 8, y - 6, 14, 5); box('#9df3ff', s.x - 6 + (t * 20 % 12), y + 4, 1, 4);
+    }
+
+    bits = bits.filter(b => (b.life -= dt) > 0);
+    for (const b of bits) { b.x += b.vx * dt; b.y += b.vy * dt; b.vx *= 0.93; b.vy *= 0.93; box(b.col, b.x, b.y, b.life > 0.3 ? 2 : 1, b.life > 0.3 ? 2 : 1); }
+    if (beam && (beam.life -= dt) > 0) for (const [col, w] of [['#b06be8', 14], ['#f0d6ff', 6]]) {
+      ctx.strokeStyle = col; ctx.lineWidth = w * beam.life / 0.35; ctx.globalAlpha = 0.8;
+      // The ethereal lens sends eight beams instead of one.
+      ctx.beginPath();
+      for (let i = 0; i < (beam.own ? 8 : 1); i++) { const a = beam.angle + i * Math.PI / 4 + (beam.own ? (0.35 - beam.life) * 2 : 0); ctx.moveTo(beam.x + Math.cos(a) * 10, beam.y + Math.sin(a) * 10); ctx.lineTo(beam.x + Math.cos(a) * beam.r, beam.y + Math.sin(a) * beam.r); }
+      ctx.stroke(); ctx.globalAlpha = 1;
+    }
+    for (const w of game.wires) {
+      const foe = game.enemies.find(e => e.id === w.foe);
+      if (!foe) continue;
+      const n = 10, live = Math.floor(t * 16);
+      ctx.strokeStyle = w.col; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(game.player.x, game.player.y - 4);
+      for (let i = 1; i <= n; i++) ctx.lineTo(game.player.x + (foe.x - game.player.x) * i / n + (i < n ? Math.sin(live * 7 + i * 5) * 3 : 0), game.player.y - 4 + (foe.y - game.player.y) * i / n + (i < n ? Math.cos(live * 5 + i * 3) * 3 : 0));
+      ctx.stroke();
+    }
+    // Enemies that share their pain are strung together, each to the next.
+    const tied = game.enemies.filter(e => e.linked > 0 && e.hp > 0);
+    tied.forEach((e, i) => {
+      const o = tied[i + 1];
+      if (!o) return;
+      for (let j = 0; j <= 12; j++) { const k = j / 12; box(j % 3 ? e.linkCol : '#ffffff', e.x + (o.x - e.x) * k - 1, e.y + (o.y - e.y) * k + Math.sin(k * Math.PI) * 7 - 1, 3, 2); }
+    });
+    rays = rays.filter(r => (r.life -= dt) > 0);
+    for (const r of rays) for (const [col, w] of [[r.col, 2.2], ['#ffffff', 0.8]]) {
+      ctx.strokeStyle = col; ctx.lineWidth = Math.max(1, r.width * w * r.life / 0.3); ctx.globalAlpha = 0.85; ctx.lineCap = 'round';
+      ctx.beginPath(); ctx.moveTo(r.x, r.y); ctx.lineTo(r.to.x, r.to.y); ctx.stroke(); ctx.globalAlpha = 1; ctx.lineCap = 'butt';
+    }
+    bolts = bolts.filter(b => (b.life -= dt) > 0);
+    for (const b of bolts) for (const [col, w] of [['#3fc4dc', 4], ['#ffffff', 1.5]]) {
+      ctx.strokeStyle = col; ctx.lineWidth = w; ctx.beginPath();
+      b.pts.forEach(([x, y], i) => i ? ctx.lineTo(x, y) : ctx.moveTo(x, y));
+      ctx.stroke();
+    }
+    words = words.filter(w => (w.life -= dt) > 0);
+    ctx.font = '700 11px "Pixelify Sans", monospace'; ctx.textAlign = 'center'; ctx.lineWidth = 3; ctx.strokeStyle = '#1b1524';
+    for (const w of words) {
+      w.y -= 24 * dt;
+      if (w.badge) {
+        const x = Math.round(w.x), y = Math.round(w.y);
+        ctx.globalAlpha = Math.min(1, w.life * 4);
+        ctx.drawImage(Art.badge(w.badge), x - 6, y - 6);
+        if (w.not) for (const [col, wide] of [['#1b1524', 4], ['#ff4d63', 2]]) { ctx.strokeStyle = col; ctx.lineWidth = wide; ctx.beginPath(); ctx.moveTo(x - 6, y + 6); ctx.lineTo(x + 7, y - 6); ctx.stroke(); }
+        ctx.lineWidth = 3; ctx.strokeStyle = '#1b1524'; ctx.globalAlpha = 1;
+        continue;
+      }
+      ctx.strokeText(w.text, Math.round(w.x), Math.round(w.y));
+      ctx.fillStyle = w.col; ctx.fillText(w.text, Math.round(w.x), Math.round(w.y));
+    }
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    // The wind shows which way it's blowing.
+    if (DATA.areas[game.area].wind && !game.arena && !calm) {
+      const a = game.wind || 0;
+      ctx.globalAlpha = 0.45;
+      for (let i = 0; i < 9; i++) { const f = (t * 0.7 + i * 0.37) % 1, x = (i * 97 + Math.cos(a) * f * 130 + 640) % W, y = (i * 53 + Math.sin(a) * f * 130 + 400) % H; for (let s = 0; s < 9; s++) box('#ffffff', x + Math.cos(a) * s * 2, y + Math.sin(a) * s * 2, 2, 1); }
+      ctx.globalAlpha = 1;
+    }
+    ctx.drawImage(shade, 0, 0);
+    drawBars(dt);
+  }
+
+  // ---------- Interface ----------
+  const roll = () => Rules.random(game);
+  let sure = null, chosen = null, lastUi = '', lastHud = '';
+  const picked = () => Items.find(game, chosen) || Items.held(game);
+  const icons = {};
+  const iconUrl = it => icons[it.type + it.rarity + (Items.isEthereal(it) ? it.trees[0].id + DATA.trees[it.trees[0].id].element : '')] ||= Art.icon(it).toDataURL();
+  const elementUrl = el => icons[`el${el}`] ||= Art.symbol(el).toDataURL();
+  const symbolUrl = id => elementUrl(DATA.trees[id].element);
+  const thumbs = {};
+  function areaUrl(area) {
+    if (!thumbs[area]) {
+      const c = Object.assign(document.createElement('canvas'), { width: 320, height: 150 });
+      c.getContext('2d').drawImage(roomOf(area), 60, 56, 480, 225, 0, 0, 320, 150);
+      thumbs[area] = c.toDataURL();
+    }
+    return thumbs[area];
+  }
+
+  function bossUrl(id) {
+    if (!thumbs[id]) {
+      const c = Object.assign(document.createElement('canvas'), { width: 320, height: 150 }), x = c.getContext('2d');
+      x.drawImage(roomOf(id), 160, 92, 320, 150, 0, 0, 320, 150);
+      x.drawImage(Art.odrun('hold', 0, 'dry'), 94, 14);
+      thumbs[id] = c.toDataURL();
+    }
+    return thumbs[id];
+  }
+
+  function areasHtml() {
+    const cards = Object.entries(DATA.bosses).map(([id, b]) => {
+      const open = Rules.isOpen(game, id), here = game.arena === id;
+      const foot = here ? 'You are here' : open ? `${game.stars[b.star] ? 'Beaten. Fight again' : 'Fight'} at level ${Rules.bossLevel(game, id)}, to suit your gear` : `Reach wave ${b.needs.wave} in ${DATA.areas[b.needs.area].name} to open`;
+      return `<button data-boss="${id}" class="boss ${here ? 'here' : open ? '' : 'shut'}" aria-disabled="${!open || here}"><img src="${bossUrl(id)}" alt=""><b>${b.name}</b><span>${b.text}. Holds the ${DATA.stars[b.star].name}: ${DATA.stars[b.star].text.toLowerCase()}.</span><em>${foot}</em></button>`;
+    }).join('');
+    return cards + Object.entries(DATA.areas).map(([id, a]) => {
+      const open = Rules.isOpen(game, id), here = id === game.area && !game.arena, wave = id === game.area ? game.wave : game.progress[id].wave;
+      const foot = open ? `Wave ${wave}, level ${a.level + wave - 1} mobs${here ? '. You are here' : ''}` : `Reach wave ${a.needs.wave} in ${DATA.areas[a.needs.area].name} to open`;
+      return `<button data-area="${id}" class="${here ? 'here' : open ? '' : 'shut'}" aria-disabled="${!open || here}"><img src="${areaUrl(id)}" alt=""><b>${a.name}</b><span>${a.text}. Starts at level ${a.level}.</span><em>${foot}</em></button>`;
+    }).join('');
+  }
+
+  const symbols = it => `<span class="syms">${it.trees.map(t => `<img src="${symbolUrl(t.id)}" alt="" class="${t.done ? '' : 'dim'}">`).join('')}</span>`;
+  const tint = it => DATA.rarities[it.rarity].colour;
+  const leavesText = n => `${n} ${n === 1 ? 'leaf' : 'leaves'}`;
+
+  // The cheapest upgrade the held weapon can afford.
+  function affordable(it) {
+    const i = it.trees.map((t, i) => i).filter(i => DATA.costs[it.trees[i].done] <= it.xp)
+      .sort((a, b) => it.trees[a].done - it.trees[b].done)[0];
+    return i ?? -1;
+  }
+  function buyNext() {
+    const it = Items.held(game), i = affordable(it);
+    if (i < 0) return;
+    const up = DATA.trees[it.trees[i].id].ups[it.trees[i].done];
+    if (Items.buy(game, it.id, i)) { say(game.player, up.name, '#f7d86c', 1.5); SOUND.buy(); writeStore(); }
+  }
+
+  // Green scores beat the weakest item of the same kind you have equipped.
+  const beats = it => { const same = Items.equipped(game).filter(o => Items.kin(o) === Items.kin(it)); return !Items.inUse(game, it.id) && same.some(o => Items.score(it) > Items.score(o)); };
+  const tile = (it, act, value, extra = '') => `<button class="tile ${it && it === picked() ? 'on' : ''}" data-act="${act}" data-v="${value}" ${it ? `style="--r:${tint(it)}" aria-label="${Items.label(it)}, gear score ${Items.score(it)}"` : 'disabled aria-label="Empty"'}>${it ? `<img src="${iconUrl(it)}" alt=""><small class="${beats(it) ? 'up' : ''}">${Items.score(it)}</small>` : ''}${extra}</button>`;
+
+  function treeHtml(it, t, i) {
+    const tree = DATA.trees[t.id];
+    const ups = tree.ups.map((u, n) => {
+      const own = n < t.done, can = n === t.done && it.xp >= DATA.costs[n];
+      return `<button class="${own ? 'own' : can ? 'can' : ''}" data-act="buy" data-v="${i}" data-n="${n}" aria-disabled="${!can}"><b>${u.name}</b><span>${u.text}</span><em>${own ? 'Unlocked' : can ? `Unlock for ${DATA.costs[n]} XP` : `${DATA.costs[n]} XP`}</em></button>`;
+    }).join('');
+    const reroll = i === 0 && !it.practice ? '<p>The item’s first tree, so it can’t be rerolled</p>' : Items.canReroll(it, i) ? `<button data-act="reroll" data-v="${i}" ${game.leaves < DATA.leafCost.reroll ? 'disabled' : ''}>Reroll for ${DATA.leafCost.reroll} leaves</button>` : '';
+    return `<div class="tree"><div class="top"><h3><img src="${symbolUrl(t.id)}" alt="">${tree.name} <small>${tree.element}</small></h3><div class="acts">${reroll}</div></div><div class="ups">${ups}</div></div>`;
+  }
+  function treesHtml(it) {
+    const list = it.trees.map((t, i) => treeHtml(it, t, i)).join('');
+    if (it.practice) return list;
+    const n = it.trees.length, more = Items.type(it).trees.length - n;
+    const shut = Array.from({ length: DATA.treeSlots - n }, (_, i) => `<div class="slot"><span>Slot ${n + i + 1} is closed. Better tiers start with more open.</span>${i ? '' : `<div class="acts"><button data-act="open" ${game.leaves < DATA.leafCost.open ? 'disabled' : ''}>Open for ${DATA.leafCost.open} leaves</button></div>`}</div>`).join('');
+    return `<div id="trees"><div class="top"><h2>Skill trees</h2><p><b>${n} of ${DATA.treeSlots}</b> slots open</p></div><p>${more} more ${more === 1 ? 'tree' : 'trees'} can turn up on ${Items.type(it).pair ? '' : /^[aeiou]/i.test(Items.type(it).name) ? 'an ' : 'a '}${Items.type(it).name.toLowerCase()}. ${n > 1 ? 'Reroll a slot to try for one. You get back any XP you spent there.' : 'Open a slot to try for one.'}</p>${list}${shut}</div>`;
+  }
+
+  function cardHtml(it) {
+    const k = Items.type(it), at = game.slots.indexOf(it.id), weapon = Items.isWeapon(it), wear = Items.isArmour(it), on = wear && game.armour[k.part] === it.id, rival = weapon ? Items.held(game) : wear ? Items.find(game, game.armour[k.part]) || it : game.slots.map(id => Items.find(game, id)).find(o => o && o !== it && o.type === it.type) || it, left = Math.max(0, Items.wearLimit(it) - it.wear);
+    const most = Items.score(it) * DATA.statCap, own = Items.signature(it);
+    // Artefacts show what a cast really costs, where a lower number is better.
+    const byTree = !!DATA.powers[it.trees[0].id], first = DATA.trees[it.trees[0].id].name;
+    const real = { thrift: o => +Rules.castCost(o, game).toFixed(1), quickness: o => +Rules.castWait(game, o).toFixed(1) }, unit = { thrift: '', quickness: ' s' };
+    const stats = Items.statsOf(it.type).map(s => {
+      const less = real[s], value = less ? less(it) : it.stats[s], diff = +(value - (less ? less(rival) : rival.stats[s])).toFixed(1);
+      const name = less ? DATA.artefactStats[s] : cap(s), bar = less ? value / k[s === 'thrift' ? 'mana' : 'wait'] : it.stats[s] / most;
+      return `<li><span>${name}</span><i><u style="width:${Math.min(100, bar * 100)}%"></u></i><b>${value}${unit[s] || ''}</b><em class="${diff && (diff > 0) !== !!less ? 'up' : diff ? 'down' : ''}">${it !== rival && diff ? (diff > 0 ? '+' : '−') + Math.abs(diff) : ''}</em></li>`;
+    }).join('');
+    const up = DATA.levelCost(it.level), next = DATA.rarities[it.rarity + 1];
+    return `<div id="card" style="--r:${tint(it)}"><img src="${iconUrl(it)}" alt=""><div><h2>${Items.label(it)}</h2><p>${Items.isEthereal(it) ? `${Items.plain(it)}. ` : ''}Gear score ${Items.score(it)}, level ${it.level}. ${it.xp} XP to spend.</p><p class="tale">${Items.tale(it)}</p><p>${k.text}. ${weapon ? `After a swap: ${k.swap[0].toLowerCase() + k.swap.slice(1)}` : wear ? 'Armour has places of its own, so it never takes up a slot' : k.cls === 'artefact' ? 'Levelling it up makes it cheaper and quicker to cast' : `${Math.round(Rules.castCost(it, game))} mana, ready again in ${Rules.castWait(game, it).toFixed(1)} s`}.</p>${it.practice ? '<p>A practice item with your own tree. It is worth nothing when broken down.</p>' : ''}</div></div>
+      ${own ? `<p id="signature"><b>${own.name}</b> ${own.text}. ${byTree ? `Only an ethereal that starts with ${first} can do this` : 'Only ethereals can do this'}.</p>` : it.practice ? '' : `<p class="soft">${byTree ? `As an ethereal that starts with ${first}` : 'As an ethereal'}: ${(q => q[0].toLowerCase() + q.slice(1))(Items.powerOf(it).text)}.</p>`}
+      ${it.quirks.length ? `<ul id="quirks">${it.quirks.map(q => `<li><b>${DATA.quirks[q].name}</b> ${DATA.quirks[q].text}</li>`).join('')}</ul><p class="soft">This quirk works while ${wear ? 'you’re wearing it' : 'the item is in any slot'}.</p>` : ''}
+      <ul id="stats">${stats}</ul>${wear ? `<p class="soft">Protection softens every blow, and vitality adds health.${game.armour.head || game.armour.body || game.armour.legs || game.armour.feet ? ` Everything you’re wearing blocks ${Math.round(Items.protection(game) * 100)}% together.` : ''}</p>` : ''}${it !== rival ? `<p class="soft">Differences are against ${weapon ? 'the weapon in your hand' : wear ? `what you’re wearing, ${Items.label(rival)}` : `your ${Items.label(rival)}`}.</p>` : ''}
+      ${wear ? `<div class="acts"><button data-act="${on ? 'unequip' : 'equip'}" data-v="${k.part}">${on ? 'Take it off' : 'Wear it'}</button></div>` : `<div class="acts"><span>${at < 0 ? 'Equip in slot' : 'Move to slot'}</span>${game.slots.map((_, i) => at === i ? '' : `<button data-act="equip" data-v="${i}" aria-label="${at < 0 ? 'Equip in' : 'Move to'} slot ${i + 1}">${i + 1}</button>`).join('')}${at >= 0 ? `<button data-act="unequip" data-v="${at}">Put in bag</button>` : ''}</div>`}
+      ${it.level < Items.levelLimit(it) || it.level >= DATA.maxLevel ? '' : `<p class="soft">It dropped at level ${it.born}, so it can't grow past ${it.level}. Newer drops can.</p>`}
+      <div class="acts">
+        ${!it.practice && it.level < Items.levelLimit(it) ? `<button data-act="level" ${it.xp < up.xp || game.leaves < up.leaves ? 'disabled' : ''}>Level up for ${up.leaves} leaves and ${up.xp} XP</button>` : ''}
+        ${next && !it.practice ? `<button data-act="ascend" ${game.leaves < DATA.leafCost.ascend[it.rarity] ? 'disabled' : ''}>Raise to ${next.name.toLowerCase()} for ${DATA.leafCost.ascend[it.rarity]} leaves</button>` : ''}
+        <button data-act="reforge" ${game.leaves < DATA.leafCost.reforge ? 'disabled' : ''}>Reroll stats for ${DATA.leafCost.reforge} leaves</button>
+        <button data-act="repair" ${!it.wear || game.leaves < DATA.leafCost.repair ? 'disabled' : ''}>Repair for ${DATA.leafCost.repair} leaves (${left ? `${left} hits left` : 'worn out'})</button>
+        ${!Items.inUse(game, it.id) ? `<button data-act="keep" aria-pressed="${!!it.keep}">${it.keep ? 'Stop keeping it' : 'Keep it safe'}</button><button data-act="scrap">${sure === it.id ? 'Really destroy it?' : it.practice ? 'Throw away' : `Break down for ${leavesText(DATA.rarities[it.rarity].scrap)}${Items.lessons(it) ? ` and ${Items.lessons(it)} XP for ${Items.heir(game, it) === Items.held(game) ? 'the weapon in hand' : 'what you’re wearing'}` : ''}`}</button>` : ''}
+      </div>
+      ${Items.worn(it) ? '<p class="warn">Worn out: its skill trees are off until you repair it.</p>' : ''}
+      ${treesHtml(it)}`;
+  }
+
+  function shopHtml() {
+    const full = !game.slots.includes(null) && Items.bag(game).length >= DATA.loot.bag;
+    const offers = Object.entries(DATA.blessings).map(([k, b]) => {
+      const n = game.blessings[k], cost = b.cost(n), done = n >= b.max;
+      return { act: 'bless', v: k, name: b.name, text: b.text, can: !done && game.leaves >= cost, foot: done ? `${n}/${b.max}, complete` : `${cost} leaves (${n}/${b.max})` };
+    });
+    offers.push({ act: 'cache', v: '', name: 'Leaf cache', text: full ? 'Your bag is full' : `A random item, ${Items.bestTier(game) > 1 ? `rare to ${DATA.rarities[Items.bestTier(game)].name.toLowerCase()}. Beat higher mob tiers for better` : 'always rare. Beat epic mobs for better'}`, can: !full && game.leaves >= DATA.leafCost.cache, foot: `${DATA.leafCost.cache} leaves` });
+    return offers.map(o => `<button class="${o.can ? 'can' : ''}" data-act="${o.act}" data-v="${o.v}" aria-disabled="${!o.can}"><b>${o.name}</b><span>${o.text}</span><em>${o.foot}</em></button>`).join('');
+  }
+
+  // Bars and cooldowns move every frame, so they skip the HTML rebuild.
+  const fill = (id, share) => { $(id).firstElementChild.style.width = `${Math.max(0, Math.min(1, share)) * 100}%`; };
+  function refreshBars() {
+    const p = game.player, k = DATA.player;
+    fill('life', p.hp / Items.maxHealth(game));
+    fill('stamina', p.stamina / Items.maxStamina(game));
+    fill('mana', p.mana / Items.maxMana(game));
+    $('stamina').classList.toggle('low', p.stamina < k.stamina.dash);
+    for (const b of $('bar').querySelectorAll('.magic')) {
+      const it = Items.find(game, game.slots[b.dataset.slot]);
+      if (!it) continue;
+      b.classList.toggle('dry', p.mana < Rules.castCost(it, game));
+      b.querySelector('i').style.height = `${Math.min(1, (p.cool[it.id] || 0) / Rules.castWait(game, it)) * 100}%`;
+    }
+  }
+
+  function refresh() {
+    const p = game.player, it = Items.held(game), k = Items.type(it);
+    const hud = [game.area, game.arena, game.run?.lives, it.id, it.xp, it.hits % 10, k.ammo ? Rules.ammo(game, it) : k.tempo ? p.tempo : 0, game.items.map(o => [o.id, o.rarity, o.trees.map(t => t.id + !!t.done + DATA.trees[t.id].element)]), game.leaves, game.wave, Items.maxHealth(game), game.pact?.left, game.boon?.id, game.boon?.waves, game.slots, it.trees.map(t => t.done), Items.worn(it)].join();
+    if (hud !== lastHud) {
+      lastHud = hud;
+      $('xp').innerHTML = `${it.xp} XP${affordable(it) >= 0 ? ' <i>(E to upgrade)</i>' : ''}`;
+      $('leaves').textContent = leavesText(game.leaves);
+      $('wave').innerHTML = game.yard ? 'Training yard' : game.run ? `${'♥'.repeat(game.run.lives)}<s>${'♥'.repeat(DATA.run.lives - game.run.lives)}</s> floor ${game.wave}` : `<i>${game.arena ? DATA.bosses[game.arena].name : `${DATA.areas[game.area].name.replace('The ', '')}, `}</i>${game.arena ? '' : `wave ${game.wave}`}`;
+      $('count').textContent = Items.worn(it) ? 'Worn out' : k.ammo ? `${k.unit} ${Rules.ammo(game, it)}/${Rules.ammoMax(game, it)}` : k.tempo ? `${k.tempo.unit} ${p.tempo}/${Rules.tempoMax(it)}` : it.trees.some(t => t.id === 'stormcaller' && t.done) ? `Hit ${it.hits % 10}/10` : '';
+      const deal = (id, n, text) => `<span title="${text}"><img src="${Art.badge(id).toDataURL()}" alt="${text}">${n}</span>`;
+      $('deals').innerHTML = (game.pact ? deal('charge', game.pact.left, `The Red Bargain: ${game.pact.left} hard waves to go`) : '') + (game.boon ? (b => deal(b.badge, game.boon.waves, `${b.name}: ${b.text}. Waves left: ${game.boon.waves}`))(DATA.boons[game.boon.id]) : '');
+      $('bar').innerHTML = game.slots.map((id, i) => { const o = Items.find(game, id); return `<button data-slot="${i}" class="${i === game.held ? 'on' : ''}${o && !Items.isWeapon(o) ? ' magic' : ''}" ${o ? `style="--r:${tint(o)}" aria-label="Slot ${i + 1}: ${Items.label(o)}, ${o.trees.map(t => DATA.trees[t.id].name).join(', ')}"` : `disabled aria-label="Slot ${i + 1}: empty"`}>${o ? `${Items.isWeapon(o) ? '' : '<i></i>'}<img src="${iconUrl(o)}" alt="">${symbols(o)}` : ''}<small>${i + 1}</small></button>`; }).join('');
+    }
+    refreshBars();
+    const ui = JSON.stringify([game.items, game.slots, game.armour, game.look, game.event, game.held, game.leaves, game.blessings, chosen, sure, game.custom, game.area, game.arena, game.stars, game.run && [game.run.lives, game.run.choose, game.run.over], game.wave, game.progress]);
+    if (ui === lastUi) return;
+    lastUi = ui;
+    if (game.yard) { drawYard(); return; }
+    Items.study(game);
+    const was = document.activeElement?.closest('#gear') ? { ...document.activeElement.dataset } : null;
+    const bag = Items.bag(game).sort((a, b) => !!b.keep - !!a.keep || Items.score(b) - Items.score(a)), old = Items.outgrown(game).length;
+    // Only as many rows as there are items, plus one, so the page stays short.
+    const shown = Math.min(DATA.loot.bag, Math.max(24, Math.ceil((bag.length + 1) / 4) * 4));
+    $('slots').innerHTML = game.slots.map((id, i) => tile(Items.find(game, id), 'pick', id, `<kbd>${i + 1}</kbd>`)).join('');
+    $('worn').innerHTML = Object.entries(DATA.parts).map(([part, name]) => { const it = Items.find(game, game.armour[part]); return it ? tile(it, 'pick', it.id) : `<button class="tile" disabled aria-label="${name}: nothing worn">${name}</button>`; }).join('');
+    $('guardNote').textContent = Items.wearing(game).length ? `Blocks ${Math.round(Items.protection(game) * 100)}%` : 'Mobs drop it';
+    $('bag').innerHTML = Array.from({ length: shown }, (_, i) => tile(bag[i], 'pick', bag[i]?.id, bag[i]?.keep ? '<s aria-label="Kept">★</s>' : '')).join('');
+    $('clearOut').disabled = !old;
+    $('clearOut').textContent = !old ? 'Nothing outgrown' : `Break down ${old} outgrown ${old === 1 ? 'item' : 'items'}…`;
+    $('bagCount').textContent = `${bag.length} of ${DATA.loot.bag}`;
+    const locked = DATA.slots.more[game.slots.length - DATA.slots.start], runSlot = DATA.run.slots[game.slots.length - DATA.slots.start];
+    $('nextSlot').textContent = game.run ? (runSlot ? `Slot ${game.slots.length + 1} opens on floor ${runSlot}.` : '') : locked ? `Slot ${game.slots.length + 1} opens at wave ${locked.wave} in ${DATA.areas[locked.area].name}.` : '';
+    $('purse').textContent = leavesText(game.leaves);
+    $('shop').innerHTML = shopHtml();
+    $('areas').hidden = $('maker').hidden = $('treeBtn').hidden = $('saves').hidden = !!game.run;
+    if (!game.run) $('areaList').innerHTML = areasHtml();
+    $('challenge').innerHTML = runHtml();
+    showChoices();
+    drawLooks();
+    $('detail').innerHTML = cardHtml(picked());
+    if (was?.act) [...$('gear').querySelectorAll(`[data-act="${was.act}"]`)].find(b => b.dataset.v === was.v && b.dataset.n === was.n)?.focus({ preventScroll: true });
+  }
+
+  $('bar').addEventListener('pointerdown', e => { const b = e.target.closest('button'); if (!b || !running) return; usingMouse = false; useSlot(+b.dataset.slot); });
+  $('areaList').addEventListener('click', e => {
+    const b = e.target.closest('button');
+    if (!b || b.getAttribute('aria-disabled') === 'true' || !(b.dataset.boss ? Rules.fight(game, b.dataset.boss) : Rules.travel(game, b.dataset.area))) return;
+    handleEvents(); writeStore(); refresh(); start();
+  });
+  // Nothing is broken down in bulk until every item has been listed. Pressing one spares it.
+  const spared = new Set();
+  function drawDoomed() {
+    const list = Items.outgrown(game).sort((a, b) => b.rarity - a.rarity || Items.score(b) - Items.score(a)), go = list.filter(it => !spared.has(it.id));
+    const leaves = go.reduce((n, it) => n + DATA.rarities[it.rarity].scrap, 0), xp = go.reduce((n, it) => n + Items.lessons(it), 0), fine = go.filter(it => it.rarity > 1).length;
+    $('doomed').innerHTML = `<h2>${go.length ? `Destroy ${go.length} ${go.length === 1 ? 'item' : 'items'}?` : 'Everything is spared'}</h2>
+      <p class="warn">Broken down items are gone for good.${fine ? ` ${fine} of these ${fine === 1 ? 'is' : 'are'} epic or better.` : ''}</p>
+      <p>These are weaker than what you have equipped, and you haven’t upgraded them. Press one to keep it safe instead.</p>
+      <ul>${list.map(it => `<li><button data-spare="${it.id}" class="${spared.has(it.id) ? 'spared' : ''}" aria-pressed="${spared.has(it.id)}" style="--r:${tint(it)}"><img src="${iconUrl(it)}" alt=""><span><b>${Items.label(it)}</b><em>Level ${it.level}, gear score ${Items.score(it)}${it.quirks.length ? `, ${DATA.quirks[it.quirks[0]].name}` : ''}</em></span><u>${spared.has(it.id) ? '★ Kept' : 'Destroy'}</u></button></li>`).join('')}</ul>
+      <div class="acts"><button data-doom="no" autofocus>Cancel</button><button data-doom="yes" class="danger">${go.length ? `Destroy ${go.length} for ${leavesText(leaves)}${xp ? ` and ${xp} XP` : ''}` : 'Keep them all'}</button></div>`;
+  }
+  $('doomed').addEventListener('click', e => {
+    const b = e.target.closest('button');
+    if (!b) return;
+    if (b.dataset.spare) {
+      const id = +b.dataset.spare, top = $('doomed').querySelector('ul').scrollTop;
+      if (!spared.delete(id)) spared.add(id);
+      drawDoomed();
+      $('doomed').querySelector('ul').scrollTop = top;
+      $('doomed').querySelector(`[data-spare="${id}"]`).focus({ preventScroll: true });
+      return;
+    }
+    if (b.dataset.doom === 'yes') { Items.clearOut(game, [...spared]); if (!Items.find(game, chosen)) chosen = null; SOUND.buy(); writeStore(); refresh(); }
+    $('doomed').close();
+  });
+  // ---------- Leaf caches ----------
+  // The item is already in the bag before the lid moves, so closing the box early never loses it.
+  let chest = null;
+  function openChest() {
+    const it = Items.openCache(game, roll);
+    if (!it) return refresh();
+    chosen = it.id; writeStore();
+    const box = $('cache');
+    // Better finds rattle for longer.
+    chest = { it, from: performance.now(), opens: 0.9 + it.rarity * 0.18, heard: 0, open: false, told: false, bits: [] };
+    box.style.removeProperty('--r');
+    box.innerHTML = '<canvas width="128" height="104" aria-hidden="true"></canvas><div id="found" aria-live="polite"></div>';
+    if (!box.open) box.showModal();
+    if (calm) chest.from -= 9000;
+    requestAnimationFrame(chestFrame);
+  }
+  function tellChest() {
+    const { it } = chest, full = !game.slots.includes(null) && Items.bag(game).length >= DATA.loot.bag, can = !full && game.leaves >= DATA.leafCost.cache;
+    chest.told = true;
+    $('found').innerHTML = `<h2>${Items.label(it)}</h2><p>${Items.isEthereal(it) ? `${Items.plain(it)}, level` : 'Level'} ${it.level}, gear score ${Items.score(it)}</p>
+      <div class="acts"><button data-chest="again" ${can ? '' : 'disabled'}>Open another for ${DATA.leafCost.cache} leaves</button><button data-chest="done">Take it</button></div>`;
+    $('found').querySelector('[data-chest=done]').focus({ preventScroll: true });
+    refresh();
+  }
+  function chestFrame(now) {
+    const c = chest, box = $('cache');
+    if (!c || !box.open) return;
+    const t = (now - c.from) / 1000, after = t - c.opens;
+    if (t < c.opens && t > 0.3 && Math.floor((t - 0.3) / 0.2) >= c.heard) { c.heard++; tone(130 + c.heard * 14, 70, 0.08, 'square', 0.05); }
+    if (after >= 0 && !c.open) {
+      c.open = true; box.style.setProperty('--r', tint(c.it));
+      tone(180, 90, 0.15, 'square', 0.06); [0, 4, 7, 12, 16].slice(0, c.it.rarity + 1).forEach((n, i) => setTimeout(() => tone(440 * 2 ** (n / 12), 440 * 2 ** (n / 12), 0.35, 'triangle', 0.06), 90 * i));
+      for (let i = 0; i < 16 + c.it.rarity * 8; i++) c.bits.push({ x: 64 + Math.random() * 30 - 15, y: 66, vx: Math.random() * 90 - 45, vy: -40 - Math.random() * 70, leaf: i % 3 > 0, turn: Math.random() * 6 });
+    }
+    drawChest(box.querySelector('canvas').getContext('2d'), c, t, after);
+    if (after > 0.75 && !c.told) tellChest();
+    if (!calm || !c.told) requestAnimationFrame(chestFrame);
+  }
+  function drawChest(x, c, t, after) {
+    const col = tint(c.it), ink = '#1b1524', r = (k, a, b, w, h) => { x.fillStyle = k; x.fillRect(Math.round(a), Math.round(b), Math.round(w), Math.round(h)); };
+    x.clearRect(0, 0, 128, 104);
+    const drop = Math.max(0, 1 - t / 0.25), rattle = t > 0.3 && after < 0, beat = (t - 0.3) % 0.2;
+    const sway = rattle && beat < 0.12 ? Math.sin(beat * 80) * (1 + t) : 0, hop = rattle && beat < 0.1 ? 2 : 0;
+    const lid = Math.max(0, Math.min(1, after / 0.16)), left = 40 + sway, top = 66 - drop * drop * 60 - hop;
+    // Light fanning out behind the chest, more of it for better tiers
+    if (after > 0) {
+      const fan = Math.min(1, after * 3), rays = 5 + c.it.rarity * 2;
+      for (let i = 0; i < rays; i++) {
+        const a = -Math.PI / 2 + (i - (rays - 1) / 2) * 0.3 + Math.sin(t * 0.8) * 0.12;
+        x.globalAlpha = 0.16 + 0.05 * (i % 2); x.fillStyle = col;
+        x.beginPath(); x.moveTo(64, 70); x.lineTo(64 + Math.cos(a - 0.07) * 95 * fan, 70 + Math.sin(a - 0.07) * 95 * fan); x.lineTo(64 + Math.cos(a + 0.07) * 95 * fan, 70 + Math.sin(a + 0.07) * 95 * fan); x.fill();
+      }
+      x.globalAlpha = 1;
+    }
+    r('#00000055', 38 + drop * 8, 94, 52 - drop * 16, 3);
+    // The lid stands up behind the box once it's open, showing its dark inside.
+    if (lid > 0.5) { r(ink, left - 1, top - 17, 50, 18); r('#6f4a2f', left, top - 16, 48, 16); r('#2a1a22', left + 3, top - 13, 42, 13); r('#3d2630', left + 3, top - 13, 42, 2); r('#7fae4f', left, top - 16, 48, 2); }
+    if (after > 0) { r(col, left + 3, top - 3, 42, 4); r('#ffffff', left + 9, top - 2, 30, 2); }
+    // The find rises out of the light.
+    if (after > 0.08) {
+      const up = 1 - (1 - Math.min(1, (after - 0.08) / 0.5)) ** 3, img = Art.icon(c.it), size = 36;
+      x.imageSmoothingEnabled = false;
+      x.save(); x.beginPath(); x.rect(0, 0, 128, top + 1); x.clip();
+      x.drawImage(img, 64 - size / 2, top - up * 50 + (up === 1 && !calm ? Math.round(Math.sin(t * 3) * 1.5) : 0), size, size);
+      x.restore();
+    }
+    // Box: bark boards, a mossy rim and a leaf for a clasp
+    r(ink, left - 1, top, 50, 28); r('#8a5638', left, top + 1, 48, 26); r('#a56b45', left, top + 1, 48, 3);
+    for (const k of [11, 23, 35]) r('#6b4029', left + k, top + 4, 1, 23);
+    r('#5a7f3a', left, top + 1, 4, 26); r('#5a7f3a', left + 44, top + 1, 4, 26); r('#7fae4f', left, top + 1, 4, 3); r('#7fae4f', left + 44, top + 1, 4, 3); r('#6b4029', left + 4, top + 24, 40, 3);
+    if (lid <= 0.5) {
+      const h = 14 - lid * 16;
+      r(ink, left - 2, top - h - 1, 52, h + 4); r('#9b633f', left - 1, top - h, 50, h + 2); r('#bd8154', left + 1, top - h, 46, 3); r('#6b4029', left - 1, top, 50, 2);
+      for (const k of [2, 42]) { r('#5a7f3a', left + k, top - h, 4, h + 2); r('#7fae4f', left + k, top - h, 4, 2); }
+      r(ink, left + 19, top - 5, 10, 12); r('#a9e36b', left + 20, top - 4, 8, 8); r('#7fae4f', left + 22, top + 4, 4, 2); r('#e4f7c0', left + 23, top - 3, 2, 8);
+      // A sliver of the tier's colour leaks out while it rattles.
+      if (rattle && beat < 0.12) r(col, left + 1, top + 2, 46, 1);
+    }
+    const dt = 1 / 60;
+    for (const b of c.bits) {
+      b.x += b.vx * dt; b.y += b.vy * dt; b.vy = Math.min(b.leaf ? 18 : 60, b.vy + 120 * dt); b.vx *= 0.985;
+      if (b.y > 98) continue;
+      if (b.leaf) { const w = Math.sin(t * 6 + b.turn) > 0; r('#7fae4f', b.x, b.y, w ? 3 : 2, 2); r('#a9e36b', b.x, b.y, 1, 1); } else r(col, b.x, b.y, 1, 1);
+    }
+  }
+  $('cache').addEventListener('click', e => {
+    const b = e.target.closest('[data-chest]');
+    if (b?.dataset.chest === 'again') return openChest();
+    if (b) return $('cache').close();
+    // A press anywhere else skips ahead to the opening.
+    if (chest && !chest.told) chest.from = Math.min(chest.from, performance.now() - chest.opens * 1000);
+  });
+  $('cache').addEventListener('close', () => { chest = null; refresh(); });
+
+  // Opening the bag stops the fight, so nobody gets hit while reading.
+  $('gear').addEventListener('pointerdown', () => running && pause());
+  $('gear').addEventListener('click', e => {
+    const b = e.target.closest('[data-act]'), it = picked();
+    if (!b || b.getAttribute('aria-disabled') === 'true') return;
+    if (running) pause();
+    const v = b.dataset.v in DATA.parts ? b.dataset.v : +b.dataset.v;
+    if (b.dataset.act === 'bless' || b.dataset.act === 'cache') {
+      if (b.dataset.act === 'cache') return openChest();
+      if (Items.bless(game, b.dataset.v)) { SOUND.buy(); writeStore(); }
+      return refresh();
+    }
+    if (b.dataset.act === 'clear') { sure = null; spared.clear(); drawDoomed(); $('doomed').showModal(); return; }
+    if (b.dataset.act !== 'scrap') sure = null;
+    const did = {
+      pick: () => { chosen = v; return false; },
+      equip: () => Items.equip(game, it.id, v),
+      keep: () => Items.keep(game, it.id),
+      unequip: () => Items.unequip(game, v),
+      buy: () => Items.buy(game, it.id, v),
+      reroll: () => Items.reroll(game, it.id, v, roll),
+      open: () => Items.openTree(game, it.id, roll),
+      repair: () => Items.repair(game, it.id),
+      level: () => Items.levelUp(game, it.id),
+      ascend: () => Items.ascend(game, it.id, roll),
+      reforge: () => Items.reforge(game, it.id, roll),
+      // Epic and better, or anything with upgrades, needs a second click
+      scrap: () => {
+        if (sure !== it.id && (it.rarity > 1 || it.trees.some(t => t.done))) { sure = it.id; return false; }
+        return Items.breakDown(game, it.id);
+      }
+    }[b.dataset.act]();
+    if (did) { chosen = Items.find(game, it.id) ? it.id : null; SOUND.buy(); writeStore(); }
+    refresh();
+  });
+  // ---------- Challenge runs ----------
+  const clock = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+  const HOME = globalThis.top === globalThis.self && /^https?:$/.test(location.protocol) ? location.origin + location.pathname : '';
+  let asked = Rules.cleanCode((/[#&]run=([^&]+)/.exec(location.hash) || [])[1]), runNote = '';
+  const newCode = () => Array.from({ length: 5 }, () => 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[Math.floor(Math.random() * 32)]).join('');
+  const result = g => `Riftvale challenge ${g.run.code}: I reached floor ${g.wave} and beat ${g.kills} mobs in ${clock(g.run.time)}. You get five lives. Beat that!${HOME ? ` ${HOME}#run=${g.run.code}` : ''}`;
+  function keepBest() {
+    if (game.run.tampered) return;
+    const all = readKey(BEST) || {}, code = game.run.code, mine = { code, floor: game.wave, kills: game.kills, time: Math.round(game.run.time) };
+    const beats = was => !was || mine.floor > was.floor || mine.floor === was.floor && (mine.kills > was.kills || mine.kills === was.kills && mine.time < was.time);
+    if (beats(all.top)) all.top = mine;
+    try { localStorage.setItem(BEST, JSON.stringify(all)); } catch {}
+  }
+  // Swaps the whole game over to another save, with the skill trees that belong to it
+  function use(next) {
+    writeStore();
+    game = next; TreeMaker.install(game.run ? [] : game.custom);
+    chosen = null; note1.life = 0; speech = null; bits = []; words = [];
+    cam.x = game.player.x - W / 2; cam.y = game.player.y - H / 2;
+    newDraft(); refresh();
+  }
+  // One challenge code hides a secret, written on the floor where you start. The words are scrambled so that reading the code doesn't spoil it.
+  const SECRET = JSON.parse(atob('WyJXSE9NQURFTUUiLCAiRHJlYW1lZCB1cCBieSIsICJMRVRUVUNFIiwgIk1haW4gY29kZXIiLCAiQ0xBVURFIl0='));
+  const secretRun = g => g.run?.code === SECRET[0];
+  const newRun = code => {
+    const g = Object.assign(Rules.startRun(code), { look: { ...game.look }, seen: { ...game.seen } });
+    if (secretRun(g)) g.spawnIn = 14; // Time to read before the mobs come
+    return g;
+  };
+  let secretInk = null;
+  function secretLines() {
+    return SECRET.slice(1).map((text, i) => {
+      const c = document.createElement('canvas'), q = c.getContext('2d', { willReadFrequently: true });
+      c.width = 190; c.height = 36;
+      q.font = `700 ${i % 2 ? 30 : 15}px "Pixelify Sans", monospace`; q.textAlign = 'center'; q.textBaseline = 'middle'; q.fillText(text, 95, 18);
+      const px = q.getImageData(0, 0, 190, 36); // Hard edges, so it looks like pixel art
+      for (let k = 3; k < px.data.length; k += 4) px.data[k] = px.data[k] > 110 ? 255 : 0;
+      q.putImageData(px, 0, 0); q.globalCompositeOperation = 'source-in';
+      return q;
+    });
+  }
+  function drawSecret(t) {
+    if (!secretRun(game) || game.wave !== 1 || !document.fonts.check('700 30px "Pixelify Sans"')) return;
+    secretInk ??= secretLines();
+    secretInk.forEach((q, i) => {
+      const x = 55, y = [210, 231, 301, 321][i]; // Either side of the starting spot
+      q.fillStyle = '#1b1524'; q.fillRect(0, 0, 190, 36); ctx.drawImage(q.canvas, x + 1, y + 1);
+      q.fillStyle = `hsl(${(t * (calm ? 12 : 60) + i * 50) % 360} 95% 72%)`; q.fillRect(0, 0, 190, 36); ctx.drawImage(q.canvas, x, y);
+    });
+  }
+  // Anything first seen in a run still counts for the item gallery.
+  const mainGame = () => { const main = Rules.create(readStore(), Date.now() >>> 0); Object.assign(main.seen, game.seen); return main; };
+  function runHtml() {
+    const all = readKey(BEST) || {}, saved = readKey(RUN), going = !game.run && saved?.run && !saved.run.over;
+    const best = all.top ? `<p>Your best: <b>floor ${all.top.floor}</b>, ${all.top.kills} mobs in ${clock(all.top.time)}, on code ${all.top.code}.</p>` : '';
+    if (game.run) return `<p>You’re on <b>floor ${game.wave}</b> of challenge <b>${game.run.code}</b> with ${game.run.lives} ${game.run.lives === 1 ? 'life' : 'lives'} left.${game.run.tampered ? ' Admin commands were used, so this run won’t count.' : ''}</p><div class="acts"><button data-run="share">Copy the challenge</button><button data-run="leave">Back to your main game</button>${sure === 'quit' ? '<button data-run="end">Really give up?</button>' : '<button data-run="quit">Give up this run</button>'}</div><p role="status">${runNote}</p>`;
+    return `<p>Start again with one sword and five lives. Pick a reward after every floor, and see how far you get. Your main game stays as it is.</p>${best}
+      <div class="acts">${going ? `<button data-run="resume">Carry on with ${Rules.cleanCode(saved.run.code)}, floor ${+saved.wave || 1}</button>` : ''}<input id="runCode" aria-label="Challenge code" placeholder="A friend’s code, or any word" maxlength="12" autocomplete="off" spellcheck="false" value="${asked}"><button data-run="go">${going ? 'Start a new run instead' : 'Start a run'}</button></div><p role="status">${runNote || 'Everyone with the same code gets the same waves and the same rewards.'}</p>`;
+  }
+  async function share(where) {
+    const text = result(game);
+    try { await navigator.clipboard.writeText(text); runNote = 'Copied. Send it to a friend.'; } catch { runNote = text; }
+    if (where) where.textContent = runNote;
+    lastUi = '';
+  }
+  $('challenge').addEventListener('click', e => {
+    const act = e.target.closest('[data-run]')?.dataset.run;
+    if (!act) return;
+    if (running) pause();
+    runNote = '';
+    if (act === 'share') { share(); return; }
+    if (act === 'quit') { sure = 'quit'; refresh(); return; }
+    if (act === 'end') { sure = null; game.run.over = true; game.run.lives = 0; game.events.push({ type: 'runOver' }); handleEvents(); return; }
+    if (act === 'leave') { use(mainGame()); pause(); return; }
+    if (act === 'go') { const code = $('runCode').value || newCode(); asked = ''; use(newRun(code)); if (!secretRun(game)) banner(`Challenge ${game.run.code}`, 'Five lives. Good luck'); start(); return; }
+    if (act === 'resume') { const save = Rules.readSave(readKey(RUN)); if (save?.run) { use(Rules.create(save, Date.now() >>> 0)); start(); } }
+  });
+  $('challenge').addEventListener('input', e => { asked = Rules.cleanCode(e.target.value); });
+  $('challenge').addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.id === 'runCode') $('challenge').querySelector('[data-run="go"]').click(); });
+
+  // A moment passes before a choice counts, so nobody picks one by swinging wildly.
+  let shownAt = 0;
+  const tooSoon = () => performance.now() - shownAt < 600;
+  function faceUrl(id) {
+    const who = GUESTS[DATA.events[id].face];
+    return icons[`face${id}`] ||= (who.look ? Art.hero('down', 0, false, { ...DATA.look, ...who.look }) : Art.badge({ lantern: 'burning', banner: 'might', idol: 'barrier' }[DATA.events[id].face])).toDataURL();
+  }
+  function visitorHtml() {
+    const v = DATA.events[game.event.id], done = game.event.result, look = o => o.item ? iconUrl(o.item) : Art.badge(o.badge).toDataURL();
+    const top = `<img class="face" src="${faceUrl(game.event.id)}" alt=""><h2>${v.name}</h2>`;
+    if (done) return `${top}<div class="outcome" style="--r:${done.item ? tint(done.item) : 'var(--edge)'}">${done.item ? `<img src="${iconUrl(done.item)}" alt="">` : ''}<p>${done.text}</p></div><div class="acts"><button data-leave="1">Carry on</button></div>`;
+    return `${top}<p class="tell">${v.text}</p><p class="ask">${v.ask}.</p><div class="picks many">${Events.options(game).map((o, i) => `<button data-pick="${i}" style="--r:${o.item ? tint(o.item) : o.tint || '#a9e36b'}" ${o.can ? '' : 'disabled'}>${i < 9 ? `<kbd>${i + 1}</kbd>` : ''}<img src="${look(o)}" alt=""><b>${o.name}</b><span>${o.text}.</span>${o.cost ? `<em>${leavesText(o.cost)}, and you have ${game.leaves}</em>` : ''}</button>`).join('')}</div><div class="acts"><button data-leave="1">No, thank you</button></div>`;
+  }
+  function showChoices() {
+    const r = game.run, box = $('choices'), was = box.hidden;
+    box.hidden = !(game.event || r && (r.choose || r.over));
+    if (box.hidden) return;
+    if (was) shownAt = performance.now();
+    if (game.event) { box.innerHTML = visitorHtml(); if (was) box.scrollTop = 0; return; }
+    if (r.over) {
+      box.innerHTML = `<h2>The run ends on floor ${game.wave}</h2><p>${game.kills} mobs beaten in ${clock(r.time)}, on challenge <b>${r.code}</b>.${r.tampered ? ' Admin commands were used, so it doesn’t count.' : ''}</p><div class="acts"><button data-end="share">Copy the challenge</button><button data-end="again">Try ${r.code} again</button><button data-end="new">New run</button><button data-end="leave">Main game</button></div><p role="status" id="endNote"></p>`;
+      return;
+    }
+    const next = Items.stage(game.wave);
+    box.innerHTML = `<h2>Floor ${game.wave - 1} cleared. Pick one</h2><div class="picks">${Items.offers(game).map((o, i) => {
+      if (o.perk) return `<button data-pick="${i}" style="--r:#a9e36b"><kbd>${i + 1}</kbd><img src="${Art.badge(DATA.run.perks[o.perk].badge).toDataURL()}" alt=""><b>${DATA.run.perks[o.perk].name}</b><span>${DATA.run.perks[o.perk].text}</span></button>`;
+      const k = Items.type(o.item), own = Items.signature(o.item);
+      return `<button data-pick="${i}" style="--r:${tint(o.item)}"><kbd>${i + 1}</kbd><img src="${iconUrl(o.item)}" alt=""><b>${Items.label(o.item)}</b><em>Level ${o.item.level}, ${o.item.trees.map(t => DATA.trees[t.id].name).join(', ')}</em><span>${own ? `${own.name}: ${own.text}` : k.text}</span></button>`;
+    }).join('')}</div><p>Next: ${next.boss ? DATA.bosses[next.boss].name : DATA.areas[next.area].name}</p>`;
+  }
+  function choose(n) {
+    if (tooSoon()) return;
+    if (game.event) {
+      if (Events.pick(game, n)) { SOUND.buy(); writeStore(); refresh(); $('choices').querySelector('[data-leave]')?.focus(); }
+      return;
+    }
+    if (!Items.choose(game, n)) return;
+    SOUND.buy(); writeStore(); refresh(); start();
+  }
+  $('choices').addEventListener('click', e => {
+    const b = e.target.closest('button');
+    if (!b) return;
+    if (b.dataset.leave) { if (tooSoon()) return; Events.leave(game); writeStore(); refresh(); start(); return; }
+    if (b.dataset.pick) { choose(+b.dataset.pick); return; }
+    const code = game.run.code, act = b.dataset.end;
+    if (act === 'share') { share($('endNote')); return; }
+    if (act === 'leave') { use(mainGame()); pause(); return; }
+    use(newRun(act === 'again' ? code : newCode())); start();
+  });
+
+  function openGear() {
+    if (running) pause();
+    chosen = null; refresh();
+    $('gear').scrollIntoView({ behavior: calm ? 'auto' : 'smooth' });
+  }
+
+  // ---------- Your looks ----------
+  let lastLook = '';
+  // A portrait: the head for hair and faces, the whole figure for armour
+  function stand(look, armour) {
+    const c = Object.assign(document.createElement('canvas'), armour ? { width: 20, height: 23 } : { width: 14, height: 15 });
+    c.getContext('2d').drawImage(Art.hero('down', 0, false, look, armour || {}), armour ? 0 : -3, armour ? 0 : -1);
+    return c.toDataURL();
+  }
+  function drawLooks() {
+    const now = JSON.stringify([game.look, Items.wearing(game).map(it => [it.id, it.rarity])]);
+    if (now === lastLook) return;
+    lastLook = now;
+    const was = document.activeElement?.closest('#lookList') ? { ...document.activeElement.dataset } : null;
+    $('lookList').innerHTML = Object.entries(DATA.looks).map(([k, l]) => `<div role="group" aria-label="${l.name}"><h3>${l.name} <small>${l.options.find(o => o.id === game.look[k]).name}</small></h3><div class="options">${l.options.map(o => {
+      const on = game.look[k] === o.id, face = ['hair', 'face', 'armour'].includes(k);
+      return `<button data-look="${k}" data-v="${o.id}" class="${on ? 'on' : ''} ${face ? 'pose' : 'dab'}" aria-pressed="${on}" aria-label="${o.name}" title="${o.name}" ${o.col ? `style="background:${o.col}"` : ''}>${face ? `<img src="${stand({ ...game.look, armour: 'shown', [k]: o.id }, k === 'armour' ? dressed() : null)}" alt="">` : ''}</button>`;
+    }).join('')}</div></div>`).join('');
+    if (was) [...$('lookList').querySelectorAll(`[data-look="${was.look}"]`)].find(b => b.dataset.v === was.v)?.focus({ preventScroll: true });
+  }
+  // The figure turns round slowly and walks on the spot.
+  function drawMirror(t) {
+    const pen = $('mirror').getContext('2d'), turn = calm ? 0 : Math.floor(t / 1.4) % 4, step = calm ? 0 : [1, 0, 2, 0][Math.floor(t * 6) % 4];
+    pen.clearRect(0, 0, 26, 28);
+    pen.fillStyle = '#10282b66'; pen.beginPath(); pen.ellipse(13, 24, 7, 3, 0, 0, 7); pen.fill();
+    pen.drawImage(Art.hero(['down', 'side', 'up', 'side'][turn], step, turn === 3, game.look, dressed()), 3, 3);
+  }
+  function setLook(look) {
+    game.look = { ...game.look, ...look };
+    // Your looks are yours in every game, so a change made during a run reaches the main save too.
+    if (game.run) { const main = readKey(KEY); if (main) try { localStorage.setItem(KEY, JSON.stringify({ ...main, look: game.look })); } catch {} }
+    writeStore(); refresh();
+  }
+  $('looks').addEventListener('pointerdown', () => running && pause());
+  $('looks').addEventListener('click', e => {
+    const b = e.target.closest('button');
+    if (!b) return;
+    if (b.dataset.look) setLook({ [b.dataset.look]: b.dataset.v });
+    else if (b.id === 'shuffle') setLook(Object.fromEntries(Object.entries(DATA.looks).filter(([k]) => k !== 'armour').map(([k, l]) => [k, l.options[Math.floor(Math.random() * l.options.length)].id])));
+    else setLook(DATA.look);
+  });
+  $('lookBtn').addEventListener('click', () => { if (running) pause(); $('looks').scrollIntoView({ behavior: calm ? 'auto' : 'smooth' }); });
+
+  // ---------- Mob gallery ----------
+  let shown = { kind: 'kilnback', tier: 0 }, lastGallery = '';
+  const CROWN = DATA.tiers.length; // The gallery's extra column, for monarchs
+  const mobUrl = (kind, big) => icons[`mob${kind}${big}`] ||= (kind === 'kilnback' ? Art.tortoise(0.4, 1, 0, 'dry', false, big) : Art.creature(kind, false, { lit: true, pose: 'hunt', pace: 0 }, 'dry', big)).toDataURL();
+  const beatenCount = (kind, tier) => tier === CROWN ? game.beaten[kind].monarchs : game.beaten[kind].tiers[tier];
+  // Older saves didn't count kills by species, so anything from an earlier wave counts as met.
+  const met = (kind, tier) => beatenCount(kind, tier) > 0 || (tier === 0 && Object.entries(DATA.areas).some(([id, a]) => a.mobs[kind] && a.mobs[kind].from < game.progress[id].best));
+  const homes = kind => Object.values(DATA.areas).filter(a => a.mobs[kind]);
+  const COMMON = Object.keys(DATA.mobs).filter(k => !DATA.mobs[k].boss && !DATA.mobs[k].prop);
+  const percent = n => n > 0 && n < 0.01 ? 'under 1%' : `${Math.round(n * 100)}%`;
+  const barRow = (name, share, col) => `<li><span>${name}</span><i><u style="width:${share * 100}%;background:${col}"></u></i><b>${percent(share)}</b></li>`;
+
+  function entryHtml({ kind, tier }) {
+    const k = DATA.mobs[kind], crown = tier === CROWN, m = DATA.monarch, w = DATA.waves, home = homes(kind)[0], here = DATA.areas[game.area].mobs[kind], level = here ? Math.max(Items.mobLevel(game), DATA.areas[game.area].level + here.from - 1) : home.level + home.mobs[kind].from - 1, rank = DATA.tiers[crown ? m.minTier : tier];
+    const name = crown ? `${k.name} Monarch` : `${DATA.rarities[tier].name} ${k.name}`, col = crown ? '#ff9fd0' : DATA.rarities[tier].colour;
+    const hp = Math.round((crown ? m.hp(k.hp) * rank.monarchHp : k.hp * rank.hp) * w.health(level)), dmg = Math.round(k.damage * rank.damage * (crown ? m.damage : 1) * w.damage(level));
+    const facts = [['Health', hp + (crown ? '+' : '')], ['Damage', dmg + (crown ? '+' : '')], ['XP', Math.round(k.xp * rank.xp * (crown ? m.xp : 1)) + (crown ? '+' : '')],
+      ['Leaves', rank.leaves + (crown ? m.leaves : 0) + (crown ? '+' : '')], ['Beaten', beatenCount(kind, tier)]];
+    const odds = crown ? m.chance(level) : Rules.tierOdds(level)[tier];
+    const total = rank.drops.reduce((a, b) => a + b), gear = Object.values(k.gear).reduce((a, b) => a + b);
+    const where = `Lives in ${homes(kind).map(a => a.name.replace('The ', 'the ')).join(' and ')}. ` + (crown ? (odds ? `At level ${level}, ${(odds * 100).toFixed(1)}% of mobs are monarchs.` : `Monarchs start appearing at level ${m.from}.`)
+      : `At level ${level}, ${odds ? percent(odds) : 'none'} of the mobs are ${DATA.rarities[tier].name.toLowerCase()}.`);
+    const moves = k.moves.map(q => `<li class="${level >= q.level ? '' : 'later'}"><em>Lv ${q.level}</em><span><b>${q.name}</b> ${q.text}</span></li>`).join('');
+    return `<div class="mobTop" style="--r:${col}"><img src="${mobUrl(kind, 1)}" alt="" class="${met(kind, tier) ? '' : 'unmet'}"><div><h3>${name}</h3><p class="soft">${where}</p></div></div>
+      <dl>${facts.map(([a, b]) => `<div><dt>${a}</dt><dd>${b}</dd></div>`).join('')}</dl>
+      <p><b>Habit</b> ${k.guide.does}.</p><p><b>Resists</b> ${k.guide.resists}.</p><p><b>Weak to</b> ${k.guide.weak}.</p>
+      <h4>Moves it learns</h4><ul id="moves">${moves}</ul>
+      ${crown ? `<p><b>Traits</b> One of: ${Object.values(m.traits).map(t => `${t.name} (${t.text})`).join(', ')}.</p>` : ''}
+      <div class="drops"><div><h4>${crown ? 'Always drops an item of its own tier' : `${percent(rank.chance)} chance to drop an item`}</h4>
+        <ul>${crown ? Rules.tierOdds(level).reduce((a, n, t) => { a[Math.max(m.minTier, t)] += n; return a; }, [0, 0, 0, 0, 0]).map((n, t) => n ? barRow(DATA.rarities[t].name, n, DATA.rarities[t].colour) : '').join('')
+          : rank.drops.map((n, t) => n ? barRow(DATA.rarities[t].name, n / total, DATA.rarities[t].colour) : '').join('')}</ul></div>
+      <div><h4>Which item</h4><ul>${Object.entries(k.gear).map(([t, n]) => barRow(DATA.types[t].name[0].toUpperCase() + DATA.types[t].name.slice(1), n / gear, '#5fa08e')).join('')}</ul>
+        ${k.hammerTree ? `<p class="soft">Its warhammers always have the ${DATA.trees[k.hammerTree].name} tree.</p>` : ''}</div></div>`;
+  }
+
+  function drawGallery() {
+    const now = JSON.stringify([game.beaten, game.area, game.wave, game.progress, shown]);
+    if (now === lastGallery) return;
+    lastGallery = now;
+    const focus = document.activeElement?.closest('#mobGrid') ? { ...document.activeElement.dataset } : null;
+    const cols = [...DATA.rarities.map(r => [r.name, r.colour]), ['Monarch', '#ff9fd0']];
+    $('mobGrid').innerHTML = cols.map(([n, c]) => `<span style="color:${c}">${n}</span>`).join('') + COMMON.map(kind => cols.map(([name, col], tier) => {
+      const n = beatenCount(kind, tier), on = shown.kind === kind && shown.tier === tier;
+      return `<button data-kind="${kind}" data-tier="${tier}" class="${on ? 'on' : ''}" aria-pressed="${on}" style="--r:${col}" aria-label="${tier === CROWN ? `${DATA.mobs[kind].name} Monarch` : `${name} ${DATA.mobs[kind].name}`}, ${n} beaten"><img src="${mobUrl(kind, 1)}" alt="" class="${met(kind, tier) ? '' : 'unmet'}">${n ? `<small>${n}</small>` : ''}</button>`;
+    }).join('')).join('');
+    const all = COMMON.length * cols.length, got = COMMON.reduce((a, k) => a + cols.filter((_, t) => beatenCount(k, t) > 0).length, 0);
+    $('mobCount').textContent = `${got} of ${all} beaten. Dark ones are still out there`;
+    $('mobEntry').innerHTML = entryHtml(shown);
+    if (focus) $('mobGrid').querySelector(`[data-kind="${focus.kind}"][data-tier="${focus.tier}"]`)?.focus({ preventScroll: true });
+  }
+  $('mobGrid').addEventListener('click', e => {
+    const b = e.target.closest('button');
+    if (!b) return;
+    if (running) pause();
+    shown = { kind: b.dataset.kind, tier: +b.dataset.tier };
+    drawGallery();
+  });
+  function openGallery() {
+    if (running) pause();
+    drawGallery();
+    $('gallery').scrollIntoView({ behavior: calm ? 'auto' : 'smooth' });
+  }
+
+  // ---------- Item gallery ----------
+  const SHELVES = [['Weapons', 'weapon'], ['Companions', 'pet'], ['Artefacts', 'artefact'], ['Armour', 'armour']];
+  const GROUP = typeId => Object.keys(DATA.types).filter(t => DATA.types[t].cls === typeId);
+  let leafed = 'sword', lastAlmanac = '';
+  const owned = t => game.found.includes(t) || Object.keys(game.seen).some(k => k.startsWith(`${t}:`));
+  const powersOf = t => { const own = DATA.types[t].trees.slice(0, DATA.types[t].lead).filter(id => DATA.powers[id]); return own.length ? own : ['*']; };
+  const knownTrees = t => DATA.types[t].trees.filter(id => game.seen[`${t}:${id}`]), knownPowers = t => powersOf(t).filter(id => game.seen[`${t}!${id}`]);
+  const plainIcon = t => iconUrl({ type: t, rarity: 0, trees: [] });
+  const ethereal = (t, power) => Items.sample(0, t, 20, null, power);
+  const oneIn = n => +n.toFixed(1);
+
+  function factsOf(t) {
+    const k = DATA.types[t], even = Items.sample(0, t, 20), out = [];
+    if (k.cls === 'weapon') {
+      const pace = k.beat ? 1 / k.beat.at : k.combo.length / k.combo.reduce((n, c) => n + k.swing + c.rest, 0);
+      out.push(['Damage', [...new Set(k.combo.map(c => oneIn(k.base * c.dmg)))].join(' then ')], ['Attacks a second', oneIn(pace)], ['Stamina', k.stamina], [k.ammo ? 'Range' : 'Reach', k.reach], ['Through armour', `${Math.round(Math.min(1, k.front) * 100)}%`]);
+      if (k.boom) out.push(['Explosion', k.boom.power]);
+      if (k.ammo) out.push([k.unit, k.ammo], ['Reload', `${k.reload} s${k.clip ? ' for all' : ' each'}`]);
+    } else if (k.cls === 'armour') out.push(['Worn on the', DATA.parts[k.part].toLowerCase()], ['Protection', k.plate ? `${Math.abs(Math.round(k.plate * 100 - 100))}% ${k.plate > 1 ? 'more' : 'less'} than ${{ head: 'a helmet', body: 'a chestpiece', legs: 'leggings', feet: 'boots' }[k.part]}` : 'Normal'], ['Uses a slot', 'No']);
+    else {
+      if (k.power || k.base) out.push(['Damage', k.power || k.base]);
+      out.push(['Mana', oneIn(Rules.castCost(even))], ['Recharge', `${oneIn(Rules.castWait(game, even))} s`]);
+      if (k.targets) out.push(['Targets', k.targets]);
+      if (k.range) out.push(['Range', k.range]);
+      if (k.time) out.push(['Lasts', `${k.time} s`]);
+      if (k.speed) out.push(['Speed', k.speed]);
+    }
+    return out;
+  }
+  function pageHtml(t) {
+    const k = DATA.types[t], name = cap(k.name), drops = Object.entries(DATA.mobs).filter(([, m]) => m.gear[t]).map(([id, m]) => [COMMON.includes(id) && !met(id, 0) ? 'something you haven’t met' : m.name, m.gear[t] / Object.values(m.gear).reduce((a, b) => a + b)]).sort((a, b) => b[1] - a[1]).slice(0, 3);
+    const from = [...new Set(drops.map(d => d[0]))].sort((a, b) => /^some/.test(a) - /^some/.test(b)), where = `<p><b>Dropped most by</b> ${from.length > 1 ? `${from.slice(0, -1).join(', ')} and ${from.at(-1)}` : from[0]}. Leaf caches can hold one too.</p>`;
+    if (!owned(t)) return `<div class="mobTop"><img src="${plainIcon(t)}" alt="" class="unmet"><div><h3>Not found yet</h3><p class="soft">Find one to fill in this page.</p></div></div>${where}`;
+    const level = Items.held(away || game).level, trees = knownTrees(t), powers = knownPowers(t), all = powersOf(t);
+    return `<div class="mobTop"><img src="${plainIcon(t)}" alt=""><div><h3>${name}</h3><p class="soft">${DATA.tales.items[t]}</p></div></div>
+      <p>${k.text}.</p>${k.swap ? `<p><b>After a swap</b> ${k.swap}.</p>` : ''}
+      <dl>${factsOf(t).map(([a, b]) => `<div><dt>${a}</dt><dd>${b}</dd></div>`).join('')}</dl>
+      <div class="acts"><button data-try="${t}">Try it in the training yard</button></div>
+      <h4>Tiers at level ${level}</h4><table><thead><tr><th>Tier</th><th>Gear score</th><th>Open tree slots</th><th>Quirks</th></tr></thead><tbody>${DATA.rarities.map((r, i) => `<tr><td style="color:${r.colour}">${r.name}</td><td>${Items.score({ level, rarity: i })}</td><td>${r.trees}</td><td>${r.quirks || 'None'}${i === 4 ? ', plus a power' : ''}</td></tr>`).join('')}</tbody></table>
+      <p><b>Possible quirks</b> ${k.quirks.map(q => `${DATA.quirks[q].name} (${DATA.quirks[q].text.toLowerCase()})`).join(', ')}.</p>${where}
+      <h4>Ethereal powers <small>${powers.length} of ${all.length} found</small></h4>
+      <ul class="powers">${all.map(id => {
+        const it = ethereal(t, id), p = Items.powerOf(it);
+        return powers.includes(id) ? `<li><img src="${iconUrl(it)}" alt=""><span><b>${Items.label(it)}</b> <i>${p.name}.</i> ${p.text}.</span><button data-try="${t}" data-power="${id}">Try</button></li>` : `<li class="hid"><img src="${iconUrl(it)}" alt="" class="unmet"><span>Own one to see what it does</span></li>`;
+      }).join('')}</ul>
+      <h4>Skill trees <small>${trees.length} of ${k.trees.length} found</small></h4>
+      <ul class="powers">${k.trees.map(id => {
+        const tree = DATA.trees[id];
+        return trees.includes(id) ? `<li><img src="${symbolUrl(id)}" alt=""><details data-tree="${id}" ${unfolded.has(t + id) ? 'open' : ''}><summary><b>${tree.name}</b> ${tree.element}</summary><ol>${tree.ups.map(u => `<li><b>${u.name}</b> ${u.text}</li>`).join('')}</ol></details><button data-try="${t}" data-tree="${id}">Try</button></li>` : `<li class="hid"><img src="${symbolUrl(id)}" alt=""><span>${tree.element === 'Earth' ? 'An' : 'A'} ${tree.element} tree you haven’t found</span></li>`;
+      }).join('')}</ul>`;
+  }
+  const unfolded = new Set(); // Trees left open while reading
+  function drawAlmanac() {
+    if (game.yard) return;
+    const now = JSON.stringify([game.found, Object.keys(game.seen).length, leafed, Items.held(game).level, game.custom.length, game.kills]);
+    if (now === lastAlmanac) return;
+    lastAlmanac = now;
+    const focus = document.activeElement?.closest('#shelves') && document.activeElement.dataset.type;
+    $('shelves').innerHTML = SHELVES.map(([name, cls]) => `<h3>${name}</h3><div>${GROUP(cls).map(t => {
+      const own = owned(t), n = knownTrees(t).length + knownPowers(t).length, most = DATA.types[t].trees.length + powersOf(t).length;
+      return `<button data-type="${t}" class="${leafed === t ? 'on' : ''}" aria-pressed="${leafed === t}" aria-label="${own ? `${cap(DATA.types[t].name)}, ${n} of ${most} secrets found` : 'Not found yet'}"><img src="${plainIcon(t)}" alt="" class="${own ? '' : 'unmet'}">${own ? `<small>${n === most ? '★' : `${n}/${most}`}</small>` : ''}</button>`;
+    }).join('')}</div>`).join('');
+    const types = Object.keys(DATA.types);
+    $('itemCount').textContent = `${types.filter(owned).length} of ${types.length} kinds found, with ${types.reduce((n, t) => n + knownPowers(t).length, 0)} of ${types.reduce((n, t) => n + powersOf(t).length, 0)} ethereal powers`;
+    $('itemPage').innerHTML = pageHtml(leafed);
+    if (focus) $('shelves').querySelector(`[data-type="${focus}"]`)?.focus({ preventScroll: true });
+  }
+  $('shelves').addEventListener('click', e => {
+    const b = e.target.closest('button');
+    if (!b) return;
+    if (running) pause();
+    leafed = b.dataset.type; drawAlmanac();
+    if (innerWidth <= 800) $('itemPage').scrollIntoView({ behavior: calm ? 'auto' : 'smooth', block: 'start' });
+  });
+  $('itemPage').addEventListener('toggle', e => { const id = leafed + e.target.dataset.tree; if (e.target.open) unfolded.add(id); else unfolded.delete(id); }, true);
+  $('itemPage').addEventListener('click', e => { const b = e.target.closest('[data-try]'); if (b) enterYard({ type: b.dataset.try, tree: b.dataset.tree, power: b.dataset.power }); });
+  function openAlmanac() {
+    if (running) pause();
+    drawAlmanac();
+    $('almanac').scrollIntoView({ behavior: calm ? 'auto' : 'smooth' });
+  }
+  $('itemBtn').addEventListener('click', openAlmanac);
+
+  // ---------- Training yard ----------
+  // Your own game waits, untouched, while you're in here.
+  let away = null, trying = null, hits = [], best = 0;
+  function enterYard(what) {
+    const home = away || game, spar = away && what.type === trying.type ? game.yard.spar : null;
+    const yard = Rules.openYard({ ...what, level: Items.held(home).level, look: { ...home.look }, custom: home.run ? [] : home.custom });
+    if (spar !== null) yard.yard.spar = spar;
+    trying = what; hits = []; best = 0;
+    use(yard); away = home;
+    document.body.classList.add('inYard');
+    drawYard(); start();
+    $('stage').scrollIntoView({ block: 'start', behavior: calm ? 'auto' : 'smooth' });
+  }
+  function leaveYard() {
+    const home = away;
+    document.body.classList.remove('inYard');
+    use(home); away = null; lastUi = lastHud = lastAlmanac = '';
+    pause(); refresh(); drawAlmanac();
+    $('almanac').scrollIntoView();
+  }
+  function drawYard() {
+    if (!away || !trying) return;
+    const { type, tree, power } = trying, k = DATA.types[type], it = game.items.at(-1), seen = away.seen;
+    const choice = (id, label, list, value, name) => `<label>${label}<select data-yard="${id}"><option value="">None</option>${list.map(v => `<option value="${v}" ${v === value ? 'selected' : ''}>${name(v)}</option>`).join('')}</select></label>`;
+    const how = k.cls === 'weapon' ? k.text : k.cls === 'armour' ? 'You’re wearing it. Let the dummies throw straw at you to see it work' : `Press 2 to use it, or tap its slot. ${k.text}`;
+    $('yard').innerHTML = `<img src="${iconUrl(it)}" alt=""><div><h2>${Items.label(it)}</h2><p>${how}.</p>${Items.signature(it) ? `<p><b>${Items.signature(it).name}</b> ${Items.signature(it).text}.</p>` : ''}
+      <p id="meter" role="status">Hit something to measure it</p>
+      <div class="acts">${choice('tree', 'Skill tree, fully grown', DATA.types[type].trees.filter(id => seen[`${type}:${id}`]), tree, id => DATA.trees[id].name)}${choice('power', 'Ethereal power', powersOf(type).filter(id => seen[`${type}!${id}`]), power, id => Items.label(ethereal(type, id)))}
+      <button data-yard="spar" aria-pressed="${game.yard.spar}">Dummies throw straw: ${game.yard.spar ? 'on' : 'off'}</button><button data-yard="leave">Back to the gallery</button></div></div>`;
+  }
+  $('yard').addEventListener('click', e => {
+    const act = e.target.closest('button')?.dataset.yard;
+    if (act === 'leave') leaveYard();
+    if (act === 'spar') { game.yard.spar = !game.yard.spar; drawYard(); start(); }
+  });
+  $('yard').addEventListener('change', e => enterYard({ ...trying, [e.target.dataset.yard]: e.target.value || undefined }));
+  // Damage over the last four seconds, or since the first hit if that was sooner
+  function measure() {
+    if (!hits.length) return;
+    const now = game.time, all = hits.filter(h => now - h.at < 4), span = Math.max(1, Math.min(4, now - all[0]?.at || 0)), rate = Math.round(all.reduce((n, h) => n + h.dmg, 0) / span);
+    best = Math.max(best, rate);
+    hits = all.length ? all : [];
+    const text = all.length ? `Last hit ${all.at(-1).dmg}. ${rate} damage a second, best ${best}` : `Best: ${best} damage a second`;
+    if ($('meter') && $('meter').textContent !== text) $('meter').textContent = text;
+  }
+
+  // ---------- Symbol guide ----------
+  const GUIDE = [
+    ['stunned', 'Stunned', 'can’t act'], ['soaked', 'Soaked', 'lightning hits harder, and it puts fire out'], ['chilled', 'Chilled', 'moves slowly'], ['tangled', 'Tangled', 'held back by moss or roots'],
+    ['burning', 'Burning', 'loses health every second until it burns out. Water puts it out, and so does dodging a few times'], ['poisoned', 'Poisoned', 'loses health'], ['withered', 'Withered', 'takes 25% more damage'], ['broken', 'Armour broken', 'safe to hit from the front'],
+    ['snuffed', 'Snuffed', 'a Wickling that can’t throw embers'], ['warded', 'Warded', 'shielded by a monarch'], ['still', 'Frozen still', 'waits until you move'],
+    ['charge', 'Charging up', 'storing your lightning'], ['arrow', 'Holding arrows', 'about to throw them back'], ['mana', 'Holding mana', 'beat it to get it back'],
+    ['might', 'Might', 'you hit harder'], ['haste', 'Haste', 'you move faster'], ['air', 'Flying', 'out of reach of swings until you bring it down'], ['unarmoured', 'Armour open', 'a boss that takes extra damage'], ['linked', 'Bound together', 'shares the pain of everyone else who is bound'], ['veil', 'Veiled', 'enemies lose track of you'], ['focus', 'Focus', 'builds as you keep hitting'], ['fused', 'Marked by a star', 'about to burst, hurting everything nearby'], ['barrier', 'Barrier', 'absorbs damage until it breaks or fades'], ['shell', 'Cragheart', 'your next hit taken does nothing'], ['guard', 'Guard', 'you take less damage'], ['swap', 'Swap bonus', 'your next attack is special'],
+    ...Object.entries(DATA.monarch.traits).map(([id, q]) => [`trait_${id}`, q.name, `monarch: ${q.text}`])
+  ];
+  $('guide').innerHTML = GUIDE.map(([id, name, text]) => `<li><img src="${Art.badge(id).toDataURL()}" alt=""><span><b>${name}</b> ${text}</span></li>`).join('');
+
+  // ---------- Tree maker ----------
+  let draft = null, treeNote = '';
+  const START = [
+    { name: 'Warm up', trigger: 'passive', effect: { damage: 0.1 } }, { name: '', trigger: 'passive', effect: {} }, { name: '', trigger: 'passive', effect: {} }, { name: '', trigger: 'passive', effect: {} }, { name: '', trigger: 'passive', effect: {} }
+  ];
+  function newDraft() { draft = { id: null, ...TreeMaker.clean({ type: 'sword', name: 'My first tree', element: 'Mind', ups: START }, 0), id: null }; treeNote = ''; drawMaker(); }
+  const cap = s => s[0].toUpperCase() + s.slice(1);
+  const pick = (key, label, options, value, more = '') => `<label>${label}<select data-key="${key}" ${more}>${options.map(([v, name]) => `<option value="${v}" ${v === value ? 'selected' : ''}>${name}</option>`).join('')}</select></label>`;
+  const number = (key, f, value) => { const by = f.unit === '%' ? 100 : 1; return `<label>${f.label}${f.unit ? `, ${f.unit}` : ''}<input type="number" data-key="${key}" min="${f.min}" max="${f.max}" step="${f.step || 1}" value="${+(value * by).toFixed(1)}"></label>`; };
+
+  function upgradeForm(u, n) {
+    const T1 = TreeMaker.TRIGGERS, type = draft.type, passive = u.trigger === 'passive', key = passive ? Object.keys(u.effect)[0] : u.effect.type;
+    const what = passive ? TreeMaker.passivesFor(type).map(p => [p, TreeMaker.PASSIVES[p].name]) : TreeMaker.effectsFor(type, u.trigger).map(p => [p, TreeMaker.EFFECTS[p].name]);
+    const c = u.condition || {}, when = c.every ? 'every' : c.targetHas || '';
+    const fields = passive ? number('amount', TreeMaker.PASSIVES[key], u.effect[key]) : Object.entries(TreeMaker.EFFECTS[key].fields).map(([f, rule]) => rule.options ? pick(`f_${f}`, rule.label, rule.options.map(o => [o, cap(o)]), u.effect[f]) : number(`f_${f}`, rule, u.effect[f])).join('');
+    const only = passive || T1[u.trigger].cast ? '' : pick('only', 'But only', [['', 'Every time'], ['every', 'Once every few times'], ...(T1[u.trigger].target ? TreeMaker.STATUS.map(s => [s, `If the enemy is ${s}`]) : [])], when);
+    return `<fieldset data-n="${n}"><legend>Upgrade ${n + 1} <small>${DATA.costs[n]} XP</small></legend><label>Name<input data-key="name" maxlength="24" value="${esc(u.name)}"></label>
+      ${pick('trigger', 'When', TreeMaker.triggersFor(type).map(t => [t, T1[t].name]), u.trigger)}${pick('what', 'What happens', what, key)}${fields}${only}${c.every ? number('every', { label: 'How often', min: 2, max: 20 }, c.every) : ''}<p>${esc(u.text)}</p></fieldset>`;
+  }
+  const esc = s => s.replace(/[&<>"]/g, c => `&#${c.charCodeAt(0)};`);
+
+  function drawMaker() {
+    const mine = game.custom, was = document.activeElement?.closest('#makerForm') && [document.activeElement.closest('fieldset')?.dataset.n, document.activeElement.dataset.key];
+    $('mine').innerHTML = mine.map(t => `<button data-make="edit" data-v="${t.id}" class="${t.id === draft.id ? 'on' : ''}"><img src="${elementUrl(t.element)}" alt="">${esc(t.name)}</button>`).join('') + `<button data-make="new" ${mine.length >= TreeMaker.max ? 'disabled' : ''}>New tree</button>`;
+    $('makerForm').innerHTML = `<div class="treeTop"><label>Tree name<input data-key="name" maxlength="24" value="${esc(draft.name)}"></label>${pick('type', 'For', Object.entries(DATA.types).map(([id, k]) => [id, cap(k.name)]), draft.type, draft.id ? 'disabled' : '')}${pick('element', 'Element', TreeMaker.ELEMENTS.map(e => [e, e]), draft.element)}</div>
+      <div class="upForms">${draft.ups.map(upgradeForm).join('')}</div>
+      <div class="acts"><button data-make="save">Save tree</button><button data-make="try">Save and try it, fully unlocked</button><button data-make="code">Copy as code</button>${draft.id ? `<button data-make="delete">${sure === draft.id ? 'Really delete it?' : 'Delete'}</button>` : ''}</div><p role="status">${esc(treeNote)}</p>`;
+    if (was) (was[0] === undefined ? $('makerForm').querySelector(`.treeTop [data-key="${was[1]}"]`) : $('makerForm').querySelector(`[data-n="${was[0]}"] [data-key="${was[1]}"]`))?.focus({ preventScroll: true });
+  }
+
+  // Rebuilds the draft from the form, letting the tree maker correct anything out of range.
+  function readForm() {
+    const top = k => $('makerForm').querySelector(`.treeTop [data-key="${k}"]`).value;
+    const ups = [...$('makerForm').querySelectorAll('fieldset')].map((f, n) => {
+      const get = k => f.querySelector(`[data-key="${k}"]`)?.value, old = draft.ups[n], trigger = get('trigger'), what = get('what'), effect = {}, passive = trigger === 'passive';
+      const same = passive === (old.trigger === 'passive') && what === (passive ? Object.keys(old.effect)[0] : old.effect.type);
+      if (passive) { const rule = TreeMaker.PASSIVES[what]; effect[what] = rule && same ? parseFloat(get('amount')) / (rule.unit === '%' ? 100 : 1) : NaN; }
+      else {
+        effect.type = what;
+        if (same) for (const [k, rule] of Object.entries(TreeMaker.EFFECTS[what].fields)) effect[k] = rule.options ? get(`f_${k}`) : parseFloat(get(`f_${k}`)) / (rule.unit === '%' ? 100 : 1);
+      }
+      const only = get('only'), condition = only === 'every' ? { every: parseFloat(get('every')) || 3 } : only ? { targetHas: only } : undefined;
+      return { name: get('name'), trigger, effect, condition };
+    });
+    draft = { ...TreeMaker.clean({ type: top('type'), name: top('name'), element: top('element'), ups }, 0), id: draft.id };
+  }
+  function saveDraft() {
+    if (!draft.id) {
+      if (game.custom.length >= TreeMaker.max) { treeNote = `You can keep ${TreeMaker.max} trees. Delete one first.`; return false; }
+      let n = 1;
+      while (game.custom.some(t => t.id === `my${n}`)) n++;
+      draft.id = `my${n}`;
+      game.custom.push(draft);
+    } else game.custom[game.custom.findIndex(t => t.id === draft.id)] = draft;
+    TreeMaker.install(game.custom);
+    treeNote = `Saved. New ${DATA.types[draft.type].name} drops can now come with ${draft.name}.`;
+    writeStore();
+    return true;
+  }
+  $('makerForm').addEventListener('change', () => { readForm(); sure = null; treeNote = draft.id ? 'Changed. Save to keep it.' : ''; drawMaker(); });
+  $('makerForm').addEventListener('submit', e => e.preventDefault());
+  $('maker').addEventListener('pointerdown', () => running && pause());
+  $('maker').addEventListener('click', async e => {
+    const b = e.target.closest('[data-make]');
+    if (!b) return;
+    const act = b.dataset.make;
+    if (act === 'new') { newDraft(); return; }
+    if (act === 'edit') { draft = structuredClone(game.custom.find(t => t.id === b.dataset.v)); treeNote = ''; drawMaker(); return; }
+    readForm();
+    if (act === 'save') { saveDraft(); draft = structuredClone(draft); }
+    if (act === 'try' && saveDraft()) {
+      const it = Items.practice(game, draft.id);
+      draft = structuredClone(draft);
+      if (!it) treeNote = 'Your bag is full. Break something down first.';
+      else { writeStore(); openGear(); chosen = it.id; }
+    }
+    if (act === 'code') {
+      const code = TreeMaker.code(draft);
+      try { await navigator.clipboard.writeText(code); treeNote = 'Copied. Paste it into DATA.trees in js/trees.js.'; } catch { $('code').value = code; treeNote = 'Copying is blocked here, so the code is in the save box at the bottom.'; }
+    }
+    if (act === 'delete') {
+      if (sure !== draft.id) sure = draft.id;
+      else { removeTree(draft.id); sure = null; newDraft(); treeNote = 'Deleted.'; }
+    }
+    refresh(); drawMaker();
+  });
+  // Items that had the tree fall back to the game's first tree for their type.
+  function removeTree(id) {
+    game.custom = game.custom.filter(t => t.id !== id);
+    TreeMaker.install(game.custom);
+    for (const it of game.items) {
+      it.trees = it.trees.filter(t => t.id !== id);
+      if (!it.trees.length) it.trees = [{ id: Items.type(it).trees[0], done: 0 }];
+      Items.fillSlots(it, roll);
+    }
+    writeStore();
+  }
+  newDraft();
+  $('treeBtn').addEventListener('click', () => { if (running) pause(); $('maker').scrollIntoView({ behavior: calm ? 'auto' : 'smooth' }); });
+  $('bagBtn').addEventListener('click', openGear);
+  $('runBtn').addEventListener('click', () => { if (running) pause(); $('runs').scrollIntoView({ behavior: calm ? 'auto' : 'smooth' }); });
+  $('mobBtn').addEventListener('click', openGallery);
+
+  function handleEvents() {
+    let save = false;
+    for (const e of game.events) {
+      if (game.yard && e.type === 'damage') hits.push({ at: game.time, dmg: e.dmg });
+      EFFECT[e.type]?.(e);
+      SOUND[e.type]?.(e);
+      if (['kill', 'leaf', 'pickup', 'swap', 'clear', 'respawn', 'eat', 'slot', 'travel', 'felled', 'floor', 'death', 'runOver', 'guest', 'event', 'pactWon', 'pactLost'].includes(e.type)) save = true;
+      if (e.type === 'runOver') { running = false; keepBest(); }
+      if (e.type === 'floor' || e.type === 'event') { running = false; $('cover').hidden = true; keys.clear(); holding.clear(); }
+    }
+    game.events.length = 0;
+    if (opened) { banner(`${DATA.areas[opened].name} is open`, 'Press P, then pick it under the game'); note1.life = 5; opened = null; }
+    if (save) writeStore();
+  }
+
+  function start() {
+    if (game.event || game.run?.choose || game.run?.over) { $('cover').hidden = true; refresh(); return; }
+    running = true;
+    chosen = null;
+    $('stage').scrollIntoView({ block: 'nearest' });
+    $('cover').hidden = true;
+    try { audio ??= new AudioContext(); audio.resume(); } catch {}
+    $('play').blur();
+  }
+  function pause() {
+    running = false;
+    keys.clear(); holding.clear(); dropStick(); attack = dash = false; casting = null;
+    $('coverTitle').textContent = 'Paused';
+    $('coverText').textContent = game.yard ? 'Nothing in here counts. Your own game is waiting where you left it.' : game.run ? `Challenge ${game.run.code}, floor ${game.wave}, ${game.run.lives} ${game.run.lives === 1 ? 'life' : 'lives'} left. ${game.kills} mobs beaten.` : game.arena ? `${DATA.bosses[game.arena].name}. Hit the boulders into him, and stand behind one when the floor shakes.` : `${DATA.areas[game.area].name}, wave ${game.wave}. Best here: ${game.progress[game.area].best}. ${game.kills} creatures defeated.`;
+    $('play').textContent = 'Carry on';
+    $('cover').hidden = !!(game.event || game.run?.choose || game.run?.over);
+    writeStore();
+  }
+  $('play').addEventListener('click', start);
+
+  const note = text => { $('saveNote').textContent = text; };
+  $('copy').addEventListener('click', async () => {
+    const code = btoa(JSON.stringify(Rules.toSave(game)));
+    try { await navigator.clipboard.writeText(code); note('Copied. Paste it somewhere safe.'); }
+    catch { $('code').value = code; $('code').select(); note('Copy the code from the box.'); }
+  });
+  $('load').addEventListener('click', () => {
+    let save = null;
+    try { save = Rules.readSave(JSON.parse(atob($('code').value.trim()))); } catch {}
+    if (!save) TreeMaker.install(game.custom); // A broken code mustn't take the player's own trees with it
+    if (!save) return note('That code isn’t a Riftvale save. Check that you copied all of it.');
+    game = Rules.create(save, Date.now() >>> 0); chosen = null;
+    newDraft(); writeStore(); refresh(); $('code').value = ''; note('Save loaded.');
+  });
+  $('reset').addEventListener('click', () => {
+    if (!resetArmed) { resetArmed = true; $('reset').textContent = 'Erase progress?'; setTimeout(() => { resetArmed = false; $('reset').textContent = 'Start again'; }, 4000); return; }
+    resetArmed = false; $('reset').textContent = 'Start again';
+    TreeMaker.install([]);
+    game = Rules.create(null, Date.now() >>> 0); chosen = null; newDraft();
+    writeStore(); refresh(); note('Progress erased.');
+  });
+
+  // ---------- Loop ----------
+  const STEP = 1 / 120;
+  let last = 0, owed = 0;
+  function frame(now) {
+    const dt = Math.min(0.05, (now - last) / 1000 || 0);
+    last = now;
+    if (running) {
+      owed += dt;
+      while (owed >= STEP) { Rules.step(game, readInput(), STEP); owed -= STEP; }
+      handleEvents();
+      if (game.yard) measure();
+    }
+    draw(now / 1000, running ? dt : 0.001);
+    refresh();
+    if (!running && !game.yard) { drawGallery(); drawAlmanac(); drawMirror(now / 1000); }
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+}
