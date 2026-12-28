@@ -223,14 +223,14 @@ globalThis.DATA = {
       orbit: 85, circling: 46, windup: 0.65, dive: 0.5, rest: 1.9, grounded: 2.6, tire: 0.14, shotSpeed: 160, dart: 0.6
     },
     parallax: {
-      guide: { does: 'Looks like it is somewhere it isn’t', resists: 'Being aimed at', weak: 'Its shadow, which is always honest, and anything that hits an area' },
+      guide: { does: 'Splits into clones and hides among them', resists: 'Being told apart', weak: 'Its shadow, because clones don’t have one, and anything that hits an area' },
       name: 'Mirage Fox', gear: { lens: 22, bell: 22, ball: 20, dagger: 18, anchor: 18, hat: 9, helmet: 7, kilt: 8, sabatons: 9, robe: 6 }, hp: 96, speed: 48, radius: 9, damage: 17, xp: 110,
       moves: [
-        { id: 'shards', name: 'Shards', level: 1, text: 'Throws glass from where it really is' },
-        { id: 'mirage', name: 'Mirage', level: 48, text: 'Appears in two wrong places at once' },
-        { id: 'burst', name: 'Shatter', level: 50, text: 'Its false image throws glass too' },
-        { id: 'refract', name: 'Refract', level: 53, text: 'Slips away when it is hit' }],
-      near: 60, far: 115, windup: 0.5, wait: 2.1, shotSpeed: 165, shift: 3, apart: 30
+        { id: 'shards', name: 'Shards', level: 1, text: 'Throws sharp glass. A clone’s glass only hurts half as much' },
+        { id: 'mirage', name: 'Clones', level: 1, text: 'Vanishes and comes back as three foxes all around you. One hit breaks a clone' },
+        { id: 'burst', name: 'Shatter', level: 50, text: 'Its clones burst into flying glass when they break' },
+        { id: 'refract', name: 'Refract', level: 53, text: 'Swaps places with a clone when it is hit' }],
+      near: 60, far: 115, windup: 0.5, wait: 2.1, shotSpeed: 165, split: 0.6, clones: 2, more: 50, again: 6.5, around: 88
     },
     odrun: { boss: true, name: 'Odrun, Mountain Guardian', gear: { hammer: 30, anchor: 25, totem: 20, sword: 15, umbrella: 10, warplate: 22, sabatons: 14, chest: 8 }, hp: 1050, speed: 0, radius: 24, damage: 21, xp: 400, moves: [], windup: 1.1, rest: 1, guide: {} },
     // Only stands in the training yard

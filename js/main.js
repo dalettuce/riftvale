@@ -122,6 +122,8 @@
     hurl: () => { tone(160, 520, 0.18, 'sawtooth', 0.06); tone(90, 40, 0.25, 'square', 0.05); },
     launch: () => tone(120, 300, 0.12, 'square', 0.08),
     shatter: () => tone(300, 50, 0.2, 'square', 0.05),
+    vanish: () => tone(500, 1300, 0.12, 'sine', 0.02),
+    glassbreak: () => { tone(2100, 1200, 0.09, 'triangle', 0.05); tone(2900, 1700, 0.14, 'triangle', 0.03); },
     sheltered: () => tone(700, 1100, 0.12, 'triangle', 0.06),
     omen: () => { tone(48, 26, 1.6, 'square', 0.1); tone(36, 60, 1.8, 'sawtooth', 0.06); },
     lastLeaf: () => tone(392, 784, 0.5, 'triangle', 0.07),
@@ -330,6 +332,8 @@
     primed: e => {},
     worn: e => pop(e, 'worn', true, 1.8),
     full: e => pop(e, 'bag', true),
+    vanish: e => burst(e.x, e.y, ['#ffffff', '#bdf3ff', '#ff9fdc', '#b795f0'], 12, 90),
+    glassbreak: e => { burst(e.x, e.y, ['#ffffff', '#bdf3ff', '#8fd9f2', '#d9c2ff'], 20, 150); },
     fizzle: e => burst(e.x, e.y, ['#cfe0cf'], 3, 40),
     loot: e => burst(e.x, e.y, [DATA.rarities[e.rarity].colour, '#fff'], 24, 90),
     ghost: e => { ghostArcs.push({ ...e, t: 0 }); burst(e.x + Math.cos(e.angle) * 20, e.y + Math.sin(e.angle) * 20, ['#9df3ff', '#fff'], 8, 80); },
@@ -435,6 +439,8 @@
   const place = (img, x, y, angle, size = 1, wide = 1) => { ctx.save(); ctx.translate(Math.round(x), Math.round(y)); ctx.rotate(angle); ctx.scale(size * wide, size); ctx.rotate(Math.PI / 4); ctx.drawImage(img, -12, -12); ctx.restore(); };
   const chain = (x, y, a, b, col) => { const n = Math.floor(Math.hypot(a - x, b - y) / 4); for (let i = 1; i < n; i++) box(i % 2 ? col : '#6a7183', x + (a - x) * i / n - 1, y + (b - y) * i / n - 1, 2, 2); };
   // How the stranger weapons are held
+  // A weapon that isn't being swung points down and forwards, whichever way you face.
+  const restOf = p => p.face + (Math.cos(p.face) < -0.3 ? -0.9 : 0.9);
   const WIELD = {
     // Thrust straight out, except for the last blow, which sweeps. It grows along with the set.
     auralance(p, w, item) {
@@ -452,7 +458,7 @@
     },
     anchor(p, w, item) {
       if (game.shots.some(s => s.kind === 'anchor' && s.item === item)) return;
-      const k = Items.type(item), a = w ? w.angle + w.t / k.swing * Math.PI * 2 : p.face + 0.9, far = w ? k.reach - 10 + w.tempo * k.tempo.reach : 12;
+      const k = Items.type(item), a = w ? w.angle + w.t / k.swing * Math.PI * 2 : restOf(p), far = w ? k.reach - 10 + w.tempo * k.tempo.reach : 12;
       const x = p.x + Math.cos(a) * far, y = p.y + Math.sin(a) * far;
       if (w) chain(p.x, p.y, x, y, '#c4ccd8');
       place(Art.icon(item), x, y, a);
@@ -497,9 +503,9 @@
     idol: { draw(x, y, t) { box('#1b1524', x - 11, y - 22, 22, 32); box('#8ba59a', x - 10, y - 21, 10, 30); box('#5f7b73', x, y - 21, 10, 30); box('#1b1524', x - 7, y - 14, 3, 3); box('#1b1524', x + 4, y - 14, 3, 3); const lit = Math.sin(t * 2) > 0; box(lit ? '#7ff0d0' : '#ff7be0', x + (lit ? -6 : 5), y - 13, 1, 1); box('#1b1524', x - 8, y - 5, 6, 2); box('#1b1524', x - 9, y - 6, 1, 2); box('#1b1524', x + 2, y - 5, 6, 2); box('#1b1524', x + 8, y - 4, 1, 2); box('#7fae52', x - 10, y - 21, 6, 3); box('#f7d86c', x - 10, y + 2, 20, 2); } }
   };
   function drawGuest(v, t) {
-    const who = GUESTS[DATA.events[v.id].face], bob = calm ? 0 : Math.round(Math.sin(t * 4) * 1.5), tall = who.draw ? 40 : 24;
+    const who = GUESTS[DATA.events[v.id].face], bob = calm ? 0 : Math.round(Math.sin(t * 4) * 1.5), tall = who.draw ? 40 : 32;
     if (who.draw) { shadow(v.x, v.y + 9, 12); who.draw(v.x, v.y, t); }
-    else { shadow(v.x, v.y + 7, 6); ctx.drawImage(Art.hero(game.player.y < v.y - 20 ? 'up' : 'down', 0, false, { ...DATA.look, ...who.look }), Math.round(v.x) - 10, Math.round(v.y) - 14); who.prop(Math.round(v.x), Math.round(v.y), t); }
+    else { shadow(v.x, v.y + 7, 6); ctx.drawImage(Art.hero(game.player.y < v.y - 20 ? 'up' : 'down', { n: calm ? 1 : Math.floor(t * 1.6) % 2 }, false, { ...DATA.look, ...who.look }), Math.round(v.x) - 20, Math.round(v.y) - 33); who.prop(Math.round(v.x), Math.round(v.y), t); }
     // The arrow bobs until you come over.
     for (let i = 0; i < 5; i++) { box('#1b1524', v.x - 6 + i, v.y - tall - 9 + i * 2 + bob, 12 - i * 2, 3); if (i < 4) box('#fff6c9', v.x - 4 + i, v.y - tall - 9 + i * 2 + bob, 8 - i * 2, 2); }
   }
@@ -517,7 +523,7 @@
   function drawFallen(p, t) {
     const k = Math.min(1, (p.help || 0) / DATA.coop.help), up = calm ? 0 : Math.sin(t * 4) * 2;
     shadow(p.x, p.y + 6, 11);
-    ctx.save(); ctx.translate(Math.round(p.x), Math.round(p.y)); ctx.rotate(Math.PI / 2); const img = Art.hero('down', 0, false, game.look, dressed()); ctx.globalAlpha = 0.75; ctx.drawImage(img, -img.width >> 1, -img.height >> 1); ctx.restore(); ctx.globalAlpha = 1;
+    ctx.save(); ctx.translate(Math.round(p.x), Math.round(p.y)); ctx.rotate(Math.PI / 2); const img = Art.hero('down', 0, false, game.look, dressed()); ctx.globalAlpha = 0.75; ctx.drawImage(img, -20, -29); ctx.restore(); ctx.globalAlpha = 1;
     ctx.lineWidth = 3; ctx.strokeStyle = '#1b1524'; ctx.beginPath(); ctx.arc(p.x, p.y, 22, 0, 7); ctx.stroke();
     ctx.lineWidth = 2; ctx.strokeStyle = '#e8476f'; ctx.beginPath(); ctx.arc(p.x, p.y, 22, 0, 7); ctx.stroke();
     if (k) { ctx.lineWidth = 4; ctx.strokeStyle = '#a9e36b'; ctx.beginPath(); ctx.arc(p.x, p.y, 22, -1.57, -1.57 + 6.283 * k); ctx.stroke(); }
@@ -577,7 +583,7 @@
     }
     const sway = calm ? 0 : Math.round(Math.sin(t * 5 + s.x)), hurt = s.torn > game.time ? 2 : 0;
     if (s.life < 1 && Math.floor(t * 12) % 2) ctx.globalAlpha = 0.6;
-    shadow(s.x, s.y + 8, 7); ctx.drawImage(img, Math.round(s.x - img.width / 2 + sway * hurt), Math.round(s.y - img.height / 2 - 2)); ctx.globalAlpha = 1;
+    shadow(s.x, s.y + 8, 7); ctx.drawImage(img, Math.round(s.x - img.width / 2 + sway * hurt), Math.round(s.y - 33)); ctx.globalAlpha = 1;
   }
   // Demonic banners planted at your back, for as long as everything is after you
   function drawTaunt(p, t) {
@@ -609,13 +615,85 @@
     }
     ctx.globalAlpha = 1;
   }
+  // ---------- How your body moves ----------
+  // What each player was doing a moment ago. It's worked out from what can be seen, so friends in co-op move just as well.
+  const bodies = new WeakMap(), whites = new WeakMap();
+  function whitened(img) {
+    if (!whites.has(img)) { const c = Object.assign(document.createElement('canvas'), { width: img.width, height: img.height }), x = c.getContext('2d'); x.drawImage(img, 0, 0); x.globalCompositeOperation = 'source-in'; x.fillStyle = '#ffffff'; x.fillRect(0, 0, c.width, c.height); whites.set(img, c); }
+    return whites.get(img);
+  }
+  function bodyOf(p, t) {
+    let b = bodies.get(p);
+    if (!b) bodies.set(p, b = { hp: p.hp, casts: p.casts || 0, hurt: -9, cast: -9, landed: -9, walk: 0, x: p.x, y: p.y, t, echo: 0, tail: Array.from({ length: 6 }, () => ({ x: p.x, y: p.y - 12 })) });
+    const dt = Math.min(0.05, Math.max(0, t - b.t)), gone = Math.hypot(p.x - b.x, p.y - b.y);
+    if (p.hp < b.hp - 1.5) b.hurt = t;
+    if ((p.casts || 0) > b.casts) b.cast = t;
+    if (b.dashing && !(p.dash > 0)) b.landed = t;
+    // Feet keep up with the ground that's covered, so they never slide.
+    if (p.moving && gone < 30) b.walk += gone / 5.2;
+    if (!(p.dead > 0)) b.fell = undefined;
+    Object.assign(b, { hp: p.hp, casts: p.casts || 0, dashing: p.dash > 0, x: p.x, y: p.y, t, dt });
+    const since = t - b.cast;
+    b.left = Math.max(0, 0.32 - since); b.white = !calm && t - b.hurt < 0.07;
+    [b.at, b.n] = p.dash > 0 ? ['dash', 0] : t - b.hurt < 0.18 ? ['hurt', 0] : since < 0.32 && !p.swing ? ['cast', 0] : p.moving ? ['run', Math.floor(b.walk) % Art.hero.kit.RUN] : p.swing ? ['strike', 0] : ['idle', calm ? 1 : Math.floor(t * 1.7) % 2];
+    const soft = (at, long) => Math.max(0, 1 - (t - at) / long);
+    b.squash = calm ? 0 : -0.14 * soft(b.landed, 0.14) - 0.1 * soft(b.hurt, 0.15);
+    return b;
+  }
+  // Where a weapon's handle is, as an angle and a distance
+  function gripOf(p, w, item) {
+    const kind = item.type, big = kind === 'hammer', side = w && w.combo === 1 ? -1 : 1, k = w ? Math.max(0, Math.min(1, big ? (w.t - 0.16) / 0.12 : w.t / 0.13)) : 0;
+    if (kind === 'concertina') return [p.face, 5];
+    if (kind === 'anchor') return [w ? w.angle + w.t / Items.type(item).swing * Math.PI * 2 : restOf(p), 8];
+    if (kind === 'auralance') return [w ? w.angle + (w.combo === 2 ? -1.3 + 2.6 * Math.min(1, w.t / 0.16) : 0) : p.face + 0.35, w ? 10 : 8];
+    if (kind === 'umbrella') return [w ? w.angle : p.face, w ? 9 : 6];
+    if (kind === 'auraboomerang') return [p.face + 0.7, 8];
+    if (kind === 'beehive') return [p.face - (w ? 0.9 - w.t * 6 : 0.5), 8];
+    if (Items.type(item).ammo) return [p.face, w && w.done ? 5 : 8];
+    return [w ? w.angle + side * (-1.5 + 3 * k) : restOf(p), 7];
+  }
+  function drawArm(p, w, item, dir, left, me, tones) {
+    const [a, far] = gripOf(p, w, item), x0 = Math.round(p.x) + (dir === 'side' ? (left ? 1 : -1) : dir === 'down' ? -6 : 5), y0 = Math.round(p.y) - 8 + (me.at === 'dash' ? 2 : 0);
+    const reach = (x1, y1, from = x0) => {
+      const n = Math.max(3, Math.ceil(Math.hypot(x1 - from, y1 - y0)));
+      for (const edge of [true, false]) for (let i = 0; i <= n; i++) {
+        const x = Math.round(from + (x1 - from) * i / n), y = Math.round(y0 + (y1 - y0) * i / n), hand = i > n - 3;
+        if (edge) { if (i) box('#1b1524', x - 2, y - 2, 5, 5); } else { box(hand ? tones.handDark : tones.sleeveDark, x - 1, y - 1, 3, 3); box(hand ? tones.hand : tones.sleeve, x - 1, y - 1, 2, 2); }
+      }
+    };
+    reach(p.x + Math.cos(a) * far, p.y - 3 + Math.sin(a) * far);
+  }
+  // The loose end of your scarf trails behind you and flutters when you stand still.
+  function drawScarf(p, b, tones, now, t) {
+    if (!now) return;
+    const c = Math.cos(p.face), tail = b.tail, x0 = Math.round(p.x - Math.sign(c) * (Math.abs(c) > 0.67 ? 4 : 3)), y0 = Math.round(p.y) - 11 + (b.at === 'dash' ? 2 : 0);
+    if (Math.hypot(tail[0].x - x0, tail[0].y - y0) > 60) for (const q of tail) { q.x = x0; q.y = y0; }
+    tail[0].x = x0; tail[0].y = y0;
+    const back = -Math.sign(c) || 1, still = calm ? 0 : 1;
+    for (let i = 1; i < tail.length; i++) {
+      const q = tail[i], o = tail[i - 1];
+      q.x += (back * 16 + Math.sin(t * 7 - i * 0.9) * 10 * still) * b.dt; q.y += (30 + Math.cos(t * 6 - i) * 26 * still) * b.dt;
+      const d = Math.hypot(q.x - o.x, q.y - o.y) || 1, most = 2.4;
+      if (d > most) { q.x = o.x + (q.x - o.x) / d * most; q.y = o.y + (q.y - o.y) / d * most; }
+    }
+    for (const q of tail) box('#1b1524', q.x - 2, q.y - 1, 4, 5);
+    tail.forEach((q, i) => { box(i % 3 === 2 ? tones.scarfDark : tones.scarf, q.x - 1, q.y, 2, 2); box(tones.scarfDark, q.x - 1, q.y + 2, 2, 1); });
+  }
   function drawPlayer(p, t) {
-    if (p.dead > 0) { box('#f4ead2', p.x - 7, p.y + 3, 14, 4); box('#d8325f', p.x - 3, p.y + 2, 5, 3); return; }
+    if (p.dead > 0) {
+      // Down on your back, after a short tumble
+      const b = bodyOf(p, t), left = Math.cos(p.face) < 0; b.fell ??= t;
+      const k = calm ? 1 : Math.min(1, (t - b.fell) / 0.3);
+      shadow(p.x, p.y + 6, 11); ctx.save(); ctx.translate(Math.round(p.x), Math.round(p.y + 2 * k - Math.sin(k * Math.PI) * 7)); ctx.rotate((left ? 1 : -1) * k * Math.PI / 2);
+      ctx.drawImage(Art.hero('side', { at: 'hurt' }, left, game.look, dressed()), -20, -29); ctx.restore(); return;
+    }
     if (p.safe > 0 && p.lift <= 0 && p.dash <= 0 && Math.floor(t * 18) % 2) return;
     const c = Math.cos(p.face), s = Math.sin(p.face);
-    const dir = Math.abs(c) > Math.abs(s) * 0.9 ? 'side' : s < 0 ? 'up' : 'down';
-    const img = Art.hero(dir, p.moving ? [1, 0, 2, 0][Math.floor(t * 10) % 4] : 0, dir === 'side' && c < 0, game.look, dressed());
-    shadow(p.x, p.y + 7, 6);
+    const dir = Math.abs(c) > Math.abs(s) * 0.9 ? 'side' : s < 0 ? 'up' : 'down', me = bodyOf(p, t), worn = dressed(), tones = Art.hero.kit.arm(game.look, worn);
+    const gripped = Rules.ammo(game, Items.held(game)) > 0 || !['ball', 'auraboomerang'].includes(Items.held(game).type), { at, n } = me;
+    const img = Art.hero(dir, { at, n, one: gripped, shut: !calm && t % 3.4 < 0.13 }, dir === 'side' && c < 0, game.look, worn);
+    if (p.dash > 0 && running && !calm && t - me.echo > 0.035) { me.echo = t; shades.push({ img, x: p.x, y: p.y - 9, life: 0.2 }); }
+    shadow(p.x, p.y + 7, 8);
     // An updraft lifts the drawing but leaves the shadow on the ground.
     if (p.lift > 0) p = { ...p, y: p.y - Math.sin(p.lift / DATA.signatures.umbrella.time * Math.PI) * 22 };
     const item = Items.held(game), kind = item.type, ranged = !!Items.type(item).ammo, metal = DATA.rarities[item.rarity].colour, w = p.swing;
@@ -623,7 +701,7 @@
       // Ethereals swing their own sprite, trailing motes of their element.
       if (Items.isEthereal(item) || !['sword', 'hammer', 'bow'].includes(kind)) {
         const big = kind === 'hammer', side = w && w.combo === 1 ? -1 : 1, k = w ? Math.max(0, Math.min(1, big ? (w.t - 0.16) / 0.12 : w.t / 0.13)) : 0;
-        const a = ranged ? p.face : w ? w.angle + side * (-1.5 + 3 * k) : p.face + 0.9, far = ranged ? (kind === 'ball' ? 10 : 6) - (w && w.done ? 3 : 0) : w ? (kind === 'dagger' ? 16 : 20) : 11;
+        const a = ranged ? p.face : w ? w.angle + side * (-1.5 + 3 * k) : restOf(p), far = ranged ? (kind === 'ball' ? 10 : 6) - (w && w.done ? 3 : 0) : w ? (kind === 'dagger' ? 16 : 20) : 11;
         if (kind === 'ball' && Rules.ammo(game, item) < 1) return;
         if (WIELD[kind]) { WIELD[kind](p, w, item, t); return; }
         const x = p.x + Math.cos(a) * far, y = p.y + Math.sin(a) * far, img = Art.icon(item);
@@ -642,16 +720,26 @@
         return;
       }
       const big = kind === 'hammer', side = w && w.combo === 1 ? -1 : 1, k = w ? Math.max(0, Math.min(1, big ? (w.t - 0.16) / 0.12 : w.t / 0.13)) : 0;
-      const a = w ? w.angle + side * (-1.5 + 3 * k) : p.face + 0.9, len = w ? 26 : 15;
+      const a = w ? w.angle + side * (-1.5 + 3 * k) : restOf(p), len = w ? 26 : big ? 17 : 21;
       const at = (i, o, col, z) => box(col, p.x + Math.cos(a) * i - Math.sin(a) * o - 1, p.y + Math.sin(a) * i + Math.cos(a) * o, z, z);
+      for (let i = 5; i < len; i++) box('#1b1524', p.x + Math.cos(a) * i - 2, p.y + Math.sin(a) * i - 1, 4, 4);
+      if (!big) for (const o of [-3, -2, 2, 3]) at(10, o, '#f7d86c', 2);
       for (let i = 5; i < len; i++) at(i, 0, big || i < 8 ? '#6b3f2e' : i === 8 ? '#f7d86c' : i % 5 ? '#e9f4f0' : metal, 2);
       if (big) for (let i = len - 3; i < len + 4; i += 2) for (let o = -6; o <= 6; o += 2) at(i, o, Math.abs(o) > 4 ? '#1b1524' : i > len ? '#e9f4f0' : metal, 3);
     };
-    if (s < 0) weapon();
+    // Weapons are held at chest height. The arm goes wherever the handle does.
+    const armed = () => { ctx.save(); ctx.translate(0, -3); weapon(); ctx.restore(); if (gripped) drawArm(p, w, item, dir, c < 0, me, tones); };
+    if (dir === 'up') armed();
+    drawScarf(p, me, tones, dir !== 'up', t);
     if (p.veil > 0) ctx.globalAlpha = 0.4;
-    ctx.drawImage(img, Math.round(p.x) - 10, Math.round(p.y) - 14);
+    // Landing, being hit and setting off each squash or stretch the body for a moment.
+    const tall = 1 + me.squash, high = Math.round(img.height * tall), wide = Math.round(img.width * (2 - tall));
+    ctx.drawImage(img, Math.round(p.x) - (wide >> 1), Math.round(p.y) + 7 - Math.round(40 * tall), wide, high);
+    if (me.white) { ctx.globalAlpha = 0.75; ctx.drawImage(whitened(img), Math.round(p.x) - (wide >> 1), Math.round(p.y) + 7 - Math.round(40 * tall), wide, high); }
     ctx.globalAlpha = 1;
-    if (s >= 0) weapon();
+    drawScarf(p, me, tones, dir === 'up', t);
+    if (dir !== 'up') armed();
+    if (at === 'cast' && !calm) for (let i = 0; i < 5; i++) { const a = t * 9 + i * 1.26, x = p.x + (dir === 'side' ? Math.sign(c) * 9 : dir === 'down' ? 9 : -9), y = p.y - (dir === 'side' ? 10 : 13); box(i % 2 ? '#ffffff' : '#9fe0ff', x + Math.cos(a) * (3 + me.left * 14), y + Math.sin(a) * (3 + me.left * 14), 2, 2); }
     // A rod is in your other hand for as long as its lines are out.
     for (const line of new Map(game.shots.filter(o => o.kind === 'hook').map(o => [o.item.id, o])).values()) place(Art.icon(line.item), p.x + Math.cos(line.angle) * 12, p.y + Math.sin(line.angle) * 12, line.angle);
     if (w && !ranged && kind === 'anchor') {
@@ -704,8 +792,8 @@
       if (running && heat && Math.random() < (heat > 1 ? 0.7 : 0.12)) bits.push({ x: e.x + Math.random() * 6 - 3, y: e.y - 8, vx: Math.random() * 10 - 5, vy: -30, life: 0.6, col: heat > 1 ? '#ffb03f' : '#8f8f8f' });
     } else if (e.kind === 'twin') {
       const c = Math.cos(e.face), s = Math.sin(e.face), dir = Math.abs(c) > Math.abs(s) * 0.9 ? 'side' : s < 0 ? 'up' : 'down';
-      img = Art.shadowOf(game.look, dressed(), dir, still ? 0 : [1, 0, 2, 0][Math.floor(e.walk / 7) % 4], dir === 'side' && c < 0, e.state === 'windup' || e.state === 'charge', look === 'dry' ? '' : look, e.size);
-      if (running && (e.state === 'charge' || e.slide > 0 || Math.random() < 0.15)) shades.push({ img, x: e.x, y: e.y, life: 0.25 });
+      img = Art.shadowOf(game.look, dressed(), dir, e.state === 'charge' ? { at: 'dash', n: 0 } : e.state === 'windup' ? { at: 'strike' } : still ? 0 : { at: 'run', n: Math.floor(e.walk / 5.2) % 8 }, dir === 'side' && c < 0, e.state === 'windup' || e.state === 'charge', look === 'dry' ? '' : look, e.size);
+      if (running && (e.state === 'charge' || e.slide > 0 || Math.random() < 0.15)) shades.push({ img, x: e.x, y: e.y - 9 * e.size, life: 0.25 });
     } else {
       img = Art.creature(e.kind, Math.cos(e.face) < 0, {
         lit: e.snuff <= 0, pose: e.state, walk: still && !e.air ? 1 : pace, breath: still && !e.still && Math.floor(t * 1.6 + e.id * 0.4) % 2 ? 1 : 0, wind, hit, air: e.kind === 'toad' && e.state === 'charge', charge: e.state === 'charge', broken: e.broken,
@@ -716,7 +804,7 @@
       ctx.strokeStyle = DATA.rarities[e.tier].colour; ctx.lineWidth = 2;
       ctx.beginPath(); ctx.ellipse(Math.round(e.x), Math.round(e.y + 8 * e.size), 15 * e.size, 7 * e.size, 0, 0, 7); ctx.stroke();
     }
-    shadow(e.x, e.y + 7 * e.size, e.kind === 'wickling' ? 6 * e.size : 14 * e.size);
+    if (!e.clone) shadow(e.x, e.y + 7 * e.size, e.kind === 'wickling' ? 6 * e.size : 14 * e.size);
     if (e.monarch) {
       ctx.strokeStyle = '#ff9fd0'; ctx.lineWidth = 2; ctx.globalAlpha = 0.5 + Math.sin(t * 5) * 0.3;
       ctx.beginPath(); ctx.ellipse(e.x, e.y + 9, 21 + Math.sin(t * 5) * 2, 10, 0, 0, 7); ctx.stroke(); ctx.globalAlpha = 1;
@@ -727,11 +815,9 @@
     const rise = e.state === 'emerge' ? Math.max(0.05, Math.min(1, 1 - e.t / 0.7)) : 1, ouch = calm ? 0 : Math.max(0, 1 - (t - view.hurt) / 0.16), lunge = hit && !calm && LUNGE[e.kind] ? Math.sin((t - view.struck) / 0.24 * Math.PI) * LUNGE[e.kind] : 0;
     const crouch = wind && !calm ? wind * 0.03 : 0, wide = (1 + ouch * 0.12 + crouch) * (0.6 + 0.4 * rise), tall = (1 - ouch * 0.14 - crouch) * rise, dx = Math.cos(e.face) * (lunge - ouch * 3), dy = Math.sin(e.face) * (lunge - ouch * 3);
     ctx.globalAlpha = Math.min(1, rise * 1.6);
-    // A Mirage Fox appears beside itself. Only the shadow stays where it belongs.
-    for (const off of wrongPlaces(e)) {
-      if (e.kind === 'parallax' && e.state !== 'stunned') ctx.globalAlpha *= 0.85;
-      ctx.drawImage(img, Math.round(e.x + off.x + dx - img.width * wide / 2 + jolt), Math.round(e.y + off.y + dy + img.height * (0.5 - tall) - 2 - lift), Math.round(img.width * wide), Math.round(img.height * tall));
-    }
+    // A Mirage Fox pulls apart just before it splits.
+    if (e.splitting && e.state === 'windup' && !calm) for (const side of [-1, 1]) { ctx.globalAlpha = 0.35; ctx.drawImage(img, Math.round(e.x + side * (view.wind - Math.max(0, e.t)) * 40 - img.width / 2), Math.round(e.y - img.height / 2 - 2)); ctx.globalAlpha = 1; }
+    ctx.drawImage(img, Math.round(e.x + dx - img.width * wide / 2 + jolt), Math.round(e.y + dy + img.height * (0.5 - tall) - 2 - lift), Math.round(img.width * wide), Math.round(img.height * tall));
     ctx.globalAlpha = 1;
     if (e.kind === 'twin') drawShadowBlade(e, t, dx, dy);
     if (e.kind === 'drone' && e.state === 'windup') {
@@ -759,14 +845,8 @@
   // How high off the ground something is drawn
   const liftOf = (e, t) => DATA.mobs[e.kind].hover ? (e.state === 'stunned' ? 0 : DATA.mobs[e.kind].hover + Math.round(Math.sin(t * 3 + e.id) * 2))
     : e.kind === 'toad' && e.state === 'charge' ? Math.round(Math.sin(Math.max(0, 1 - e.t / DATA.mobs.toad.hop) * Math.PI) * 26)
-    : e.kind === 'wickling' ? Math.round(Math.abs(Math.sin(e.walk / 7)) * 4) : !e.air ? 0
+    : e.kind === 'twin' ? 9 * e.size : e.kind === 'wickling' ? Math.round(Math.abs(Math.sin(e.walk / 7)) * 4) : !e.air ? 0
     : e.state === 'windup' && e.t < 0 ? Math.round(24 * Math.max(0, 1 + e.t / DATA.mobs.skywyrm.dive)) : 24 + Math.round(Math.sin(t * 4 + e.id) * 2);
-  const wrongPlaces = e => {
-    if (e.kind !== 'parallax' || e.state === 'stunned' || e.state === 'emerge') return [{ x: 0, y: 0 }];
-    const far = DATA.mobs.parallax.apart, at = a => ({ x: Math.cos(a) * far, y: Math.sin(a) * far * 0.8 });
-    return e.level >= 48 ? [at(e.fake || 0), at((e.fake || 0) + 2.6)] : [at(e.fake || 0)];
-  };
-
   // Bosses who aren't always on the floor cast a shadow of where they'll come down.
   function drawBoss(e, t, look) {
     if (e.kind !== 'odrun') { BOSS[e.kind](e, t, look); if (e.state === 'stunned' && !calm) dizzy(e, t); return; }
@@ -979,7 +1059,7 @@
     const placed = [];
     for (const e of [...game.enemies].sort((a, b) => b.y - a.y)) {
       if (e.monarch || e.state === 'emerge') continue;
-      const off = wrongPlaces(e)[0], x = (e.x + off.x - cx) * k, y = (e.y + off.y - cy - top(e) - (e.kind === 'wickling' ? 7 : liftOf(e, 0))) * k, w = 62 * css, h = Math.round(size * 0.92);
+      const x = (e.x - cx) * k, y = (e.y - cy - top(e) - (e.kind === 'wickling' ? 7 : liftOf(e, 0))) * k, w = 62 * css, h = Math.round(size * 0.92);
       if (x < -w || x > wide + w || y < 0 || y > high + 40) continue;
       const list = statuses(e), coin = badgeSize * css, tall = size * 1.5 + (list.length ? coin * 1.12 : 0) + h, span = 150 * css;
       let base = y;
@@ -993,7 +1073,7 @@
       meter(x - w / 2, line, w, h, gauge(e, 'life', e.hp / e.maxHp, dt), ailing(e), { text: `${Math.ceil(e.hp)}`, size: size * 0.88 });
       if (e.kind !== 'dummy') label(`Lv ${e.level} ${mobName(e)}`, x, line - 5 * css, size, e.tier ? DATA.rarities[e.tier].colour : '#ffffff');
     }
-    for (const [i, boss] of game.enemies.filter(e => e.monarch).entries()) {
+    for (const [i, boss] of game.enemies.filter(e => e.monarch && !e.clone).entries()) {
       const w = Math.min(wide * 0.62, 460 * css), x = wide / 2, y = ((over.clientWidth > 600 ? 82 : 60) + i * 78) * css, big = size * 1.3;
       label(boss.boss ? boss.name : `${boss.name}, ${mobName(boss)} Monarch`, x, y - 8 * css, big, boss.boss ? '#f7d86c' : DATA.rarities[boss.tier].colour, 'center', '"Pixelify Sans", monospace');
       meter(x - w / 2, y, w, 16 * css, gauge(boss, 'life', boss.hp / boss.maxHp, dt), ailing(boss), { text: `${Math.ceil(boss.hp)} / ${boss.maxHp}`, size: size, marks: boss.boss ? [0.33, 0.66] : [] });
@@ -1171,11 +1251,11 @@
       for (let i = 7; i >= 0; i--) box(i > 3 ? m.col : '#fff6c9', x + i * 3 - 2, y - i * 8 - 2, 6 - i * 0.6, 6 - i * 0.6);
       box('#1b1524', x - 5, y - 5, 10, 10); box(m.col, x - 4, y - 4, 8, 8); box('#ffffff', x - 3, y - 3, 4, 4);
     }
-    for (const { player: q } of friends()) if (q.dash > 0) ghosts.push({ x: q.x, y: q.y, life: 0.2 });
+    for (const { player: q } of friends()) if (q.dash > 0) ghosts.push({ x: q.x, y: q.y + 5, life: 0.2 });
     ghosts = ghosts.filter(g => (g.life -= dt) > 0);
     if (running) shades = shades.filter(s => (s.life -= dt) > 0);
     for (const s of shades) { ctx.globalAlpha = s.life * 1.6; ctx.drawImage(s.img, Math.round(s.x - s.img.width / 2), Math.round(s.y - s.img.height / 2 - 2)); }
-    for (const g of ghosts) { ctx.globalAlpha = g.life * 2; box('#f4ead2', g.x - 4, g.y - 7, 8, 13); }
+    for (const g of ghosts) { ctx.globalAlpha = g.life * 2; box('#f4ead2', g.x - 5 + g.life * 10, g.y, 10 - g.life * 20, 2); }
     ctx.globalAlpha = 1;
 
     [
@@ -1945,8 +2025,8 @@
   let lastLook = '';
   // A portrait: the head for hair and faces, the whole figure for armour
   function stand(look, armour) {
-    const c = Object.assign(document.createElement('canvas'), armour ? { width: 20, height: 23 } : { width: 14, height: 15 });
-    c.getContext('2d').drawImage(Art.hero('down', 0, false, look, armour || {}), armour ? 0 : -3, armour ? 0 : -1);
+    const c = Object.assign(document.createElement('canvas'), armour ? { width: 40, height: 44 } : { width: 22, height: 23 });
+    c.getContext('2d').drawImage(Art.hero('down', 0, false, look, armour || {}), armour ? 0 : -9, armour ? 0 : -8);
     return c.toDataURL();
   }
   function drawLooks() {
@@ -1962,10 +2042,10 @@
   }
   // The figure turns round slowly and walks on the spot.
   function drawMirror(t) {
-    const pen = $('mirror').getContext('2d'), turn = calm ? 0 : Math.floor(t / 1.4) % 4, step = calm ? 0 : [1, 0, 2, 0][Math.floor(t * 6) % 4];
-    pen.clearRect(0, 0, 26, 28);
-    pen.fillStyle = '#10282b66'; pen.beginPath(); pen.ellipse(13, 24, 7, 3, 0, 0, 7); pen.fill();
-    pen.drawImage(Art.hero(['down', 'side', 'up', 'side'][turn], step, turn === 3, game.look, dressed()), 3, 3);
+    const pen = $('mirror').getContext('2d'), turn = calm ? 0 : Math.floor(t / 1.4) % 4, step = calm ? 0 : { at: 'run', n: Math.floor(t * 9) % 8 };
+    pen.clearRect(0, 0, 40, 46);
+    pen.fillStyle = '#10282b66'; pen.beginPath(); pen.ellipse(20, 41, 9, 3, 0, 0, 7); pen.fill();
+    pen.drawImage(Art.hero(['down', 'side', 'up', 'side'][turn], step, turn === 3, game.look, dressed()), 0, 0);
   }
   // Your username floats under your feet and goes on your challenge results.
   function setName(text) {

@@ -10,7 +10,8 @@ globalThis.Art = (() => {
   const cache = {};
 
   let dressUp = null; // Made on first use, once the colours below exist
-  const hero = (...how) => (dressUp ||= HeroArt({ AURA, canvas, blend, TINT, REGAL, INK }))(...how);
+  const heroArt = () => dressUp ||= HeroArt({ AURA, canvas, blend, TINT, REGAL, INK }), hero = (...how) => heroArt()(...how);
+  Object.defineProperty(hero, 'kit', { get: heroArt });
 
   // The tortoise is worked out pixel by pixel, so it can face 16 ways and stay crisp.
   // heat: 0 cold, 1 warm, 2 blazing. pace: 0 to 3. tuck: how far its head has pulled in, or -1 to stretch it out.
@@ -134,15 +135,15 @@ globalThis.Art = (() => {
 
   // A Shadow Twin is you, armour and all, drawn in the colours of the night.
   function shadowOf(look, armour, dir, step, flip, mood, tint = '', big = 1) {
-    big = Math.round(big * 1.3 * 10) / 10;
-    const key = `twin${JSON.stringify(look)}${JSON.stringify(armour)}${dir}${step}${flip}${mood}${tint}${big}`;
+    big = Math.round(big * 10) / 10;
+    const key = `twin${JSON.stringify(look)}${JSON.stringify(armour)}${dir}${JSON.stringify(step)}${flip}${mood}${tint}${big}`;
     if (cache[key]) return cache[key];
     const from = hero(dir, step, flip, look, armour), w = from.width, h = from.height, px = from.getContext('2d').getImageData(0, 0, w, h).data;
     const at = (i, j) => {
       const x = Math.floor((i - 3) / big), y = Math.floor((j - 3) / big), o = (y * w + x) * 4;
       if (x < 0 || y < 0 || x >= w || y >= h || !px[o + 3]) return null;
       const l = (px[o] * 0.3 + px[o + 1] * 0.55 + px[o + 2] * 0.15) / 255;
-      if (dir !== 'up' && y === 10 && (dir === 'side' ? x === (flip ? 8 : 11) : x === 8 || x === 11)) return mood ? '#ffffff' : '#ff5fa8';
+      if (from.eyes.some(e => e[0] === x && e[1] === y)) return mood ? '#ffffff' : '#ff5fa8';
       return l < 0.15 ? (mood ? '#ff5fa8' : '#1c1236') : l < 0.35 ? '#3a2670' : l < 0.6 ? '#5a40a8' : l < 0.82 ? '#8464d8' : '#c0a8ff';
     };
     return cache[key] = paint(canvas(Math.ceil(w * big) + 6, Math.ceil(h * big) + 6), at, tint);
@@ -698,6 +699,8 @@ globalThis.Art = (() => {
     focus: ['#ffb469', 'x...x...x|.x..x..x.|.........|..xxxxx..|xx.xwx.xx|..xxxxx..|.........|.x..x..x.|x...x...x']
   });
   BADGE.gale = BADGE.haste; BADGE.circle = BADGE.swoop; BADGE.refract = BADGE.swap;
+  BADGE.mirage ||= ['#ff9fdc', '.........|x.x...x.x|xxx.w.xxx|xwx.w.xwx|xxxwwwxxx|...www...|...w.w...|.........|.........'];
+  BADGE.burst ||= ['#8fd9f2', '....x....|.x..x..x.|..x.w.x..|....w....|xxwwwwwxx|....w....|..x.w.x..|.x..x..x.|....x....'];
   function badge(id) {
     const [col, rows] = BADGE[id], map = rows.split('|');
     return cache[`b${id}`] ||= paint(canvas(13, 13), (i, j) => ({ x: col, w: '#ffffff' })[(map[j - 2] || '')[i - 2]] || null, '');

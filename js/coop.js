@@ -2,7 +2,7 @@
 // The leader's device runs the whole fight. Everyone else sends what they press and draws what comes back.
 // Devices talk to each other directly. A public PeerJS server only introduces them. Loads before main.js, which hands over what this needs.
 globalThis.CoopRoom = ({ $, now, use, banner, start, stop, mainSave, bankInto, myName, iconUrl, sound, moved, press }) => {
-  const VERSION = 3, PENDING = 'pixelrifts-prize', PREFIX = 'riftvale-coop-', LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789', SAY = 1 / 20, HEAR = 1 / 30, LOST = 20000;
+  const VERSION = 4, PENDING = 'pixelrifts-prize', PREFIX = 'riftvale-coop-', LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789', SAY = 1 / 20, HEAR = 1 / 30, LOST = 20000;
   const SECURE = globalThis.isSecureContext !== false && globalThis.top === globalThis.self && 'RTCPeerConnection' in globalThis;
   let peer = null, room = null, note = '', busy = false, home = null;
   // room: { code, lead, seat, mode, players: [{ seat, name, look, level, here }], links: Map(seat → link), team, mirror, playing, haul, banked, end }. end: { offers, trial, times, won } is the choice of reward, made on your own device
@@ -339,7 +339,11 @@ globalThis.CoopRoom = ({ $, now, use, banner, start, stop, mainSave, bankInto, m
   }
 
   // ---------- The room ----------
-  const face = look => Art.hero('down', 0, false, { ...DATA.look, ...look }).toDataURL();
+  const face = look => {
+    const c = Object.assign(document.createElement('canvas'), { width: 24, height: 24 });
+    c.getContext('2d').drawImage(Art.hero('down', 0, false, { ...DATA.look, ...look }), -8, -7);
+    return c.toDataURL();
+  };
   // What a run of this length gives
   const promise = n => `Everyone chooses one of five mythic or ethereal pieces from the Aura, Angelic and Demonic sets${n > DATA.coop.least ? `, with <b>${Math.round(Items.shine(n) * 100)}% higher stats</b>` : ''}. The chance of an ethereal is ${Math.round(Items.auraLuck(n) * 100)}%. You share ${DATA.coop.livesFor(n)} lives.${n > DATA.coop.least ? '' : ' Longer runs win stronger items.'}`;
   const lengthHtml = () => `<div class="floors"><div><b id="floorsName">How many floors</b>${room.lead && !room.playing ? `<span class="count"><button data-floors="-5" aria-label="Five fewer floors">−</button><input id="floors" type="number" inputmode="numeric" min="${DATA.coop.least}" max="${DATA.coop.longest}" value="${room.floors}" aria-labelledby="floorsName"><button data-floors="5" aria-label="Five more floors">+</button></span>` : `<span class="count"><b>${room.floors}</b></span>`}</div><p id="promise">${promise(room.floors)}</p></div>`;

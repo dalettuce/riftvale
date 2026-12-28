@@ -474,6 +474,7 @@ globalThis.Rules = (() => {
 
   function hurtEnemy(g, e, dmg, kind, item) {
     if (e.hp <= 0 || e.away) return;
+    if (e.clone) { shatterClone(g, e, true); return; }
     if (Items.type(item).cls === 'artefact' && e.kind === 'tollkeeper') dmg *= 0.5;
     // Moss Golems soak up lightning, but too much of it overloads them.
     if (e.kind === 'mossmother' && kind === 'storm') {
@@ -506,7 +507,7 @@ globalThis.Rules = (() => {
     // Linked enemies share their pain.
     if (e.linked > 0 && kind !== 'link') for (const o of [...g.enemies]) if (o !== e && o.linked > 0 && o.hp > 0 && dist(o, e) < 160) hurtEnemy(g, o, dmg * 0.5 / damageTaken(g, o), 'link', item);
     if (e.air && (e.tire = (e.tire || 0) + dmg) > e.maxHp * mob(e).tire) ground(g, e);
-    if (e.kind === 'parallax' && e.hp > 0 && knows(e, 'refract') && e.state !== 'stunned' && (e.slip || 0) <= 0) slip(g, e);
+    if (e.kind === 'parallax' && e.hp > 0 && knows(e, 'refract') && e.state !== 'stunned' && (e.slip || 0) <= 0) swapClone(g, e);
     emit(g, 'damage', { x: e.x, y: e.y, dmg: Math.max(1, Math.round(dmg)), kind });
     if (e.hp > 0) return;
     if (!g.yard) spoils(g, e, item);
@@ -1990,22 +1991,25 @@ globalThis.Rules = (() => {
       }
     },
 
-    // The game draws it somewhere else. Everything here happens where it really is.
+    // Splits into clones that fight like it does. Only the real one has health, loot and a shadow.
     parallax(g, e, k, a) {
-      if ((e.shift = (e.shift || 0) - a.dt) <= 0) { e.shift = k.shift; e.fake = random(g) * 6.28; }
+      const others = clonesOf(g, e.clone || e.id);
       e.slip = Math.max(0, (e.slip || 0) - a.dt);
       e.face = a.toPlayer;
+      if (!e.clone && !others.length) e.split = (e.split ?? 0.6) - a.dt;
       if (e.state === 'hunt') {
         if (!a.sees) { a.go(k.speed); return; }
+        if (!e.clone && e.split <= 0 && a.d < 190) { e.splitting = true; e.state = 'windup'; e.t = k.split; emit(g, 'windup', { x: e.x, y: e.y }); return; }
         if (a.d < k.near) { if (a.go(k.speed, a.toPlayer + Math.PI)) a.go(k.speed, a.toPlayer + e.side * 1.7); }
         else if (a.d > k.far) a.go(k.speed);
         else if (a.go(k.speed * 0.5, a.toPlayer + e.side * 1.57)) e.side *= -1;
         if (a.d < 165 && e.wait <= 0) a.windup();
       } else if (e.state === 'windup' && e.t <= 0) {
-        for (const off of [-0.22, 0.22]) foeShot(g, e, a.toPlayer + off, 'shard', k.shotSpeed * e.pace);
-        if (knows(e, 'burst')) { const x = e.x + Math.cos(e.fake) * k.apart, y = e.y + Math.sin(e.fake) * k.apart * 0.8; useMove(g, e, 'burst'); foeShot(g, { ...e, x, y, r: 6 }, Math.atan2(g.player.y - y, g.player.x - x), 'shard', k.shotSpeed); g.foeShots.at(-1).owner = e; }
-        emit(g, 'spit', {});
         e.state = 'hunt'; e.wait = k.wait * (0.8 + random(g) * 0.5);
+        if (e.splitting) { e.splitting = false; e.split = k.again; split(g, e); return; }
+        // One shard each while there are clones about, so counting shards doesn't give it away
+        for (const off of others.length ? [0] : [-0.22, 0.22]) foeShot(g, e, a.toPlayer + off, 'shard', k.shotSpeed * e.pace);
+        emit(g, 'spit', {});
       }
     },
 
@@ -2037,10 +2041,41 @@ globalThis.Rules = (() => {
     g.young = [];
   }
   Object.assign(BRAIN, Bosses({ zone, foeShot, emit, random, dist, angleDiff, hurtPlayer, later, ignite, dropRock, summon, useMove }));
-  function slip(g, e) {
+  const clonesOf = (g, id) => g.enemies.filter(o => o.clone === id && o.hp > 0);
+  // Everyone ends up in a new place round the player, the real one included, so watching it closely doesn't help.
+  function split(g, e) {
+    const k = mob(e), n = k.clones + (e.level >= k.more ? 1 : 0), p = g.player, turn = random(g) * 6.28, spots = [];
+    for (let i = 0; i <= n; i++) {
+      const near = [[0, 1], [0.35, 1], [-0.35, 1], [0, 0.7], [0.35, 0.7], [-0.35, 0.7]].map(([a, far]) => ({ x: p.x + Math.cos(turn + i / (n + 1) * 6.28 + a) * k.around * far, y: p.y + Math.sin(turn + i / (n + 1) * 6.28 + a) * k.around * far * 0.85 }));
+      const free = near.find(s => !blocked(s.x, s.y, e.r) && tile(s.x, s.y) !== '!' && canSee(s, p));
+      if (free) spots.push(free);
+    }
+    useMove(g, e, 'mirage'); emit(g, 'vanish', { x: e.x, y: e.y });
+    if (spots.length < 2) return;
+    const own = Math.floor(random(g) * spots.length);
+    spots.forEach((s, i) => {
+      emit(g, 'vanish', s);
+      if (i === own) { Object.assign(e, s); return; }
+      g.enemies.push({ ...e, ...s, id: g.nextId++, clone: e.id, minion: true, trait: null, dmg: e.dmg / 2, side: random(g) < 0.5 ? -1 : 1, wait: 0.7 + random(g) * 1.6, dots: {}, stolen: 0, vx: 0, vy: 0, flash: 0, soaked: 0, chilled: 0, tangled: 0, withered: 0, burning: 0, poisoned: 0, linked: 0, fused: 0 });
+    });
+    e.wait = 0.7 + random(g) * 1.6;
+  }
+  // Any hit breaks a clone. Older foxes fill theirs with glass.
+  function shatterClone(g, e, struck) {
+    if (e.hp <= 0) return;
+    e.hp = 0; g.enemies = g.enemies.filter(o => o !== e);
+    emit(g, 'glassbreak', { x: e.x, y: e.y });
+    if (!struck || !knows(e, 'burst')) return;
+    useMove(g, e, 'burst');
+    // The pieces hang for a moment, so the swing that broke it can't sweep them up as well.
+    later(g, 0.35, () => { for (let i = 0, w = random(g) * 6.28; i < 4; i++) foeShot(g, e, w + i * 1.57, 'shard', mob(e).shotSpeed * 0.7); });
+  }
+  function swapClone(g, e) {
+    const all = clonesOf(g, e.id), o = all[Math.floor(random(g) * all.length)];
+    if (!o) return;
     e.slip = 2;
-    const from = { x: e.x, y: e.y }, w = random(g) * 6.28;
-    for (let i = 0; i < 8; i++) { const x = e.x + Math.cos(w + i * 0.8) * 46, y = e.y + Math.sin(w + i * 0.8) * 46; if (!blocked(x, y, e.r)) { e.x = x; e.y = y; useMove(g, e, 'refract'); emit(g, 'fizzle', from); return; } }
+    [e.x, e.y, o.x, o.y] = [o.x, o.y, e.x, e.y];
+    useMove(g, e, 'refract'); emit(g, 'vanish', { x: e.x, y: e.y }); emit(g, 'vanish', { x: o.x, y: o.y });
   }
 
   // A coin that lands takes stamina and mana as well as health.
@@ -2096,6 +2131,11 @@ globalThis.Rules = (() => {
       },
       windup() { e.state = 'windup'; e.t = k.windup * (m.windup || 1); emit(g, 'windup', { x: e.x, y: e.y }); }
     };
+    if (e.clone) {
+      const real = g.enemies.find(o => o.id === e.clone && o.hp > 0);
+      if (!real || real.state === 'stunned') { shatterClone(g, e); return; }
+      e.hp = real.hp;
+    }
     e.still = e.kind === 'stillwight' && e.state !== 'emerge' && e.state !== 'stunned' && p.dead <= 0 && !p.moving && p.dash <= 0 && !p.swing;
     if (!e.still) { e.t -= dt; e.wait -= dt; }
     e.flash -= dt;
@@ -2113,7 +2153,7 @@ globalThis.Rules = (() => {
       if (e.hp <= 0) return;
     }
     // Only a few mobs attack at once. The rest hold back and wait for a turn.
-    if (e.state === 'hunt' && e.wait <= 0 && !e.monarch && g.enemies.filter(o => o !== e && (o.state === 'windup' || o.state === 'charge')).length >= DATA.waves.attackers(e.level) + team(g).length - 1) e.wait = 0.3;
+    if (e.state === 'hunt' && e.wait <= 0 && !e.monarch && !e.clone && g.enemies.filter(o => o !== e && !o.clone && (o.state === 'windup' || o.state === 'charge')).length >= DATA.waves.attackers(e.level) + team(g).length - 1) e.wait = 0.3;
     e.chilled = Math.max(0, e.chilled - dt);
     e.snuff = Math.max(0, e.snuff - dt);
     e.fused = Math.max(0, (e.fused || 0) - dt);

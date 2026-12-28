@@ -114,9 +114,9 @@ globalThis.TitleScene = (canvas, { hero, calm }) => {
     dot(ctx, '#6a3f22', fx - 8, y - 2, 16, 3); dot(ctx, '#8f5c30', fx - 6, y - 4, 12, 2);
     for (let i = -5; i <= 5; i++) { const h = (6 - Math.abs(i)) * 2 + noise(i + 9, live) * 6; dot(ctx, '#e8472f', fx + i, y - 4 - h, 1, h); dot(ctx, '#ffb03f', fx + i, y - 4 - h * 0.7, 1, h * 0.7); if (Math.abs(i) < 3) dot(ctx, '#fff6c9', fx + i, y - 4 - h * 0.35, 1, h * 0.35); }
     if (!calm) for (let i = 0; i < 7; i++) { const f = (t * 0.5 + i / 7) % 1; ctx.globalAlpha = 1 - f; dot(ctx, '#ffd27a', fx + Math.sin(i * 9 + t * 2) * 7 * f, y - 14 - f * 48); } ctx.globalAlpha = 1;
-    const me = hero(), s = 2;
+    const me = hero();
     ctx.fillStyle = '#0a0f1c88'; ctx.beginPath(); ctx.ellipse(x + 8, y + 1, 14, 4, 0, 0, 7); ctx.fill();
-    ctx.drawImage(me, Math.round(x + 8 - me.width * s / 2), Math.round(y + 3 - me.height * s), me.width * s, me.height * s);
+    ctx.drawImage(me, Math.round(x + 8 - me.width / 2), Math.round(y - 39));
   }
 
   return t => {
