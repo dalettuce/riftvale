@@ -102,8 +102,8 @@ globalThis.Items = (() => {
   // Gifts bought with trial leaves, which only last for one dungeon
   const boosted = (g, key) => !g.boosts ? 0 : Object.keys(g.boosts).reduce((n, id) => n + (DATA.trial.gifts[id].aid === key ? g.boosts[id] * DATA.trial.gifts[id].each : 0), 0);
   // ---------- The Aura, Angelic and Demonic sets ----------
-  // Only the pieces you use yourself count, and only towards their own set.
-  const auraStep = (g, set = 'aura') => equipped(g).filter(it => type(it).set === set && !worn(it)).length;
+  // Only the pieces you use yourself count, and only towards their own set. A worn out piece still counts, though its own skills stay off.
+  const auraStep = (g, set = 'aura') => equipped(g).filter(it => type(it).set === set).length;
   const auraPower = (g, set) => DATA.aura.base + DATA.aura.each * (Math.min(9, Math.max(1, auraStep(g, set))) - 1);
   // Things one player's armour does for the whole team. Two of the same don't add up: the best one counts.
   const teamAid = (g, key) => Math.max(0, ...(g.team || [g]).map(m => m.player?.dead > 0 ? 0 : wearing(m).reduce((n, it) => n + bonus(it, key), 0)));

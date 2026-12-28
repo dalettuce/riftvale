@@ -1420,7 +1420,7 @@
   }).join('');
   function auraHtml(it) {
     const branch = DATA.aura.branches[it.type], set = Items.type(it).set, name = DATA.sets[set].name, have = Items.auraStep(game, set), on = Items.inUse(game, it.id) ? have : 0, idle = !Items.inUse(game, it.id);
-    return `<div class="aura ${set}"><p><b>${branch.about} branch</b>, opened by using ${name} items together. You’re using ${have} of ${DATA.aura.full} pieces${idle ? ', not counting this one' : ''}. Your ${name} items are at ${Math.round(Items.auraPower(game, set) * 100)}% strength.${game.team?.length > 1 ? ' Everybody’s pieces count for themselves.' : ''}${it.floors ? ` This one was won on a ${it.floors}-floor run, so its stats are ${Math.round(Items.shine(it.floors) * 100)}% higher.` : ''}</p><ul>${stepsHtml(branch, on, at => at)}</ul></div>`;
+    return `<div class="aura ${set}"><p><b>${branch.about} branch</b>, opened by using ${name} items together. You’re using ${have} ${have === 1 ? 'piece' : 'pieces'}${idle ? ', not counting this one' : ''}, and the last step opens at ${DATA.aura.full}. Your ${name} items are at ${Math.round(Items.auraPower(game, set) * 100)}% strength.${game.team?.length > 1 ? ' Everybody’s pieces count for themselves.' : ''}${it.floors ? ` This one was won on a ${it.floors}-floor run, so its stats are ${Math.round(Items.shine(it.floors) * 100)}% higher.` : ''}</p><ul>${stepsHtml(branch, on, at => at)}</ul></div>`;
   }
   // Protection reads as the share of every blow that this piece stops by itself.
   const stops = n => `${(n * 100).toFixed(1)}%`;
