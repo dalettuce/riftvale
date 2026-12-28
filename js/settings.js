@@ -11,6 +11,7 @@ globalThis.Settings = (() => {
     dodge: { group: 'Fighting', name: 'Dodge', keys: ['Shift', 'KeyK'] },
     swap: { group: 'Fighting', name: 'Next weapon', keys: ['KeyQ'] },
     ...Object.fromEntries([0, 1, 2, 3, 4, 5, 6].map(n => [`slot${n + 1}`, { group: 'Slots', name: `Slot ${n + 1}`, keys: [`Digit${n + 1}`], slot: n }])),
+    ...Object.fromEntries([0, 1, 2].map(n => [`kit${n + 1}`, { group: 'Loadouts', name: `Loadout ${n + 1}`, keys: [`Digit${(n + 8) % 10}`], menu: true }])),
     upgrade: { group: 'Everything else', name: 'Buy an upgrade', keys: ['KeyE'] },
     pause: { group: 'Everything else', name: 'Pause', keys: ['KeyP'], menu: true },
     bag: { group: 'Everything else', name: 'Bag', keys: ['KeyI'], menu: true },

@@ -38,8 +38,8 @@ globalThis.Events = (() => {
   const { find, held, bag, label, make, take } = Items;
   const seeded = (g, n) => Items.seeded(g.event.seed, n);
   const level = g => Items.mobLevel(g);
-  const ANY = Object.keys(DATA.types).filter(t => !DATA.types[t].aura);
-  const ofClass = list => Object.keys(DATA.types).filter(t => !DATA.types[t].aura && list.includes(DATA.types[t].cls));
+  const ANY = Object.keys(DATA.types).filter(t => !DATA.types[t].aura && !DATA.types[t].only);
+  const ofClass = list => ANY.filter(t => list.includes(DATA.types[t].cls));
   // How an item is spoken of in the middle of a sentence: ethereals by name, the rest as "a rare sword" or "your rare sword"
   const lower = it => Items.isEthereal(it) ? label(it) : label(it)[0].toLowerCase() + label(it).slice(1);
   const gift = it => Items.isEthereal(it) || Items.type(it).pair ? lower(it) : `${/^[aeiou]/.test(lower(it)) ? 'an' : 'a'} ${lower(it)}`;

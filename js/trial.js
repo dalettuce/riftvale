@@ -39,7 +39,7 @@ globalThis.Trial = (() => {
     const rand = Items.seeded(g.run.seed + (g.seat || 0) * 977, g.wave * 31 + (g.restock || 0) * 7 + 5000), all = Object.keys(DATA.types);
     const levels = Items.equipped(g).filter(it => !it.loan).map(it => it.level).sort((a, b) => b - a).slice(0, 4), level = Math.round(levels.reduce((a, b) => a + b, 0) / Math.max(1, levels.length)) + T.gear.above;
     return ['weapon', 'armour', 'artefact'].map(cls => {
-      const set = rand() < T.gear.set, from = all.filter(t => DATA.types[t].cls === cls && !!DATA.types[t].aura === set);
+      const set = rand() < T.gear.set, from = all.filter(t => DATA.types[t].cls === cls && !DATA.types[t].only && !!DATA.types[t].aura === set);
       const it = Items.make(0, from[Math.floor(rand() * from.length)], Items.roll(T.gear.weights, rand), Math.min(Items.topLevel(g), level), rand);
       for (const t of it.trees) t.done = T.gear.done;
       return Object.assign(it, { loan: T.stay });

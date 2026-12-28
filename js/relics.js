@@ -8,7 +8,7 @@ globalThis.Grow = (() => {
     damage: v => `Deal ${pct(v)} more damage`, crit: v => `${pct(v)} chance to deal double damage`, reach: v => `Swings reach ${pct(v)} further`, swingSpeed: v => `Attack ${pct(v)} faster`, stamCost: v => `Attacks cost ${pct(v)} less stamina`,
     leech: v => `Heal for ${pct(v)} of the damage you deal`, lowHealth: v => `Deal ${pct(v)} more while you’re below half health`, behind: v => `Deal ${pct(v)} more from behind`, crowd: v => `Deal ${pct(v)} more for each enemy near you, up to ${pct(v * 4)}`,
     ramp: v => `Each hit in a row on the same enemy deals ${pct(v)} more, up to ${pct(v * 8)}`, healthy: v => `Deal ${pct(v)} more to enemies above 80% health`, execute: v => `Hits finish off enemies below ${pct(v)} health`,
-    ammo: v => `Carry ${times(v)} more`, reload: v => `Refills ${pct(v)} faster`, shotSpeed: v => `Shots fly ${pct(v)} faster`, vs_monarch: v => `Deal ${pct(v)} more to monarchs and bosses`, defy: v => `A blow that would fell you leaves you standing, once every ${v} s`,
+    ammo: v => `Carry ${times(v)} more`, luck: v => `Your reels win ${pct(v)} more often`, sixes: v => `${pct(v)} of your dice turn into sixes`, loaded: v => `Your dice never roll below ${times(v + 1)}`, reload: v => `Refills ${pct(v)} faster`, shotSpeed: v => `Shots fly ${pct(v)} faster`, vs_monarch: v => `Deal ${pct(v)} more to monarchs and bosses`, defy: v => `A blow that would fell you leaves you standing, once every ${v} s`,
     maxMana: v => `+${v} maximum mana`, mana: v => `Mana refills ${pct(v)} faster`, maxStamina: v => `+${v} maximum stamina`, stamina: v => `Stamina refills ${pct(v)} faster`, health: v => `+${v} maximum health`, regen: v => `Heal ${v} health a second`,
     thrift: v => `Artefacts and pets cost ${pct(v)} less mana`, recharge: v => `Artefacts recharge ${pct(v)} faster`, resist: v => `Take ${pct(v)} less damage`, speed: v => `Move ${pct(v)} faster`, dodge: v => `Dodges cost ${pct(v)} less stamina`,
     dashWait: v => `Dodge again ${pct(v)} sooner`, dashFar: v => `Dodges carry you ${pct(v)} further`, dashSafe: v => `Stay untouchable for ${v} s after a dodge`, steady: v => `Blows knock you back ${pct(v)} less`, slowproof: () => 'Nothing can slow you',
@@ -61,7 +61,7 @@ globalThis.Grow = (() => {
   const { P, W, fx, tree } = Grow;
   const relic = (name, text, more) => ({ name, cls: 'artefact', text, ...more });
   Object.assign(DATA.types, {
-    comet: relic('comet orb', 'Hurls a giant fireball that rolls over everything in its way and sets it alight, then blows up', { mana: 45, wait: 6, power: 44, radius: 58, range: 230, trees: ['wildfire', 'sunstone', 'magmaheart', 'bluestar', 'backdraught', 'phoenixegg'], quirks: ['resonant', 'volatile', 'brimming'], ethereal: 'Second Sun' }),
+    comet: relic('comet orb', 'Sends out a giant, slow fireball that grinds over everything in its way and sets it alight, then goes off with an enormous bang', { mana: 55, wait: 9, power: 95, radius: 92, range: 230, speed: 72, size: 2.6, grind: 0.22, trees: ['wildfire', 'sunstone', 'magmaheart', 'bluestar', 'backdraught', 'phoenixegg'], quirks: ['resonant', 'volatile', 'brimming'], ethereal: 'Second Sun' }),
     starmap: relic('star map', 'Ten stars fall on the enemies around you, one after another', { mana: 50, wait: 9, power: 15, radius: 28, range: 175, stars: 10, trees: ['shootingstar', 'northstar', 'moonfall', 'whirlpool', 'nightsky', 'wishlist'], quirks: ['resonant', 'quickened', 'volatile'], ethereal: 'Falling Heavens' }),
     hourglass: relic('hourglass', 'Slows time around one spot. Enemies and their shots crawl through it for 5 s, and you don’t', { mana: 40, wait: 11, time: 5, range: 74, trees: ['quicksand', 'frozenhour', 'borrowedtime', 'rustedhour', 'slowtide', 'secondchance'], quirks: ['quickened', 'brimming', 'wintering'], ethereal: 'Endless Minute' }),
     smoke: relic('smoke bomb', 'Fills the air with smoke for 5 s. Mobs lose sight of you inside it, and you hit 30% harder', { mana: 30, wait: 10, time: 5, range: 58, trees: ['blackout', 'pepperbomb', 'foghorn', 'catburglar', 'deepfog', 'smokesignal'], quirks: ['lightstep', 'quickened', 'trickster'], ethereal: 'Midnight Curtain' }),
@@ -248,7 +248,7 @@ globalThis.Grow = (() => {
   for (const id of ['mercy', 'chickensoup', 'herbgarden']) { DATA.trees[id].element = 'Life'; for (const u of DATA.trees[id].ups) u.element = 'Life'; }
 
   Object.assign(DATA.signatures, {
-    comet: { name: 'Sunfall', text: 'The fireball is half as big again, and drags everything along with it', size: 1.5, drag: 0.8 },
+    comet: { name: 'Sunfall', text: 'The fireball is a third as big again, and drags everything along with it', size: 1.33, drag: 0.8 },
     starmap: { name: 'Every Last Star', text: 'Any star that lands throws out four splinters', ups: [{ trigger: 'onBoom', effect: { type: 'shards', power: 9, count: 4 }, condition: { once: true }, element: 'Mind' }] },
     hourglass: { name: 'Standstill', text: 'Monarchs and shots stop dead in it, and it follows you about', speed: 70 },
     smoke: { name: 'Nobody Here', text: 'The smoke follows you, and kills inside it add 1 s to it', speed: 95, more: 1 },

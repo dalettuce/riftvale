@@ -18,6 +18,7 @@ globalThis.DATA = {
 
   // Every item has three tree slots. Its rarity says how many are open, and leaves open the rest. What lands in them is up to luck.
   treeSlots: 3,
+  kits: 3, // Loadouts
   leafCost: { repair: 3, reroll: 8, reforge: 15, open: 30, ascend: [35, 75, 150, 270] },
   // As far as items go to begin with, and with every step of World's crown bought at Yggdrasil
   maxLevel: 100, peakLevel: 255,
@@ -46,9 +47,9 @@ globalThis.DATA = {
   // Caches always hold something rare or better, but only up to the best tier of mob you've beaten.
   caches: {
     any: { name: 'Leaf cache', text: 'Could be anything', cost: 50 },
-    weapon: { name: 'Weapon cache', text: 'Always a weapon', cost: 80, cls: ['weapon'] },
-    armour: { name: 'Armour cache', text: 'Always a piece of armour', cost: 80, cls: ['armour'] },
-    magic: { name: 'Charm cache', text: 'Always an artefact or a pet', cost: 80, cls: ['artefact', 'pet'] },
+    weapon: { name: 'Weapon cache', text: 'A weapon', cost: 80, cls: ['weapon'] },
+    armour: { name: 'Armour cache', text: 'A piece of armour', cost: 80, cls: ['armour'] },
+    magic: { name: 'Charm cache', text: 'An artefact or a pet', cost: 80, cls: ['artefact', 'pet'] },
     // These are paid for in XP, by an item that has finished all its trees and has no other use for it.
     veteran: { name: 'Veteran crate', text: 'Rare or better, bought with spare XP', xp: 3000 },
     ethereal: { name: 'Ethereal crate', text: 'Always an ethereal', xp: 50000, rarity: 4 }
@@ -56,7 +57,9 @@ globalThis.DATA = {
   loot: { pity: 7, bag: 80, fresh: 0.5 },
   // Slots open as the player explores, up to 7.
   slots: { start: 3, more: [{ area: 'deepspine', wave: 5 }, { area: 'deepspine', wave: 8 }, { area: 'stillwinter', wave: 8 }, { area: 'choir', wave: 8 }] },
-  player: { hp: 100, speed: 92, safe: 1.1, radius: 5, dashSpeed: 270, dashTime: 0.17, dashWait: 0.55, swapWindow: 1.2,
+  player: { hp: 100, speed: 92, safe: 1.1, radius: 5, dashSpeed: 270, dashTime: 0.17,
+    // The recharge starts once a dodge and its afterglow are over, so there's always a gap when you can be hit. No upgrade gets it below dashLeast.
+    dashWait: 0.8, dashLeast: 0.45, dashSafe: 0.25, swapWindow: 1.2,
     // Stamina refills slowly while you act and quickly once you pause. Swings without enough of it are weak.
     stamina: { max: 100, dash: 18, regen: 14, rest: 55, wait: 0.4, tired: 0.5 },
     mana: { max: 100, regen: 5, onHit: 2 }

@@ -11,7 +11,22 @@
     const step = (list, k) => list[Math.max(0, Math.min(list.length - 1, Math.floor(k * list.length)))];
     const FIRE = ['#ffffff', '#fff0b0', '#ffd23f', '#ff8f3d', '#e8472a', '#8a1f2a'], GOLD = ['#fffbe6', '#ffe9a0', '#f7c948', '#c98a2a'], WHITE = ['#ffffff', '#f7f1de', '#e2d3ac', '#b59a62'], IRON = ['#8a5a68', '#6a3446', '#4a1c30', '#2a0f20'], BLOOD = ['#ff9a6a', '#ff4d4a', '#c81f3c', '#7a1230'];
 
+    // A golden six-shooter with a fruit machine for a drum. It looks the same whichever tree it starts with.
+    const legacy = (u, v) => {
+      if (oval(u, v, -8.4, -8, 2.2, 2.2)) return oval(u, v, -9, -8.6, 0.8, 0.8) ? '#ffffff' : '#e8274a';
+      if (seg(u, v, -5.6, -3.6, -8, -6.6, 0.9)) return '#c4ccd8';
+      if (u > 12.4 && u < 14.6 && Math.abs(v + 1.6) < 2.8) return GOLD[1];
+      if (u > 4 && u <= 12.4 && Math.abs(v + 1.6) < 1.9) return v < -2.2 ? GOLD[0] : v < -1 ? GOLD[2] : GOLD[3];
+      if (u > -6.4 && u <= 4.6 && v > -5.4 && v < 3) {
+        for (const [i, c] of ['#e8274a', '#3fae5a', '#7a3fc0'].entries()) { const x = -4 + i * 3.4; if (Math.abs(u - x) < 1.4 && Math.abs(v + 1.2) < 2.6) return Math.abs(u - x) < 0.9 && Math.abs(v + 1.2) < 1.2 ? c : '#ffffff'; }
+        return v < -4.2 ? GOLD[0] : v > 1.8 ? GOLD[3] : GOLD[2];
+      }
+      if (ring(u, v, -0.6, 4.6, 2.2, 0.7)) return GOLD[3];
+      if (seg(u, v, -5, 3, -9, 9.4, 2.5)) return seg(u, v, -5.4, 3.6, -8.4, 8.4, 0.8) ? '#b8443f' : '#7a2436';
+      return null;
+    };
     const HELD = {
+      gambler: legacy,
       angelharp(u, v, col) {
         // A frame that curls over at the top, with the strings between
         if (oval(u, v, 9.4, -6, 2.6, 2.6)) return oval(u, v, 9.4, -6, 1, 1) ? '#ffffff' : col;
@@ -412,6 +427,7 @@
       demongreaves: (x, y) => y === 12 && mid(x) > 2 && mid(x) < 5 ? (mid(x) > 4 ? 'w' : 't') : null
     };
     const both = (a, b) => ({ ...a, ...b });
+    for (const id of DATA.types.gambler.trees) HELD_ETHEREAL[id] = legacy;
     return { HELD: both(was.HELD, HELD), HELD_ETHEREAL: both(was.HELD_ETHEREAL, HELD_ETHEREAL), ICON: both(was.ICON, ICON), UPRIGHT: both(was.UPRIGHT, UPRIGHT), HEAD: both(was.HEAD, HEAD), BODY: both(was.BODY, BODY), FEET: both(was.FEET, FEET), LEGS: both(was.LEGS, LEGS) };
   };
 }

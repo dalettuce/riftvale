@@ -13,7 +13,7 @@ globalThis.Party = (() => {
   const cleanFloors = n => Math.max(DATA.coop.least, Items.num(+n, DATA.coop.longest));
   // What each player keeps to themselves. Everything else in a game belongs to the whole team.
   const OWN = ['items', 'slots', 'armour', 'held', 'look', 'name', 'custom', 'blessings', 'stars', 'leaves', 'kills', 'looted', 'dry', 'found', 'seen', 'beaten', 'calm', 'met', 'boon', 'oaths', 'lastLeaf', 'nextItem', 'taught', 'progress',
-    'player', 'shots', 'storms', 'orbits', 'fields', 'wires', 'meteors', 'totems', 'wells', 'domes', 'spells', 'moss', 'mossTick', 'pets', 'drops', 'later', 'home', 'homeTier', 'tags', 'prizes', 'seat', 'trial', 'boosts', 'restock', 'browsing'];
+    'player', 'shots', 'storms', 'orbits', 'fields', 'wires', 'meteors', 'totems', 'wells', 'domes', 'spells', 'moss', 'mossTick', 'pets', 'drops', 'later', 'home', 'homeTier', 'tags', 'kits', 'prizes', 'seat', 'trial', 'boosts', 'restock', 'browsing'];
   const SHARED = ['enemies', 'young', 'foeShots', 'zones', 'fires', 'rocks', 'waves', 'puddles', 'queue', 'rifts', 'riftsFor', 'events', 'time', 'stop', 'seed', 'area', 'arena', 'wave', 'spawnIn', 'won', 'exit', 'guest', 'event', 'omen', 'pact', 'duel', 'sky', 'wind', 'god',
     'team', 'nextId', 'quiet', 'lastBoss', 'yard', 'skip', 'depth', 'wiped', 'patience'];
   // Reads and writes go straight through to the shared object.
@@ -23,7 +23,7 @@ globalThis.Party = (() => {
 
   // Everyone's own gear counts as the same level for the length of a dungeon. A huge bag leaves its weakest things at home, because all of it goes over the network.
   function level(kit) {
-    const spare = Items.bag(kit).sort((a, b) => !!b.keep - !!a.keep || !!b.tag - !!a.tag || Items.score(b) - Items.score(a)).slice(DATA.coop.pack);
+    const spare = Items.bag(kit).sort((a, b) => !!b.keep - !!a.keep || Items.kitsWith(kit, b.id).length - Items.kitsWith(kit, a.id).length || !!b.tag - !!a.tag || Items.score(b) - Items.score(a)).slice(DATA.coop.pack);
     kit.items = kit.items.filter(it => !spare.includes(it));
     for (const it of kit.items) Items.setLevel(it, DATA.coop.level);
   }

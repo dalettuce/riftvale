@@ -65,6 +65,7 @@ globalThis.Items = (() => {
   }
 
   function make(id, typeId, rarity, level, rand) {
+    rarity = DATA.types[typeId].only ?? rarity; // Some things only come in one tier
     const it = { id, type: typeId, rarity, level, born: level, xp: 0, hits: 0, shots: 0, casts: 0, kills: 0, wear: 0, trees: [], quirks: [] };
     it.stats = rollStats(it.type, score(it), rand);
     fillSlots(it, rand);
@@ -195,7 +196,7 @@ globalThis.Items = (() => {
   const dropLevel = (g, rand) => Math.min(topLevel(g), 9 + Math.floor(mobLevel(g) * 0.9) + Math.floor(rand() * 3));
   // Armour comes in many kinds, so each one turns up half as often. Otherwise it would crowd everything else out.
   // Aura items only come from playing together, so nothing else ever rolls one.
-  const ORDINARY = Object.keys(DATA.types).filter(t => !DATA.types[t].aura);
+  const ORDINARY = Object.keys(DATA.types).filter(t => !DATA.types[t].aura && !DATA.types[t].only);
   // There are many kinds of armour, so each one is rarer. Together they turn up about as often as six kinds of weapon.
   const ARMOUR_SHARE = 6 / ORDINARY.filter(t => DATA.types[t].cls === 'armour').length;
   const anyType = (rand, from = ORDINARY) => from[roll(from.map(t => DATA.types[t].cls === 'armour' ? ARMOUR_SHARE : 1), rand)];
@@ -270,6 +271,46 @@ globalThis.Items = (() => {
     return true;
   }
 
+  // ---------- Loadouts ----------
+  // What you're using always belongs to the loadout you're on, so changing your gear is all it takes to edit one. The others wait in g.kits.list.
+  const freshKits = () => ({ at: 0, list: Array.from({ length: DATA.kits }, () => ({ name: '' })) });
+  const kitName = (g, n) => g.kits.list[n].name || `Loadout ${n + 1}`;
+  const nameKit = (g, n, text) => { if (!g.kits.list[n]) return false; g.kits.list[n].name = cleanTag(text).trim(); return true; };
+  const wornNow = g => ({ slots: [...g.slots], armour: { ...g.armour }, held: g.held });
+  // Which of the other loadouts an item is in
+  const kitsWith = (g, id) => (g.kits?.list || []).flatMap((k, n) => n !== g.kits.at && k.gear && (k.gear.slots.includes(id) || Object.values(k.gear.armour).includes(id)) ? [n] : []);
+  // One that has never been used starts as a copy of what you have on. Anything you no longer own leaves a gap.
+  function useKit(g, n) {
+    if (!g.kits.list[n] || n === g.kits.at) return false;
+    const now = wornNow(g), next = g.kits.list[n].gear || now, inHand = g.slots[g.held];
+    g.kits.list[g.kits.at].gear = now;
+    delete g.kits.list[n].gear;
+    g.kits.at = n;
+    const slots = g.slots.map((_, i) => { const it = find(g, next.slots[i]); return it && !isArmour(it) ? it.id : null; });
+    // Something always has to be in hand.
+    if (!slots.some(id => isWeapon(find(g, id)))) slots[Math.max(0, slots.indexOf(null))] = inHand;
+    g.slots = slots;
+    g.armour = Object.fromEntries(PARTS.map(p => { const it = find(g, next.armour[p]); return [p, it && type(it).part === p ? it.id : null]; }));
+    g.held = isWeapon(find(g, slots[next.held])) ? next.held : slots.findIndex(id => isWeapon(find(g, id)));
+    return true;
+  }
+  // In a save, items go by their place in the list, like everywhere else.
+  function saveKits(g) {
+    const at = id => g.items.findIndex(i => i.id === id);
+    return { at: g.kits.at, list: g.kits.list.map(({ name, gear }) => ({ name: name || undefined, gear: gear && { slots: gear.slots.map(at), armour: Object.fromEntries(Object.entries(gear.armour).filter(([, id]) => at(id) >= 0).map(([p, id]) => [p, at(id)])), held: gear.held } })) };
+  }
+  function readKits(raw, items) {
+    const kits = freshKits(), id = i => Number.isInteger(i) && items[i] ? items[i].id : null;
+    if (!raw || !Array.isArray(raw.list)) return kits;
+    kits.at = num(raw.at, DATA.kits - 1);
+    kits.list = kits.list.map((_, n) => {
+      const k = raw.list[n], out = { name: cleanTag(typeof k?.name === 'string' ? k.name : '').trim() };
+      if (n !== kits.at && Array.isArray(k?.gear?.slots)) out.gear = { slots: k.gear.slots.slice(0, 9).map(id).map((v, i, all) => all.indexOf(v) === i ? v : null), armour: Object.fromEntries(PARTS.map(p => [p, id(k.gear.armour?.[p])])), held: num(k.gear.held, 8) };
+      return out;
+    });
+    return kits;
+  }
+
   // Half of everything the item ever learned passes to the weapon in hand, which softens moving on to new gear.
   const lessons = it => Math.floor((it.xp + it.trees.reduce((n, t) => n + spent(t), 0)) / 2);
   // Armour teaches whatever is worn on the same part of the body, and everything else teaches the weapon in hand.
@@ -298,7 +339,7 @@ globalThis.Items = (() => {
   function outgrown(g) {
     const low = {};
     for (const it of equipped(g)) low[kin(it)] = Math.min(low[kin(it)] ?? Infinity, score(it));
-    return bag(g).filter(it => !it.keep && !it.tag && !it.practice && !it.loan && score(it) < (low[kin(it)] ?? 0) && !it.trees.some(t => t.done));
+    return bag(g).filter(it => !it.keep && !it.tag && !kitsWith(g, it.id).length && !it.practice && !it.loan && score(it) < (low[kin(it)] ?? 0) && !it.trees.some(t => t.done));
   }
   // Breaks down everything outgrown. Anything spared is kept safe from now on.
   function clearOut(g, spared = []) {
@@ -412,13 +453,22 @@ globalThis.Items = (() => {
   }
   // The one to keep if nobody gets round to choosing: the rarest, then one you don't have
   const bestPrize = (g, list) => [...list].sort((a, b) => b.rarity - a.rarity || g.items.some(i => i.type === a.type) - g.items.some(i => i.type === b.type) || score(b) - score(a))[0];
+  const share = t => DATA.types[t].cls === 'armour' ? ARMOUR_SHARE : 1;
+  const inCache = kind => { const { cls } = DATA.caches[kind]; return cls ? ORDINARY.filter(t => cls.includes(DATA.types[t].cls)) : ORDINARY; };
+  // Of the ethereals a cache can hold, how often it's Gambler's Legacy: as if it were on the list twice
+  const legacyShare = kind => { const all = inCache(kind), n = DATA.caches[kind].cls ? all.length : all.reduce((sum, t) => sum + share(t), 0); return DATA.legacy.weight / (n + DATA.legacy.weight); };
+  // The chance of getting it from one cache, which is nothing until you've beaten an ethereal mob, except in crates that only hold ethereals
+  function legacyOdds(g, kind) {
+    const top = DATA.rarities.length - 1, tiers = DATA.rarities.slice(1), all = tiers.reduce((n, r) => n + r.weight, 0);
+    return legacyShare(kind) * (DATA.caches[kind].rarity === top ? 1 : bestTier(g) >= top ? DATA.rarities[top].weight / all : 0);
+  }
   function openCache(g, rand, kind = 'any') {
     const cache = DATA.caches[kind];
     if (!cache || !g.slots.includes(null) && bag(g).length >= bagSize(g)) return null;
     if (cache.xp) { const from = payer(g); if (!from || from.xp < cache.xp) return null; from.xp -= cache.xp; }
     else if (!pay(g, cache.cost)) return null;
-    const fits = cache.cls && ORDINARY.filter(t => cache.cls.includes(DATA.types[t].cls));
-    const it = make(g.nextItem++, fits ? fits[Math.floor(rand() * fits.length)] : anyType(rand), cache.rarity ?? cacheRarity(g, rand), dropLevel(g, rand), rand);
+    const fits = inCache(kind), rarity = cache.rarity ?? cacheRarity(g, rand), lucky = rarity === DATA.rarities.length - 1 && rand() < legacyShare(kind);
+    const it = make(g.nextItem++, lucky ? DATA.legacy.type : cache.cls ? fits[Math.floor(rand() * fits.length)] : anyType(rand), rarity, dropLevel(g, rand), rand);
     take(g, it);
     return it;
   }
@@ -444,7 +494,7 @@ globalThis.Items = (() => {
   // Rebuilds an item from saved data, dropping anything that isn't valid.
   function readItem(raw, id) {
     if (!raw || !Object.hasOwn(DATA.types, raw.type)) return null;
-    const it = { id, type: raw.type, rarity: num(raw.rarity, 4), level: Math.max(1, num(raw.level, DATA.peakLevel)),
+    const it = { id, type: raw.type, rarity: DATA.types[raw.type].only ?? num(raw.rarity, 4), level: Math.max(1, num(raw.level, DATA.peakLevel)),
       xp: num(raw.xp), hits: num(raw.hits), shots: num(raw.shots), casts: num(raw.casts), kills: num(raw.kills), wear: num(raw.wear), trees: [], quirks: [], stats: {} };
     it.born = Math.min(it.level, num(raw.born) || it.level);
     if (raw.practice) it.practice = true;
@@ -506,6 +556,6 @@ globalThis.Items = (() => {
     return it;
   }
 
-  return { bagSize, topLevel, tag, tagName, cleanTag, nameTag, purse, gain, prizes, bestPrize, light, shine, auraLuck, teamAid, auraStep, setElement, auraPower, auraPrize, payer, spent, nextTree, fillSlots, powerKey, study, readSeen, listSeen, addSeen, sample, stage, seeded, offers, choose, tale, setLevel, statsOf, signature, powerOf, sig, outgrown, clearOut, keep, mobLevel, isWeapon, isArmour, wearing, equipped, inUse, aid, shares, guards, protection, maxMana, maxStamina, heir, kin, raise, dropLevel, slotCount, openSlots, unequip, practice, lessons, levelLimit, fromOldArtefact, plain, isEthereal, quirk, roll, bestTier, STATS, score, type, label, wearLimit, worn, make, starter, find, held, bag, upgrades, bonus,
+  return { legacyOdds, freshKits, kitName, nameKit, kitsWith, useKit, saveKits, readKits, bagSize, topLevel, tag, tagName, cleanTag, nameTag, purse, gain, prizes, bestPrize, light, shine, auraLuck, teamAid, auraStep, setElement, auraPower, auraPrize, payer, spent, nextTree, fillSlots, powerKey, study, readSeen, listSeen, addSeen, sample, stage, seeded, offers, choose, tale, setLevel, statsOf, signature, powerOf, sig, outgrown, clearOut, keep, mobLevel, isWeapon, isArmour, wearing, equipped, inUse, aid, shares, guards, protection, maxMana, maxStamina, heir, kin, raise, dropLevel, slotCount, openSlots, unequip, practice, lessons, levelLimit, fromOldArtefact, plain, isEthereal, quirk, roll, bestTier, STATS, score, type, label, wearLimit, worn, make, starter, find, held, bag, upgrades, bonus,
     loot, take, equip, breakDown, buy, canReroll, reroll, openTree, repair, levelUp, ascend, reforge, openCache, bless, blessing, maxHealth, readItem, num };
 })();
