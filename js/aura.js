@@ -1,5 +1,5 @@
 // The Aura set: five items and four pieces of armour, won by playing together. Loads after wardrobe.js.
-// One piece is weaker than ordinary gear. Every other piece in the team makes all of them stronger,
+// One piece is weaker than ordinary gear. Every other piece you use yourself makes all of them stronger,
 // and opens the next step of the branch that belongs to each item.
 {
   const on = (name, text, trigger, effect, condition) => ({ name, text, trigger, effect, ...(condition && { condition }) });
@@ -10,12 +10,10 @@
   DATA.aura = {
     // How strong Aura items are with one step of the set, and what each further step adds
     base: 0.75, each: 0.1, full: 7,
-    // Every extra player brings this many more pieces to each step's price
-    perPlayer: 4,
     // Long runs win stronger pieces: this much more gear score for every floor past the shortest run
     depth: { each: 0.015, most: 0.75, ethereal: 0.22, luck: 0.01, luckiest: 0.6 },
     burst: { every: 3, radius: 92, power: 16, heal: 4 },
-    // Every Aura item has a branch of its own, about one thing. `at` is how many pieces open each step, playing alone.
+    // Every Aura item has a branch of its own, about one thing. `at` is how many pieces open each step.
     branches: {}
   };
 

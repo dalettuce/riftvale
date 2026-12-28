@@ -13,6 +13,7 @@
   const writeStore = () => { if (game.yard || game.run?.coop) return; try { localStorage.setItem(game.run ? RUN : KEY, JSON.stringify(Rules.toSave(game))); } catch {} };
   const readKey = key => { try { return JSON.parse(localStorage.getItem(key)); } catch { return null; } };
   let game = Rules.create(readStore(), Date.now() >>> 0);
+  const inCoop = () => !!game.run?.coop;
   let running = false, resetArmed = false;
 
   // ---------- Input ----------
@@ -30,7 +31,8 @@
     if (e.code === 'KeyI' && !e.repeat) { openGear(); return; }
     if (e.code === 'KeyG' && !e.repeat) { openGallery(); return; }
     if (e.code === 'KeyP' && !e.repeat && !coop.playing) { running ? pause() : start(); return; }
-    if (/^(Digit|Numpad)[1-9]$/.test(e.code) && !$('choices').hidden && (game.event || game.run?.choose)) { if (!e.repeat) choose(e.code.at(-1) - 1); return; }
+    if (e.code === 'KeyT' && !e.repeat && inCoop()) { openTrial(); return; }
+    if (/^(Digit|Numpad)[1-9]$/.test(e.code) && !$('choices').hidden && (game.event || game.run?.choose || coop.end && !coop.end.got)) { if (!e.repeat) choose(e.code.at(-1) - 1); return; }
     if (!running) return;
     if (MOVE[e.code]) keys.add(e.code);
     if (!e.repeat) {
@@ -178,7 +180,12 @@
     slam: () => tone(90, 30, 0.3, 'square', 0.09),
     dash: () => tone(250, 620, 0.1, 'triangle', 0.05),
     cast: e => ({ rod: () => tone(1200, 400, 0.18, 'triangle', 0.05), staff: () => tone(300, 1500, 0.15, 'square', 0.04), quickroot: () => tone(160, 420, 0.25, 'triangle', 0.07), totem: () => tone(140, 90, 0.3, 'square', 0.06),
-      horn: () => tone(330, 220, 0.5, 'sawtooth', 0.05), lens: () => tone(900, 500, 0.35, 'triangle', 0.06), bell: () => tone(220, 70, 0.9, 'triangle', 0.09), pet: () => tone(240, 480, 0.25, 'square', 0.05), wyrm: () => { tone(500, 1100, 0.2, 'triangle', 0.06); tone(1100, 700, 0.3, 'triangle', 0.04); } })[e.id]?.(),
+      horn: () => tone(330, 220, 0.5, 'sawtooth', 0.05), lens: () => tone(900, 500, 0.35, 'triangle', 0.06), bell: () => tone(220, 70, 0.9, 'triangle', 0.09), pet: () => tone(240, 480, 0.25, 'square', 0.05), wyrm: () => { tone(500, 1100, 0.2, 'triangle', 0.06); tone(1100, 700, 0.3, 'triangle', 0.04); },
+      comet: () => { tone(120, 420, 0.4, 'sawtooth', 0.06); tone(70, 130, 0.5, 'square', 0.05); }, starmap: () => { tone(900, 1800, 0.3, 'triangle', 0.05); tone(1350, 2700, 0.5, 'triangle', 0.03); }, hourglass: () => { tone(800, 200, 0.7, 'triangle', 0.06); tone(400, 100, 0.8, 'square', 0.02); },
+      smoke: () => tone(300, 90, 0.45, 'triangle', 0.08), cards: () => { tone(1400, 900, 0.05, 'square', 0.04); tone(900, 1500, 0.09, 'square', 0.03); }, decoy: () => tone(500, 900, 0.12, 'square', 0.04),
+      spring: () => { tone(400, 800, 0.3, 'triangle', 0.06); tone(600, 1200, 0.5, 'triangle', 0.04); }, chalice: () => { tone(260, 390, 0.3, 'triangle', 0.07); tone(390, 520, 0.5, 'triangle', 0.05); },
+      angelhymn: () => [523, 659, 784].forEach((f, i) => tone(f, f * 1.01, 0.5 + i * 0.2, 'triangle', 0.05)), angelfeather: () => { tone(659, 1318, 0.5, 'triangle', 0.06); tone(988, 1976, 0.7, 'triangle', 0.03); },
+      demonbanner: () => { tone(90, 140, 0.6, 'sawtooth', 0.08); tone(180, 120, 0.5, 'square', 0.04); }, demonpact: () => { tone(60, 240, 0.35, 'sawtooth', 0.08); tone(400, 60, 0.5, 'square', 0.04); } })[e.id]?.(),
     guest: () => { tone(440, 660, 0.18, 'triangle', 0.06); tone(660, 990, 0.4, 'triangle', 0.05); },
     event: () => tone(520, 780, 0.2, 'triangle', 0.05),
     pactWon: () => { tone(330, 1320, 0.7, 'triangle', 0.08); tone(495, 1980, 1, 'triangle', 0.05); },
@@ -189,6 +196,9 @@
     defy: () => { tone(110, 440, 0.6, 'sawtooth', 0.07); tone(660, 1320, 0.6, 'triangle', 0.06); },
     special: () => { tone(200, 520, 0.22, 'square', 0.05); tone(400, 1040, 0.28, 'triangle', 0.05); },
     puff: () => tone(700, 1000, 0.05, 'triangle', 0.025),
+    feather: () => tone(900, 1500, 0.35, 'triangle', 0.04),
+    torn: () => tone(1600, 500, 0.08, 'sawtooth', 0.03),
+    burst: () => tone(500, 1200, 0.12, 'square', 0.03),
     noMana: () => tone(180, 120, 0.1, 'square', 0.03),
     stolen: () => { tone(1500, 1900, 0.06, 'square', 0.04); tone(500, 200, 0.2, 'triangle', 0.05); },
     refund: () => tone(700, 1700, 0.3, 'triangle', 0.06),
@@ -197,7 +207,8 @@
     eat: () => { tone(400, 620, 0.08, 'triangle', 0.06); tone(620, 900, 0.16, 'triangle', 0.05); },
     slot: () => { tone(500, 1000, 0.3, 'triangle', 0.07); tone(750, 1500, 0.5, 'triangle', 0.05); },
     opened: () => { tone(330, 660, 0.4, 'triangle', 0.07); tone(495, 990, 0.7, 'triangle', 0.05); },
-    leaf: () => tone(700, 1400, 0.14, 'triangle', 0.05),
+    leaf: () => inCoop() ? tone(420, 640, 0.12, 'square', 0.03) : tone(700, 1400, 0.14, 'triangle', 0.05),
+    returned: () => tone(600, 300, 0.3, 'triangle', 0.05),
     buy: () => { tone(500, 1000, 0.2); tone(750, 1500, 0.35, 'triangle'); }
   };
 
@@ -259,9 +270,14 @@
     stolen: e => { burst(e.x, e.y, ['#f7d86c', '#c08cf5'], 12, 90); pop(e, 'mana', true); },
     refund: e => { burst(e.x, e.y, ['#c08cf5', '#f7d86c'], 24, 120); pop(e, 'mana'); },
     cast: e => {
-      const col = { quickroot: '#a4e060', totem: '#e0a368', horn: '#c5f5e2' }[e.id];
+      const col = { quickroot: '#a4e060', totem: '#e0a368', horn: '#c5f5e2', hourglass: '#f7d86c', starmap: '#c08cf5', spring: '#7fe0c0', demonbanner: '#ff6a3d', demonpact: '#e8274a' }[e.id];
       if (col) rings.push({ x: e.x, y: e.y, r: e.r, t: 0, col });
       if (e.id === 'horn') burst(e.x, e.y, ['#ffffff', '#c5f5e2'], 30, 260);
+      if (e.id === 'smoke') for (let i = 0; i < 3; i++) scene.mark('dust', e.x + (i - 1) * 16, e.y + (i % 2) * 8, 30, 0.5, { col: '#8d8aa3' });
+      if (e.id === 'comet') burst(e.x, e.y - 4, ['#ff8f3d', '#ffe27a', '#ffffff'], 22, 130);
+      if (e.id === 'chalice' || e.id === 'demonpact') burst(e.x, e.y - 6, ['#e8274a', '#ff7d9b', '#ffffff'], 26, 110);
+      if (e.id === 'demonbanner') { shake = Math.max(shake, 5); pop(e, 'taunt'); }
+      if (e.id === 'angelhymn') for (const r of [40, 80, 130]) rings.push({ x: e.x, y: e.y - 4, r, t: 0, col: '#ffe27a' });
       if (e.id === 'lens') beam = { ...e, life: 0.35 };
     },
     hurl: e => { shake = Math.max(shake, 4); burst(e.x, e.y, ['#ffffff', '#c4ccd8'], 10, 120); },
@@ -273,6 +289,9 @@
     omen: e => { shake = 9; banner('The ground is shaking', `${DATA.bosses[e.id].name.split(/,? /)[0]} is coming, and there’s no way out of it`); note1.life = 5; },
     lastLeaf: e => { shake = 7; burst(e.x, e.y, ['#a9e36b', '#f7d86c', '#ffffff'], 40, 150); banner('Your last leaf holds', `It grows back in ${DATA.blessings.last.each} waves`); },
     roar: e => { shake = Math.max(shake, 9); for (let i = 0; i < 3; i++) scene.mark('sound', e.x, e.y - 14, 34 + i * 22, 0.5, { t: -i * 0.08, col: '#ffb03f' }); },
+    feather: e => { rings.push({ x: e.x, y: e.y - 4, r: 24, t: 0, col: '#fff6c9' }); scene.toss(e.x, e.y - 18, 9, ['#ffffff', '#fff6c9', '#ffe27a'], { up: 30, float: true, speed: 26 }); },
+    torn: e => scene.toss(e.x, e.y - 8, 7, ['#f4ead2', '#ffffff', '#d8c9a4'], { up: 50, float: true, speed: 40 }),
+    burst: e => scene.toss(e.x, e.y - 6, 16, ['#ff7be0', '#f7d86c', '#7fd6b4', '#7fdcff'], { up: 120, speed: 90 }),
     puff2: e => { scene.mark('dust', e.x, e.y, 50, 0.5); },
     rewind: e => { shake = Math.max(shake, 5); for (let i = 0; i < 4; i++) scene.mark('sound', e.x, e.y, 110 - i * 24, 0.6, { t: -i * 0.08, col: '#5fd6ff' }); },
     speak: e => { shake = 8; speech = { x: e.x, y: e.y + 62, text: e.text, life: 2.6 }; },
@@ -285,7 +304,7 @@
     down: e => { shake = Math.max(shake, 6); burst(e.x, e.y, ['#e8476f', '#ffffff', '#1b1524'], 26, 120); if (e.who === game.seat) banner('You’re down', 'A friend can stand next to you to get you up'); else banner(`${nameOf(e.who)} is down`, 'Stand next to them to get them up'); },
     getUp: e => { for (const r of [18, 30]) rings.push({ x: e.x, y: e.y - 4, r, t: 0, col: '#a9e36b' }); burst(e.x, e.y, ['#a9e36b', '#ffffff'], 26, 100); },
     wipe: e => { shake = 9; banner('The whole team is down', e.left > 0 ? `${e.left} ${e.left === 1 ? 'life' : 'lives'} left. This floor starts again` : 'That was your last life'); note1.life = 4; },
-    floor: () => { if (game.run?.coop === 'gear') banner(`Floor ${game.wave}`, Items.stage(game.wave, game).boss ? `${DATA.bosses[Items.stage(game.wave, game).boss].name} is waiting` : DATA.areas[game.area].name); },
+    floor: () => { if (game.run?.coop === 'gear') banner(`Floor ${game.wave}`, Items.purse(game) >= 10 && game.wave % 2 === 0 ? `You have ${leavesText(Items.purse(game))} to spend. The next fight waits while you look` : Items.stage(game.wave, game).boss ? `${DATA.bosses[Items.stage(game.wave, game).boss].name} is waiting` : DATA.areas[game.area].name); },
     tip: e => { burst(e.x, e.y, ['#ffffff', '#7fdcff'], 7, 130); },
     aurora: e => { for (const [r, col] of [[1, '#7ff0c8'], [0.8, '#7fdcff'], [0.6, '#ff9fdc']]) rings.push({ x: e.x, y: e.y - 3, r: e.r * r, t: 0, col }); burst(e.x, e.y, ['#7ff0c8', '#ff9fdc', '#ffffff'], 18, 170); },
     mended: e => { rays.push({ x: e.from.x, y: e.from.y - 6, to: { x: e.x, y: e.y - 6 }, col: '#ff9fdc', width: 6, life: 0.5 }); for (const r of [20, 34]) rings.push({ x: e.x, y: e.y - 4, r, t: 0, col: '#ffffff' }); burst(e.x, e.y, ['#ff7fae', '#ffffff', '#7ff0c8'], 34, 110); pop(e, 'heal'); },
@@ -331,7 +350,8 @@
       if (tier > 1 && !game.beaten[kind].tiers[tier]) banner(mobName(e.mob), 'Your first of this tier');
     },
     dash: e => burst(e.x, e.y + 6, ['#cfe0cf'], 6, 40),
-    leaf: e => burst(e.x, e.y, ['#a9e36b', '#fff'], 6, 50)
+    leaf: e => burst(e.x, e.y, inCoop() ? ['#b9c9cf', '#ffffff', '#7d929b'] : ['#a9e36b', '#fff'], 6, 50),
+    returned: e => { say(e, `${Items.label(e.item)} went back`, '#b9c9cf', 2.2); burst(e.x, e.y - 8, ['#b9c9cf', '#ffffff'], 16, 70); }
   };
 
   // ---------- Drawing ----------
@@ -514,16 +534,78 @@
     ctx.globalAlpha = 0.85; ctx.lineWidth = 2; ctx.strokeStyle = '#ffffff'; ctx.beginPath(); ctx.arc(d.x, d.y, r, 0, 7); ctx.stroke();
     ctx.globalAlpha = 0.5; ctx.lineWidth = 4; ctx.beginPath(); ctx.arc(d.x, d.y, r - 7, 3.6 + (calm ? 0 : t * 0.3), 4.4 + (calm ? 0 : t * 0.3)); ctx.stroke(); ctx.globalAlpha = 1;
   }
-  // A full set is wrapped in ribbons of light. Half a set only shimmers.
+  // What the newer artefacts leave on the ground. Smoke goes over everyone's heads, the rest under their feet.
+  function drawSpell(s, t, over) {
+    const k = Math.min(1, (s.total - s.life) * 5, s.life * 2), r = s.r * k, time = calm ? 0 : t;
+    if (r < 4 || s.kind === 'decoy' || (s.kind === 'smoke') !== over) return;
+    const disc = (col, size, a) => { ctx.globalAlpha = a * k; ctx.fillStyle = col; ctx.beginPath(); ctx.arc(s.x, s.y, size, 0, 7); ctx.fill(); };
+    if (s.kind === 'smoke') {
+      const own = Items.isEthereal(s.item);
+      disc('#4d4a63', r, 0.3);
+      for (let i = 0; i < 26; i++) {
+        const a = i * 2.4 + time * (i % 2 ? 0.25 : -0.18), d = Math.sqrt((i + 0.5) / 26) * r * 0.92, size = 13 + (i * 7) % 9 + Math.sin(time * 1.6 + i) * 2;
+        ctx.globalAlpha = 0.3 * k; ctx.fillStyle = own ? ['#7a5fb8', '#4a3a7a', '#b9a3e8'][i % 3] : ['#a5a3b8', '#7d7a95', '#c9c7d6'][i % 3];
+        ctx.beginPath(); ctx.arc(Math.round(s.x + Math.cos(a) * d), Math.round(s.y + Math.sin(a) * d), size, 0, 7); ctx.fill();
+      }
+    } else if (s.kind === 'hour') {
+      disc('#f7d86c', r, 0.16); ctx.globalAlpha = 0.8 * k; ctx.strokeStyle = s.stop ? '#ffffff' : '#f7d86c'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(s.x, s.y, r, 0, 7); ctx.stroke();
+      for (let i = 0; i < 12; i++) { const a = i * Math.PI / 6, w = i % 3 ? 2 : 4; box('#fff0c0', s.x + Math.cos(a) * (r - 7) - w / 2, s.y + Math.sin(a) * (r - 7) - w / 2, w, w); }
+      for (const [turn, long] of [[0.5, 0.75], [0.06, 0.5]]) { const a = (s.stop ? 0 : time * turn) - 1.57; for (let j = 14; j < r * long; j += 3) box('#fff0c0', s.x + Math.cos(a) * j - 1, s.y + Math.sin(a) * j - 1, 2, 2); }
+      const art = Art.icon(s.item); ctx.drawImage(art, Math.round(s.x - art.width / 2), Math.round(s.y - art.height / 2));
+    } else if (s.kind === 'spring') {
+      disc('#7fe0c0', r, 0.14); disc('#3fb8b0', r * 0.42, 0.5); disc('#a9f0e0', r * 0.3, 0.5);
+      ctx.globalAlpha = 0.7 * k; ctx.strokeStyle = '#a9f0c8'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(s.x, s.y, r, 0, 7); ctx.stroke();
+      for (let i = 0; i < 3; i++) { const w = (time * 0.5 + i / 3) % 1; ctx.globalAlpha = (1 - w) * 0.7 * k; ctx.beginPath(); ctx.ellipse(s.x, s.y, r * 0.42 * w, r * 0.32 * w, 0, 0, 7); ctx.stroke(); }
+      for (let i = 0; i < 14; i++) { const w = (time * 0.7 + i * 0.31) % 1, a = i * 2.4, d = Math.sqrt((i + 0.5) / 14) * r * 0.85, x = s.x + Math.cos(a) * d, y = s.y + Math.sin(a) * d - w * 14; ctx.globalAlpha = (1 - w) * k; box('#d6ffe0', x - 1, y, 3, 1); box('#d6ffe0', x, y - 1, 1, 3); }
+    }
+    ctx.globalAlpha = 1;
+  }
+  // A paper copy of whoever put it there, creased and a bit flat. The ethereal one looks just like you.
+  const paper = new WeakMap();
+  function drawDecoy(m, s, t) {
+    const c = Math.cos(s.face), n = Math.sin(s.face), dir = Math.abs(c) > Math.abs(n) * 0.9 ? 'side' : n < 0 ? 'up' : 'down', me = game;
+    let img;
+    game = m; try { img = Art.hero(dir, 0, dir === 'side' && c < 0, m.look, dressed()); } finally { game = me; }
+    if (!Items.isEthereal(s.item)) {
+      if (!paper.has(img)) {
+        const p = Object.assign(document.createElement('canvas'), { width: img.width, height: img.height }), x = p.getContext('2d');
+        x.drawImage(img, 0, 0); x.globalCompositeOperation = 'source-atop'; x.globalAlpha = 0.62; x.fillStyle = '#f4ead2'; x.fillRect(0, 0, p.width, p.height);
+        x.globalAlpha = 0.5; x.fillStyle = '#b9a37c'; x.fillRect(0, Math.round(p.height / 2), p.width, 1); x.fillRect(Math.round(p.width / 2), 0, 1, p.height);
+        paper.set(img, p);
+      }
+      img = paper.get(img);
+    }
+    const sway = calm ? 0 : Math.round(Math.sin(t * 5 + s.x)), hurt = s.torn > game.time ? 2 : 0;
+    if (s.life < 1 && Math.floor(t * 12) % 2) ctx.globalAlpha = 0.6;
+    shadow(s.x, s.y + 8, 7); ctx.drawImage(img, Math.round(s.x - img.width / 2 + sway * hurt), Math.round(s.y - img.height / 2 - 2)); ctx.globalAlpha = 1;
+  }
+  // Demonic banners planted at your back, for as long as everything is after you
+  function drawTaunt(p, t) {
+    if (!(p.taunt > 0) || p.dead > 0) return;
+    for (let i = 0; i < 10; i++) { const a = i * 0.628 + (calm ? 0 : t * 1.5), h = 3 + (Math.floor(t * 9) + i * 3) % 4; box(i % 2 ? '#ff6a3d' : '#e8274a', p.x + Math.cos(a) * 15 - 1, p.y + 7 + Math.sin(a) * 6 - h, 3, h); }
+  }
+  // Everything the friendly shots from the newer weapons and artefacts look like
+  function drawNewShot(s, c, n, t) {
+    if (s.kind === 'comet') {
+      const r = 8 * s.size;
+      for (let i = 9; i > 0; i--) { ctx.globalAlpha = 0.75 - i * 0.07; ctx.fillStyle = i > 5 ? '#e8543a' : i > 2 ? '#ff8f3d' : '#ffe27a'; ctx.beginPath(); ctx.arc(s.x - c * i * r * 0.42 + Math.sin(t * 20 + i * 2) * 2, s.y - n * i * r * 0.42 + Math.cos(t * 17 + i) * 2, r * (1 - i * 0.075), 0, 7); ctx.fill(); }
+      ctx.globalAlpha = 1; for (const [col, k] of [['#1b1524', 1.12], ['#e8543a', 1], ['#ff8f3d', 0.8], ['#ffe27a', 0.55], ['#ffffff', 0.28]]) { ctx.fillStyle = col; ctx.beginPath(); ctx.arc(s.x + c * (1 - k) * 4, s.y + n * (1 - k) * 4, r * k, 0, 7); ctx.fill(); }
+      if (running && !calm && Math.random() < 0.6) bits.push({ x: s.x - c * r, y: s.y - n * r, vx: Math.random() * 40 - 20, vy: -Math.random() * 30, life: 0.4, col: '#ff8f3d' });
+    } else if (s.kind === 'card') { const w = 1 + Math.abs(Math.sin(t * 16 + s.angle * 9)) * 3; box('#1b1524', s.x - w - 1, s.y - 5, w * 2 + 2, 10); box('#ffffff', s.x - w, s.y - 4, w * 2, 8); if (w > 2) box(s.back ? '#7a3fc0' : '#e8274a', s.x - 1, s.y - 2, 2, 4); }
+    else if (s.kind === 'note') { const y = s.y + Math.sin(t * 14 + s.life * 9) * 2; box('#8a6a1c', s.x - 4, y - 7, 9, 12); box('#ffe27a', s.x + 1, y - 6, 2, 8); box('#fff6c9', s.x - 3, y, 5, 4); box('#ffffff', s.x + 2, y - 6, 2, 3); }
+    else { box('#1b1524', s.x - 4, s.y - 4, 8, 8); box('#e8274a', s.x - 3, s.y - 3, 6, 6); box('#ffb03f', s.x - 2, s.y - 2, 3, 3); for (let i = 1; i < 4; i++) box('#ff6a3d', s.x - c * i * 4 - 1, s.y - n * i * 4 - 1, 3 - i * 0.6, 3 - i * 0.6); }
+  }
+  // A full set is wrapped in ribbons of light. Half a set only shimmers. Each set has its own colours.
   function drawAurora(p, t, over) {
-    const step = Items.auraStep(game);
-    if (step < 3 || p.dead > 0) return;
-    const full = !!Items.aid(game, 'aurora'), n = full ? 3 : 1, time = calm ? 1 : t;
+    if (p.dead > 0) return;
+    const [set, step] = Object.keys(DATA.sets).map(k => [k, Items.auraStep(game, k)]).reduce((a, b) => b[1] > a[1] ? b : a), shine = DATA.sets[set].shine;
+    if (step < 3) return;
+    const full = step >= DATA.aura.full, n = full ? 3 : 1, time = calm ? 1 : t;
     for (let i = 0; i < n; i++) for (let j = 0; j < 16; j++) {
       const a = time * 2.4 + i * 2.1 - j * 0.13, y = Math.sin(a);
       if (y > 0 !== over) continue;
       ctx.globalAlpha = (1 - j / 16) * (full ? 0.85 : 0.4);
-      box(['#7ff0c8', '#7fdcff', '#ff9fdc'][i], p.x + Math.cos(a) * (15 + i * 3) - 1, p.y + y * (7 + i) - 2 - Math.sin(time * 3 + j * 0.4 + i) * 3, 3, full ? 6 : 2);
+      box(set === 'aura' ? ['#7ff0c8', '#7fdcff', '#ff9fdc'][i] : shine[i], p.x + Math.cos(a) * (15 + i * 3) - 1, p.y + y * (7 + i) - 2 - Math.sin(time * 3 + j * 0.4 + i) * 3, 3, full ? 6 : 2);
     }
     ctx.globalAlpha = 1;
   }
@@ -802,7 +884,7 @@
   const built = p => { const it = Items.held(game); return !it ? 0 : Items.bonus(it, 'flurry') ? p.flurry.n : Items.bonus(it, 'focus') ? p.focus : 0; };
   const MINE = [
     ['burning', p => p.burning], ['poisoned', p => p.poisoned],
-    ['veil', p => p.veil], ['charge', p => charge(p) > 0, charge], ['focus', p => built(p) > 0, built],
+    ['taunt', p => p.taunt], ['thirst', p => p.thirst?.t], ['veil', p => p.veil], ['charge', p => charge(p) > 0, charge], ['focus', p => built(p) > 0, built],
     ['shell', p => p.shell], ['barrier', p => p.barrier.t], ['swap', p => p.primed], ['might', p => p.might.t || p.stored > 0], ['haste', p => p.haste.t], ['guard', p => Math.max(p.guard.t, ...game.totems.filter(o => Rules.dist(o, p) < o.r).map(o => o.life))], ['chilled', p => p.slow]
   ];
   // The longest time seen for each status, so its ring starts full.
@@ -1009,6 +1091,7 @@
       ctx.globalAlpha = 1;
     }
     for (const w of friends().flatMap(m => m.fields)) drawField(w, t);
+    for (const s of friends().flatMap(m => m.spells)) drawSpell(s, t, false);
     ghostArcs = ghostArcs.filter(a => (a.t += dt) < 0.28);
     for (const a of ghostArcs) {
       const k = Math.min(1, a.t / 0.12);
@@ -1061,6 +1144,7 @@
       }
       const y = d.y - Math.abs(Math.sin(t * 4)) * 3;
       shadow(d.x, d.y + 4, 4);
+      if (inCoop()) { box('#1b1524', d.x - 4, y - 4, 8, 8); box('#8fa3ab', d.x - 3, y - 3, 6, 6); box('#dfe9ec', d.x - 3, y - 3, 3, 2); box('#5f7078', d.x, y - 1, 1, 4); box('#5f7078', d.x + 1, y, 2, 1); continue; }
       box('#1b1524', d.x - 4, y - 4, 8, 8); box('#a9e36b', d.x - 3, y - 3, 6, 6); box('#e4ffc0', d.x - 1, y - 3, 1, 6);
     }
     // Red patches show where a blow is about to land
@@ -1100,10 +1184,11 @@
       ...friends().map(m => ({ y: m.player.y, f: () => {
         const me = game, p = m.player;
         game = m;
-        try { if (p.dead > 0 && m.team) drawFallen(p, t); else { drawAurora(p, t, false); drawPlayer(p, t); drawAurora(p, t, true); if (p.dead <= 0) alight(p, t, 12, 8); } } finally { game = me; }
+        try { if (p.dead > 0 && m.team) drawFallen(p, t); else { drawAurora(p, t, false); drawPlayer(p, t); drawAurora(p, t, true); drawTaunt(p, t); if (p.dead <= 0) alight(p, t, 12, 8); } } finally { game = me; }
       } })),
       ...(game.guest ? [{ y: game.guest.y, f: () => drawGuest(game.guest, t) }] : []),
       ...game.enemies.map(e => ({ y: e.y, f: () => { drawEnemy(e, t); if (e.hp > 0) alight(e, t, e.r * 1.6, e.r * 0.8); } })),
+      ...friends().flatMap(m => m.spells.filter(s => s.kind === 'decoy').map(s => ({ y: s.y, f: () => drawDecoy(m, s, t) }))),
       ...friends().flatMap(m => m.pets).map(q => ({ y: q.y, f: () => {
         const it = q.item, big = q.small ? 0.7 : 1, side = Math.round(46 * big);
         ctx.strokeStyle = tint(it); ctx.lineWidth = 1.5; ctx.beginPath(); ctx.ellipse(Math.round(q.x), Math.round(q.y + 4), 9 * big, 4 * big, 0, 0, 7); ctx.stroke();
@@ -1133,6 +1218,7 @@
       box('#1b1524', f.x - 4, f.y - 4, 8, 8); box('#ff8f3d', f.x - 3, f.y - 3, 6, 6); box('#fff0b0', f.x - 2, f.y - 2, 3, 3);
     }
     for (const d of friends().flatMap(m => m.domes)) drawDome(d, t, true);
+    for (const s of friends().flatMap(m => m.spells)) drawSpell(s, t, true);
     each(() => {
     for (const s of game.shots) {
       const c = Math.cos(s.angle), n = Math.sin(s.angle);
@@ -1149,6 +1235,7 @@
       else if (s.kind === 'breath') for (let i = 4; i >= 0; i--) box(i > 2 ? s.col : i ? '#fff6c9' : '#ffffff', s.x - c * i * 3 - (i > 2 ? 1 : 2), s.y - n * i * 3 - 9 - (i > 2 ? 1 : 2), i > 2 ? 3 : 4, i > 2 ? 3 : 4);
       else if (s.kind === 'spirit') { for (let i = 5; i > 0; i--) box(s.col, s.x - c * i * 3 + Math.sin(t * 14 + i) * 1.5 - 1, s.y - n * i * 3 - 1, 4 - i * 0.6, 4 - i * 0.6); box('#1b1524', s.x - 4, s.y - 4, 8, 8); box(s.col, s.x - 3, s.y - 3, 6, 6); box('#ffffff', s.x - 2, s.y - 2, 2, 2); box('#ffffff', s.x + 1, s.y - 2, 1, 2); }
       else if (s.kind === 'tide') for (let i = -13; i <= 13; i++) { const f = (s.dark ? 9 : 6) - i * i / (s.dark ? 13 : 24), wide = s.dark ? 5 - Math.abs(i) / 3.4 : 5; for (let j = 0; j < wide; j += 2) box(j === 0 ? '#ffffff' : s.dark ? '#7a3fc0' : '#4fb8d8', s.x + c * (f - j) - n * i, s.y + n * (f - j) + c * i, 2, 2); }
+      else if (/^(comet|card|note|iron)$/.test(s.kind)) drawNewShot(s, c, n, t);
       else if (s.kind === 'returned') { box('#1b1524', s.x - 4, s.y - 4, 8, 8); box('#c5f5e2', s.x - 3, s.y - 3, 6, 6); box('#ffffff', s.x - 2, s.y - 2, 3, 3); }
       else for (let i = -10; i <= 10; i++) { const f = 5 - i * i / 12; box(i % 3 ? '#8fe3ec' : '#ffffff', s.x + c * f - n * i, s.y + n * f + c * i, 3, 2); }
     }
@@ -1246,7 +1333,7 @@
   let sure = null, chosen = null, lastUi = '', lastHud = '';
   const picked = () => Items.find(game, chosen) || Items.held(game);
   const icons = {};
-  const iconUrl = it => icons[it.type + it.rarity + (Items.isEthereal(it) ? it.trees[0].id + DATA.trees[it.trees[0].id].element : '')] ||= (DATA.types[it.type].aura ? Art.auraBadge(Art.icon(it)) : Art.icon(it)).toDataURL();
+  const iconUrl = it => icons[it.type + it.rarity + (Items.isEthereal(it) ? it.trees[0].id + DATA.trees[it.trees[0].id].element : '')] ||= (DATA.types[it.type].aura ? Art.setBadge(Art.icon(it), DATA.types[it.type].set) : Art.icon(it)).toDataURL();
   const elementUrl = el => icons[`el${el}`] ||= Art.symbol(el).toDataURL();
   const symbolUrl = id => elementUrl(DATA.trees[id].element);
   const thumbs = {};
@@ -1287,7 +1374,7 @@
   const maker = { fresh() {} }; // Filled in by the tree maker, where there is one
   const symbols = it => `<span class="syms">${it.trees.map(t => `<img src="${symbolUrl(t.id)}" alt="" class="${t.done ? '' : 'dim'}">`).join('')}</span>`;
   const tint = it => DATA.rarities[it.rarity].colour;
-  const leavesText = n => `${n} ${n === 1 ? 'leaf' : 'leaves'}`;
+  const leavesText = (n, stone = inCoop()) => `${n} ${stone ? 'trial ' : ''}${n === 1 ? 'leaf' : 'leaves'}`;
 
   // The cheapest upgrade the held weapon can afford.
   function affordable(it) {
@@ -1304,7 +1391,7 @@
 
   // Green scores beat the weakest item of the same kind you have equipped.
   const beats = it => { const same = Items.equipped(game).filter(o => Items.kin(o) === Items.kin(it)); return !Items.inUse(game, it.id) && same.some(o => Items.score(it) > Items.score(o)); };
-  const tile = (it, act, value, extra = '') => `<button class="tile ${it && it === picked() ? 'on' : ''}" data-act="${act}" data-v="${value}" ${it ? `style="--r:${tint(it)}" aria-label="${Items.label(it)}, gear score ${Items.score(it)}"` : 'disabled aria-label="Empty"'}>${it ? `<img src="${iconUrl(it)}" alt=""><small class="${beats(it) ? 'up' : ''}">${Items.score(it)}</small>` : ''}${extra}</button>`;
+  const tile = (it, act, value, extra = '') => `<button class="tile ${it && it === picked() ? 'on' : ''}" data-act="${act}" data-v="${value}" ${it ? `style="--r:${tint(it)}" aria-label="${Items.label(it)}, gear score ${Items.score(it)}"` : 'disabled aria-label="Empty"'}>${it ? `<img src="${iconUrl(it)}" alt="">${it.loan ? `<q class="loanTag" aria-label="Borrowed, ${it.loan} floors left">${it.loan}</q>` : ''}<small class="${beats(it) ? 'up' : ''}">${Items.score(it)}</small>` : ''}${extra}</button>`;
 
   // Only what you have and the next upgrade can be read. Everything after that is a surprise.
   const hiddenUp = (last, cost) => `<div class="shutUp ${last ? 'last' : ''}"><b aria-hidden="true">?</b><span>${last ? 'The last upgrade' : 'Hidden'}</span><em>${cost} XP</em></div>`;
@@ -1315,25 +1402,25 @@
       const own = n < t.done, can = n === t.done && it.xp >= DATA.costs[n];
       return `<button class="${own ? 'own' : can ? 'can' : ''} ${n === tree.ups.length - 1 ? 'last' : ''}" data-act="buy" data-v="${i}" data-n="${n}" aria-disabled="${!can}"><b>${u.name}</b><span>${u.text}</span><em>${own ? 'Unlocked' : can ? `Unlock for ${DATA.costs[n]} XP` : `${DATA.costs[n]} XP`}</em></button>`;
     }).join('');
-    const reroll = i === 0 && !it.practice ? '<p>The item’s first tree, so it can’t be rerolled</p>' : Items.canReroll(it, i) ? `<button data-act="reroll" data-v="${i}" ${game.leaves < DATA.leafCost.reroll ? 'disabled' : ''}>Reroll for ${DATA.leafCost.reroll} leaves</button>` : '';
+    const reroll = it.loan || game.run?.coop === 'gear' ? '' : i === 0 && !it.practice ? '<p>The item’s first tree, so it can’t be rerolled</p>' : Items.canReroll(it, i) ? `<button data-act="reroll" data-v="${i}" ${Items.purse(game) < DATA.leafCost.reroll ? 'disabled' : ''}>Reroll for ${DATA.leafCost.reroll} leaves</button>` : '';
     return `<div class="tree"><div class="top"><h3><img src="${symbolUrl(t.id)}" alt="">${tree.name} <small>${tree.element}</small></h3><div class="acts">${reroll}</div></div><div class="ups">${ups}</div></div>`;
   }
   function treesHtml(it) {
     const list = it.trees.map((t, i) => treeHtml(it, t, i)).join('');
-    if (it.practice) return list;
+    if (it.practice || it.loan) return list;
     const n = it.trees.length, more = Items.type(it).trees.length - n;
-    const shut = Array.from({ length: DATA.treeSlots - n }, (_, i) => `<div class="slot"><span>Slot ${n + i + 1} is closed. Better tiers start with more open.</span>${i ? '' : `<div class="acts"><button data-act="open" ${game.leaves < DATA.leafCost.open ? 'disabled' : ''}>Open for ${DATA.leafCost.open} leaves</button></div>`}</div>`).join('');
+    const shut = Array.from({ length: DATA.treeSlots - n }, (_, i) => `<div class="slot"><span>Slot ${n + i + 1} is closed. Better tiers start with more open.</span>${i || game.run?.coop === 'gear' ? '' : `<div class="acts"><button data-act="open" ${Items.purse(game) < DATA.leafCost.open ? 'disabled' : ''}>Open for ${DATA.leafCost.open} leaves</button></div>`}</div>`).join('');
     return `<div id="trees"><div class="top"><h2>Skill trees</h2><p><b>${n} of ${DATA.treeSlots}</b> slots open</p></div><p>${more} more ${more === 1 ? 'tree' : 'trees'} can turn up on ${Items.type(it).pair ? '' : /^[aeiou]/i.test(Items.type(it).name) ? 'an ' : 'a '}${Items.type(it).name.toLowerCase()}. ${n > 1 ? 'Reroll a slot to try for one. You get back any XP you spent there.' : 'Open a slot to try for one.'}</p>${list}${shut}</div>`;
   }
 
-  // An Aura item's own branch, with the steps that are on lit up. Only the next one after those can be read.
+  // A set item's own branch, with the steps that are on lit up. Only the next one after those can be read.
   const stepsHtml = (branch, on, price) => branch.steps.map((s, n) => {
     const known = n === 0 || branch.steps[n - 1].at <= on, last = n === branch.steps.length - 1;
     return `<li class="${on >= s.at ? 'on' : ''} ${known ? '' : 'hid'} ${last ? 'last' : ''}"><i>${price(s.at)}</i><span>${known ? `<b>${s.name}</b> ${s.text}` : last ? 'The last step is a surprise' : 'Hidden'}</span></li>`;
   }).join('');
   function auraHtml(it) {
-    const branch = DATA.aura.branches[it.type], on = Items.inUse(game, it.id) ? Items.auraStep(game) : 0, have = Items.auraTeam(game), of = game.team?.length > 1 ? 'Your team is' : 'You’re', idle = !Items.inUse(game, it.id);
-    return `<div class="aura"><p><b>${branch.about} branch</b>, opened by using Aura items together. ${of} using ${have} of ${Items.auraPrice(game, DATA.aura.full)} pieces${idle ? ', not counting this one' : ''}. Aura items are at ${Math.round(Items.auraPower(game) * 100)}% strength.${it.floors ? ` This one was won on a ${it.floors}-floor run, so its stats are ${Math.round(Items.shine(it.floors) * 100)}% higher.` : ''}</p><ul>${stepsHtml(branch, on, at => Items.auraPrice(game, at))}</ul></div>`;
+    const branch = DATA.aura.branches[it.type], set = Items.type(it).set, name = DATA.sets[set].name, have = Items.auraStep(game, set), on = Items.inUse(game, it.id) ? have : 0, idle = !Items.inUse(game, it.id);
+    return `<div class="aura ${set}"><p><b>${branch.about} branch</b>, opened by using ${name} items together. You’re using ${have} of ${DATA.aura.full} pieces${idle ? ', not counting this one' : ''}. Your ${name} items are at ${Math.round(Items.auraPower(game, set) * 100)}% strength.${game.team?.length > 1 ? ' Everybody’s pieces count for themselves.' : ''}${it.floors ? ` This one was won on a ${it.floors}-floor run, so its stats are ${Math.round(Items.shine(it.floors) * 100)}% higher.` : ''}</p><ul>${stepsHtml(branch, on, at => at)}</ul></div>`;
   }
   // Protection reads as the share of every blow that this piece stops by itself.
   const stops = n => `${(n * 100).toFixed(1)}%`;
@@ -1343,6 +1430,7 @@
     return `<li><span>Protection</span><i><u style="width:${value / DATA.armour.protect.most * 100}%"></u></i><b>${stops(value)}</b><em class="${diff > 0 ? 'up' : diff ? 'down' : ''}">${it !== rival && diff ? (diff > 0 ? '+' : '−') + Math.abs(diff).toFixed(1) : ''}</em></li>`;
   }
   function cardHtml(it) {
+    const grows = !it.loan && game.run?.coop !== 'gear'; // Upgrades wait until you're home, and borrowed gear goes back
     const k = Items.type(it), at = game.slots.indexOf(it.id), weapon = Items.isWeapon(it), wear = Items.isArmour(it), on = wear && game.armour[k.part] === it.id, rival = weapon ? Items.held(game) : wear ? Items.find(game, game.armour[k.part]) || it : game.slots.map(id => Items.find(game, id)).find(o => o && o !== it && o.type === it.type) || it, left = Math.max(0, Items.wearLimit(it) - it.wear);
     const most = Items.score(it) * DATA.statCap, own = Items.signature(it);
     // Artefacts show what a cast really costs, where a lower number is better.
@@ -1355,18 +1443,18 @@
       return `<li><span>${name}</span><i><u style="width:${Math.min(100, bar * 100)}%"></u></i><b>${value}${unit[s] || ''}</b><em class="${diff && (diff > 0) !== !!less ? 'up' : diff ? 'down' : ''}">${it !== rival && diff ? (diff > 0 ? '+' : '−') + Math.abs(diff) : ''}</em></li>`;
     }).join('');
     const up = DATA.levelCost(it.level), next = DATA.rarities[it.rarity + 1];
-    return `<div id="card" style="--r:${tint(it)}"><img src="${iconUrl(it)}" alt=""><div><h2>${Items.label(it)}</h2><p>${Items.isEthereal(it) ? `${Items.plain(it)}. ` : ''}Gear score ${Items.score(it)}, level ${it.level}. ${it.xp} XP to spend.</p><p class="tale">${Items.tale(it)}</p><p>${k.text}. ${weapon ? `After a swap: ${k.swap[0].toLowerCase() + k.swap.slice(1)}` : wear ? 'Armour has places of its own, so it never takes up a slot' : k.cls === 'artefact' ? 'Levelling it up makes it cheaper and quicker to cast' : `${Math.round(Rules.castCost(it, game))} mana, ready again in ${Rules.castWait(game, it).toFixed(1)} s`}.</p>${it.practice ? '<p>A practice item with your own tree. It is worth nothing when broken down.</p>' : ''}</div></div>
+    return `<div id="card" style="--r:${tint(it)}"><img src="${iconUrl(it)}" alt=""><div><h2>${Items.label(it)}</h2><p>${Items.isEthereal(it) ? `${Items.plain(it)}. ` : ''}Gear score ${Items.score(it)}, level ${it.level}. ${it.xp} XP to spend.</p>${it.loan ? `<p class="loan"><b>Borrowed.</b> It goes back in ${it.loan} ${it.loan === 1 ? 'floor' : 'floors'}.</p>` : ''}<p class="tale">${Items.tale(it)}</p><p>${k.text}. ${weapon ? `After a swap: ${k.swap[0].toLowerCase() + k.swap.slice(1)}` : wear ? 'Armour has places of its own, so it never takes up a slot' : k.cls === 'artefact' ? 'Levelling it up makes it cheaper and quicker to cast' : `${Math.round(Rules.castCost(it, game))} mana, ready again in ${Rules.castWait(game, it).toFixed(1)} s`}.</p>${it.practice ? '<p>A practice item with your own tree. It is worth nothing when broken down.</p>' : ''}</div></div>
       ${own ? `<p id="signature"><b>${own.name}</b> ${own.text}. ${byTree ? `Only an ethereal that starts with ${first} can do this` : 'Only ethereals can do this'}.</p>` : it.practice ? '' : `<p class="soft">${byTree ? `As an ethereal that starts with ${first}` : 'As an ethereal'}: ${(q => q[0].toLowerCase() + q.slice(1))(Items.powerOf(it).text)}.</p>`}
       ${k.aura ? auraHtml(it) : ''}${it.quirks.length ? `<ul id="quirks">${it.quirks.map(q => `<li><b>${DATA.quirks[q].name}</b> ${DATA.quirks[q].text}</li>`).join('')}</ul><p class="soft">This quirk works while ${wear ? 'you’re wearing it' : 'the item is in any slot'}.</p>` : ''}
       <ul id="stats">${stats}</ul>${wear ? `<p class="soft">Protection is how much of every blow this piece stops, and vitality adds health. ${on ? `Everything you’re wearing stops ${stops(Items.protection(game))} together` : `Everything you’re wearing stops ${stops(Items.protection(game))} now, and ${stops(wearingIt(it))} with this on`}.</p>` : ''}${it !== rival ? `<p class="soft">Differences are against ${weapon ? 'the weapon in your hand' : wear ? `what you’re wearing, ${Items.label(rival)}` : `your ${Items.label(rival)}`}.</p>` : ''}
       ${wear ? `<div class="acts"><button data-act="${on ? 'unequip' : 'equip'}" data-v="${k.part}">${on ? 'Take it off' : 'Wear it'}</button></div>` : `<div class="acts"><span>${at < 0 ? 'Equip in slot' : 'Move to slot'}</span>${game.slots.map((_, i) => at === i ? '' : `<button data-act="equip" data-v="${i}" aria-label="${at < 0 ? 'Equip in' : 'Move to'} slot ${i + 1}">${i + 1}</button>`).join('')}${at >= 0 ? `<button data-act="unequip" data-v="${at}">Put in bag</button>` : ''}</div>`}
       ${it.level < Items.levelLimit(it) || it.level >= DATA.maxLevel ? '' : `<p class="soft">It dropped at level ${it.born}, so it can't grow past ${it.level}. Newer drops can.</p>`}
       <div class="acts">
-        ${!it.practice && it.level < Items.levelLimit(it) ? `<button data-act="level" ${it.xp < up.xp || game.leaves < up.leaves ? 'disabled' : ''}>Level up for ${up.leaves} leaves and ${up.xp} XP</button>` : ''}
-        ${next && !it.practice ? `<button data-act="ascend" ${game.leaves < DATA.leafCost.ascend[it.rarity] ? 'disabled' : ''}>Raise to ${next.name.toLowerCase()} for ${DATA.leafCost.ascend[it.rarity]} leaves</button>` : ''}
-        <button data-act="reforge" ${game.leaves < DATA.leafCost.reforge ? 'disabled' : ''}>Reroll stats for ${DATA.leafCost.reforge} leaves</button>
-        <button data-act="repair" ${!it.wear || game.leaves < DATA.leafCost.repair ? 'disabled' : ''}>Repair for ${DATA.leafCost.repair} leaves (${left ? `${left} hits left` : 'worn out'})</button>
-        ${!Items.inUse(game, it.id) ? `<button data-act="keep" aria-pressed="${!!it.keep}">${it.keep ? 'Stop keeping it' : 'Keep it safe'}</button><button data-act="scrap">${sure === it.id ? 'Really destroy it?' : it.practice ? 'Throw away' : `Break down for ${leavesText(DATA.rarities[it.rarity].scrap)}${Items.lessons(it) ? ` and ${Items.lessons(it)} XP for ${Items.heir(game, it) === Items.held(game) ? 'the weapon in hand' : 'what you’re wearing'}` : ''}`}</button>` : ''}
+        ${!grows ? '' : `${!it.practice && it.level < Items.levelLimit(it) ? `<button data-act="level" ${it.xp < up.xp || Items.purse(game) < up.leaves ? 'disabled' : ''}>Level up for ${up.leaves} leaves and ${up.xp} XP</button>` : ''}
+        ${next && !it.practice ? `<button data-act="ascend" ${Items.purse(game) < DATA.leafCost.ascend[it.rarity] ? 'disabled' : ''}>Raise to ${next.name.toLowerCase()} for ${DATA.leafCost.ascend[it.rarity]} leaves</button>` : ''}
+        <button data-act="reforge" ${Items.purse(game) < DATA.leafCost.reforge ? 'disabled' : ''}>Reroll stats for ${DATA.leafCost.reforge} leaves</button>
+        <button data-act="repair" ${!it.wear || Items.purse(game) < DATA.leafCost.repair ? 'disabled' : ''}>Repair for ${DATA.leafCost.repair} leaves (${left ? `${left} hits left` : 'worn out'})</button>`}
+        ${it.loan ? '' : !Items.inUse(game, it.id) ? `<button data-act="keep" aria-pressed="${!!it.keep}">${it.keep ? 'Stop keeping it' : 'Keep it safe'}</button>${game.run?.coop === 'gear' ? '' : `<button data-act="scrap">${sure === it.id ? 'Really destroy it?' : it.practice ? 'Throw away' : `Break down for ${leavesText(DATA.rarities[it.rarity].scrap)}${Items.lessons(it) ? ` and ${Items.lessons(it)} XP for ${Items.heir(game, it) === Items.held(game) ? 'the weapon in hand' : 'what you’re wearing'}` : ''}`}</button>`}` : ''}
       </div>
       ${Items.worn(it) ? '<p class="warn">Worn out: its skill trees are off until you repair it.</p>' : ''}
       ${treesHtml(it)}`;
@@ -1378,13 +1466,13 @@
   const badgeUrl = id => icons[`badge${id}`] ||= Art.badge(id).toDataURL();
   const bagFull = () => !game.slots.includes(null) && Items.bag(game).length >= DATA.loot.bag;
   const price = (cost, can, unit) => `<em class="price ${can ? '' : 'short'}"><img src="${badgeUrl(unit ? 'swap' : 'leaf')}" alt="">${cost.toLocaleString('en-GB')}${unit ? ` ${unit}` : '<span class="sr"> leaves</span>'}</em>`;
-  const affords = c => c.xp ? (Items.payer(game)?.xp || 0) >= c.xp : game.leaves >= c.cost;
+  const affords = c => c.xp ? (Items.payer(game)?.xp || 0) >= c.xp : Items.purse(game) >= c.cost;
   function drawShop() {
     if (!$('grove').open) return;
     const was = document.activeElement?.closest('#grove') ? { ...document.activeElement.dataset } : null, best = Items.bestTier(game), full = bagFull();
-    $('purse2').innerHTML = `<img src="${badgeUrl('leaf')}" alt="">${leavesText(game.leaves)}`;
+    $('purse2').innerHTML = `<img src="${badgeUrl('leaf')}" alt="">${leavesText(Items.purse(game))}`;
     $('shop').innerHTML = Object.entries(DATA.blessings).map(([k, b]) => {
-      const n = game.blessings[k], cost = b.cost(n), done = n >= b.max, can = !done && game.leaves >= cost;
+      const n = game.blessings[k], cost = b.cost(n), done = n >= b.max, can = !done && Items.purse(game) >= cost;
       return `<button class="gift ${done ? 'done' : can ? 'can' : ''}" data-gift="${k}" aria-disabled="${!can}" style="--c:${Art.badgeTint(GIFT_ICONS[k])}"><i class="gem"><img src="${badgeUrl(GIFT_ICONS[k])}" alt=""></i><b>${b.name}</b><span>${b.text}</span>
         <u class="pips" role="img" aria-label="${n} of ${b.max} grown">${Array.from({ length: b.max }, (_, i) => `<s class="${i < n ? 'on' : ''}"></s>`).join('')}</u>${done ? '<em class="price">Fully grown</em>' : price(cost, can)}</button>`;
     }).join('');
@@ -1396,9 +1484,11 @@
   }
   // Yggdrasil itself. It blossoms a little more with every gift you've bought.
   let sparks = [];
+  // The one in a dungeon is the same tree in stone.
   function drawGrove(t) {
-    if (!$('grove').open) return;
-    const x = $('world').getContext('2d'), r = (k, a, b, w, h) => { x.fillStyle = k; x.fillRect(Math.round(a), Math.round(b), Math.round(w), Math.round(h)); }, noise = Art.noise;
+    const stone = $('trial').open;
+    if (!stone && !$('grove').open) return;
+    const x = $(stone ? 'stoneWorld' : 'world').getContext('2d'), r = (k, a, b, w, h) => { x.fillStyle = k; x.fillRect(Math.round(a), Math.round(b), Math.round(w), Math.round(h)); }, noise = Art.noise;
     ['#1a1430', '#2b1d3c', '#472c46', '#6b4149', '#94603f'].forEach((k, i) => r(k, 0, i * 20, 320, 21));
     for (let i = 0; i < 34; i++) if (calm || (t * 0.6 + noise(i, 9)) % 1 < 0.75) r('#fff3c9', noise(i, 1) * 320, noise(i, 2) * 52, 1, 1);
     for (let i = 0; i < 9; i++) { x.globalAlpha = 0.05; x.fillStyle = '#ffe9a0'; x.beginPath(); x.ellipse(160, 40, 150 - i * 13, 58 - i * 5, 0, 0, 7); x.fill(); } x.globalAlpha = 1;
@@ -1412,13 +1502,57 @@
       r(k[0], px - s / 2, py - s / 3, s, s * 0.62); r(k[1], px - s / 2 + 1, py - s / 3, s - 4, 2);
     }
     // One blossom for every gift
-    const list = Object.entries(DATA.blessings).flatMap(([k]) => Array(game.blessings[k]).fill(Art.badgeTint(GIFT_ICONS[k])));
+    const list = stone ? Object.entries(game.boosts || {}).flatMap(([k, n]) => Array(Math.min(n, 9)).fill('#ffffff')) : Object.entries(DATA.blessings).flatMap(([k]) => Array(game.blessings[k]).fill(Art.badgeTint(GIFT_ICONS[k])));
     list.forEach((col, i) => { const a = noise(i, 15) * 6.28, d = Math.sqrt(noise(i, 16)) * 0.92, px = 160 + Math.cos(a) * d * 120, py = 25 + Math.sin(a) * d * 19, glow = calm ? 0.3 : 0.22 + Math.sin(t * 2 + i) * 0.1; x.globalAlpha = glow; r(col, px - 3, py - 3, 7, 7); x.globalAlpha = 1; r(col, px - 1, py - 1, 3, 3); r('#ffffff', px, py, 1, 1); });
     if (!calm) for (let i = 0; i < 16; i++) { const f = (t * (0.06 + noise(i, 11) * 0.05) + noise(i, 12)) % 1; r(i % 4 ? '#f7d86c' : '#fff6c9', noise(i, 13) * 320 + Math.sin(t + i) * 8, 30 + f * 62, Math.sin(t * 3 + i) > 0 ? 3 : 2, 2); }
     sparks = sparks.filter(s => (s.life -= 1 / 60) > 0);
     for (const s of sparks) { s.x += s.vx / 60; s.y += s.vy / 60; s.vy += 1; r(s.col, s.x, s.y, 2, 2); }
   }
+  // ---------- Trial leaves ----------
+  // The stone tree in a co-op dungeon. The next floor waits while somebody is looking, but a fight that has started doesn't.
+  function openTrial() {
+    if (!inCoop() || game.run.over || game.run.choose) return;
+    letGo();
+    if (!$('trial').open) { $('trial').showModal(); Trial.browse(game, 1); }
+    $('trialList').scrollTop = 0; drawTrial();
+  }
+  // Only touches the page when something really changed, so a click never lands on a button that has just been replaced.
+  const paste = (id, html) => { const b = $(id); if (b.kept !== html) { b.kept = html; b.innerHTML = html; } };
+  const fighting = () => !!(game.queue || game.enemies.length);
+  function drawTrial() {
+    const box = $('trial');
+    if (!box.open) return;
+    if (!inCoop() || game.run.over) { box.close(); return; }
+    const was = document.activeElement?.closest('#trial') ? { ...document.activeElement.dataset } : null, have = Items.purse(game), T = DATA.trial;
+    const cost = (n, can) => `<em class="price ${can ? '' : 'short'}"><img src="${badgeUrl('stoneleaf')}" alt="">${n}<span class="sr"> trial leaves</span></em>`;
+    $('purse3').innerHTML = `<img src="${badgeUrl('stoneleaf')}" alt="">${leavesText(have)}`;
+    $('trialSay').textContent = fighting() ? 'The fight is still going on out there!' : 'The next floor waits while you look, for a little while.';
+    paste('gifts', Object.entries(T.gifts).map(([id, k]) => {
+      const n = Trial.owned(game, id), done = n >= k.max, price = done ? 0 : Trial.cost(game, id), can = !done && have >= price;
+      return `<button class="gift ${done ? 'done' : can ? 'can' : ''}" data-boost="${id}" aria-disabled="${!can}" style="--c:${Art.badgeTint(k.badge)}"><i class="gem"><img src="${badgeUrl(k.badge)}" alt=""></i><b>${k.name}</b><span>${k.text}</span>
+        ${k.max > 1 && k.max < 99 ? `<u class="pips" role="img" aria-label="${n} of ${k.max} bought">${Array.from({ length: k.max }, (_, i) => `<s class="${i < n ? 'on' : ''}"></s>`).join('')}</u>` : '<u class="pips"></u>'}${done ? '<em class="price">All bought</em>' : cost(price, can)}</button>`;
+    }).join(''));
+    $('lendNote').textContent = `Goes back after ${T.stay} floors`;
+    paste('lend', Trial.stock(game).map((it, n) => {
+      const gone = Trial.lent(game, n), price = T.price[it.rarity], can = !gone && have >= price, own = Items.signature(it);
+      return `<button class="gift ${gone ? 'done' : can ? 'can' : ''}" data-lend="${n}" data-type="${it.type}" aria-disabled="${!can}" style="--c:${tint(it)}"><i class="gem box"><img src="${iconUrl(it)}" alt=""></i><b style="color:${tint(it)}">${Items.label(it)}</b><span>${own ? `<b class="small">${own.name}.</b> ${own.text}` : Items.type(it).text}.<br>Level ${it.level}, ${it.trees.map(t => DATA.trees[t.id].name).join(', ')}, with ${T.gear.done} upgrades each</span>${gone ? '<em class="price">You have it</em>' : cost(price, can)}</button>`;
+    }).join(''));
+    paste('restock', `Show me three others ${cost(T.restock, have >= T.restock)}`); $('restock').disabled = have < T.restock;
+    if (was) [...box.querySelectorAll('button')].find(b => was.boost ? b.dataset.boost === was.boost : was.lend ? b.dataset.lend === was.lend : was.restock && b.dataset.restock)?.focus({ preventScroll: true });
+  }
+  $('trialBtn').addEventListener('click', openTrial);
+  $('trial').addEventListener('close', () => { if (inCoop()) Trial.browse(game, 0); });
+  $('trial').addEventListener('click', e => {
+    const b = e.target.closest('button');
+    if (!b || b.getAttribute('aria-disabled') === 'true') return;
+    if (b.dataset.shut) return $('trial').close();
+    const done = b.dataset.boost ? Trial.gift(game, b.dataset.boost) : b.dataset.lend ? Trial.borrow(game, +b.dataset.lend, b.dataset.type) : b.dataset.restock ? Trial.restock(game) : false;
+    if (!done) return;
+    SOUND.buy(); lastUi = ''; refresh();
+    if (!calm) for (let i = 0; i < 24; i++) sparks.push({ x: 160 + (Math.random() - 0.5) * 200, y: 20 + Math.random() * 20, vx: Math.random() * 60 - 30, vy: Math.random() * -50, life: 0.5 + Math.random() * 0.6, col: i % 2 ? '#ffffff' : '#b9c9cf' });
+  });
   function openShop() {
+    if (inCoop()) return openTrial();
     if (running) pause();
     if (!$('grove').open) $('grove').showModal();
     $('groveList').scrollTop = 0;
@@ -1450,19 +1584,19 @@
   function refresh() {
     Items.light(game);
     const p = game.player, it = Items.held(game), k = Items.type(it);
-    const hud = [game.area, game.arena, game.run?.lives, it.id, it.xp, it.hits % 10, k.ammo ? Rules.ammo(game, it) : k.tempo ? p.tempo : 0, game.items.map(o => [o.id, o.rarity, o.trees.map(t => t.id + !!t.done + DATA.trees[t.id].element)]), game.leaves, game.wave, Items.maxHealth(game), game.pact?.left, game.boon?.id, game.boon?.waves, game.slots, it.trees.map(t => t.done), Items.worn(it)].join();
+    const hud = [game.area, game.arena, game.run?.lives, it.id, it.xp, it.hits % 10, k.ammo ? Rules.ammo(game, it) : k.tempo ? p.tempo : 0, game.items.map(o => [o.id, o.rarity, o.loan, o.trees.map(t => t.id + !!t.done + DATA.trees[t.id].element)]), Items.purse(game), game.wave, Items.maxHealth(game), game.pact?.left, game.boon?.id, game.boon?.waves, game.slots, it.trees.map(t => t.done), Items.worn(it)].join();
     if (hud !== lastHud) {
       lastHud = hud;
       $('xp').innerHTML = `${it.xp} XP${affordable(it) >= 0 ? ' <i>(E to upgrade)</i>' : ''}`;
-      $('leaves').textContent = leavesText(game.leaves);
+      $('leaves').textContent = leavesText(Items.purse(game));
       $('wave').innerHTML = game.yard ? 'Training yard' : game.run ? `${'♥'.repeat(game.run.lives)}<s>${'♥'.repeat(Math.max(0, (game.run.coop ? game.run.most : DATA.run.lives) - game.run.lives))}</s> floor ${game.wave}${game.run.coop ? ` of ${game.run.floors}` : ''}` : `<i>${game.arena ? DATA.bosses[game.arena].name : `${DATA.areas[game.area].name.replace('The ', '')}, `}</i>${game.arena ? '' : `wave ${game.wave}`}`;
       $('count').textContent = Items.worn(it) ? 'Worn out' : k.ammo ? `${k.unit} ${Rules.ammo(game, it)}/${Rules.ammoMax(game, it)}` : k.tempo ? `${k.tempo.unit} ${p.tempo}/${Rules.tempoMax(it)}` : it.trees.some(t => t.id === 'stormcaller' && t.done) ? `Hit ${it.hits % 10}/10` : '';
       const deal = (id, n, text) => `<span title="${text}"><img src="${Art.badge(id).toDataURL()}" alt="${text}">${n}</span>`;
       $('deals').innerHTML = (game.pact ? deal('charge', game.pact.left, `The Red Bargain: ${game.pact.left} hard waves to go`) : '') + (game.boon ? (b => deal(b.badge, game.boon.waves, `${b.name}: ${b.text}. Waves left: ${game.boon.waves}`))(DATA.boons[game.boon.id]) : '');
-      $('bar').innerHTML = game.slots.map((id, i) => { const o = Items.find(game, id); return `<button data-slot="${i}" class="${i === game.held ? 'on' : ''}${o && !Items.isWeapon(o) ? ' magic' : ''}" ${o ? `style="--r:${tint(o)}" aria-label="Slot ${i + 1}: ${Items.label(o)}, ${o.trees.map(t => DATA.trees[t.id].name).join(', ')}"` : `disabled aria-label="Slot ${i + 1}: empty"`}>${o ? `${Items.isWeapon(o) ? '' : '<i></i>'}<img src="${iconUrl(o)}" alt="">${symbols(o)}` : ''}<small>${i + 1}</small></button>`; }).join('');
+      $('bar').innerHTML = game.slots.map((id, i) => { const o = Items.find(game, id); return `<button data-slot="${i}" class="${i === game.held ? 'on' : ''}${o && !Items.isWeapon(o) ? ' magic' : ''}" ${o ? `style="--r:${tint(o)}" aria-label="Slot ${i + 1}: ${Items.label(o)}, ${o.trees.map(t => DATA.trees[t.id].name).join(', ')}"` : `disabled aria-label="Slot ${i + 1}: empty"`}>${o ? `${Items.isWeapon(o) ? '' : '<i></i>'}<img src="${iconUrl(o)}" alt="">${symbols(o)}${o.loan ? `<q class="loanTag">${o.loan}</q>` : ''}` : ''}<small>${i + 1}</small></button>`; }).join('');
     }
     refreshBars();
-    const ui = JSON.stringify([game.items, game.slots, game.armour, game.look, game.event, game.held, game.leaves, game.blessings, chosen, sure, game.custom, game.area, game.arena, game.stars, game.run && [game.run.lives, game.run.choose, game.run.over], game.wave, game.progress]);
+    const ui = JSON.stringify([game.items, game.slots, game.armour, game.look, game.event, game.held, Items.purse(game), game.blessings, game.boosts, game.restock, inCoop() && [fighting(), !!coop.end, coop.end?.times, !!coop.end?.got], chosen, sure, game.custom, game.area, game.arena, game.stars, game.run && [game.run.lives, game.run.choose, game.run.over], game.wave, game.progress]);
     if (ui === lastUi) return;
     lastUi = ui;
     if (game.yard) { drawYard(); return; }
@@ -1480,8 +1614,9 @@
     $('bagCount').textContent = `${bag.length} of ${DATA.loot.bag}`;
     const locked = DATA.slots.more[game.slots.length - DATA.slots.start], runSlot = DATA.run.slots[game.slots.length - DATA.slots.start];
     $('nextSlot').textContent = game.run?.coop === 'gear' ? '' : game.run ? (runSlot ? `Slot ${game.slots.length + 1} opens on floor ${runSlot}.` : '') : locked ? `Slot ${game.slots.length + 1} opens at wave ${locked.wave} in ${DATA.areas[locked.area].name}.` : '';
-    $('purse').textContent = leavesText(game.leaves);
-    drawShop();
+    $('purse').textContent = leavesText(Items.purse(game));
+    drawShop(); drawTrial();
+    $('visit').textContent = inCoop() ? 'Spend trial leaves' : 'Spend leaves at Yggdrasil';
     for (const id of ['areas', 'maker', 'treeBtn', 'reset', 'learnBtn']) if ($(id)) $(id).hidden = !!game.run;
     if (!game.run) $('areaList').innerHTML = areasHtml();
     $('challenge').innerHTML = runHtml();
@@ -1740,15 +1875,20 @@
     const v = DATA.events[game.event.id], done = game.event.result, look = o => o.item ? iconUrl(o.item) : Art.badge(o.badge).toDataURL();
     const top = `<img class="face" src="${faceUrl(game.event.id)}" alt=""><h2>${v.name}</h2>`;
     if (done) return `${top}<div class="outcome" style="--r:${done.item ? tint(done.item) : 'var(--edge)'}">${done.item ? `<img src="${iconUrl(done.item)}" alt="">` : ''}<p>${done.text}</p></div><div class="acts"><button data-leave="1">Carry on</button></div>`;
-    return `${top}<p class="tell">${v.text}</p><p class="ask">${v.ask}.</p><div class="picks many">${Events.options(game).map((o, i) => `<button data-pick="${i}" style="--r:${o.item ? tint(o.item) : o.tint || '#a9e36b'}" ${o.can ? '' : 'disabled'}>${i < 9 ? `<kbd>${i + 1}</kbd>` : ''}<img src="${look(o)}" alt=""><b>${o.name}</b><span>${o.text}.</span>${o.cost ? `<em>${leavesText(o.cost)}, and you have ${game.leaves}</em>` : ''}</button>`).join('')}</div><div class="acts"><button data-leave="1">No, thank you</button></div>`;
+    return `${top}<p class="tell">${v.text}</p><p class="ask">${v.ask}.</p><div class="picks many">${Events.options(game).map((o, i) => `<button data-pick="${i}" style="--r:${o.item ? tint(o.item) : o.tint || '#a9e36b'}" ${o.can ? '' : 'disabled'}>${i < 9 ? `<kbd>${i + 1}</kbd>` : ''}<img src="${look(o)}" alt=""><b>${o.name}</b><span>${o.text}.</span>${o.cost ? `<em>${leavesText(o.cost)}, and you have ${Items.purse(game)}</em>` : ''}</button>`).join('')}</div><div class="acts"><button data-leave="1">No, thank you</button></div>`;
   }
   const safe = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
   // The last screen of a co-op dungeon
   function teamEnd() {
-    const r = game.run, got = coop.kept, it = got?.prize;
-    const found = got && (got.items.length || got.leaves) ? `<p>You also brought home ${[got.items.length && `${got.items.length} ${got.items.length === 1 ? 'item' : 'items'}`, got.leaves && leavesText(got.leaves)].filter(Boolean).join(' and ')}${got.lost ? `. Your bag was full, so ${got.lost} more became leaves` : ''}.</p>` : '';
+    const r = game.run, got = coop.kept, end = coop.end, it = end?.got;
+    const found = got && (got.items.length || got.lost) ? `<p>You ${r.won ? 'also ' : ''}brought home ${got.items.length} ${got.items.length === 1 ? 'item' : 'items'}${got.lost ? `. Your bag was full, so ${got.lost} more became leaves` : ''}.</p>` : '';
+    if (r.won && end && !it) {
+      const cost = Trial.rerollCost(end.times), main = Rules.create(readStore(), 1), has = t => main.items.some(i => i.type === t);
+      return `<h2>You did it together. Choose one</h2><div class="picks five">${end.offers.map((o, i) => { const own = Items.signature(o), k = Items.type(o), set = DATA.sets[k.set]; return `<button data-prize="${i}" style="--r:${tint(o)}"><kbd>${i + 1}</kbd><img src="${iconUrl(o)}" alt=""><b>${Items.label(o)}</b><em>${set.name} ${k.cls}, level ${o.level}${has(o.type) ? ', and you have one' : ''}</em><span>${own ? `${own.name}: ${own.text}` : k.text}.</span></button>`; }).join('')}</div>
+        <div class="acts"><button data-again="1" ${end.trial < cost ? 'disabled' : ''}>Show me five others for ${leavesText(cost)}</button></div><p>You have ${leavesText(end.trial)} left. They crumble when you leave.</p>`;
+    }
     return `<h2>${r.won ? 'You did it together' : `The team fell on floor ${game.wave}`}</h2><p>${friends().map(m => `<b>${safe(m.name)}</b> beat ${m.kills}`).join(', ')}${r.won ? `, in ${clock(r.time)}` : ''}.</p>
-      ${r.won && it ? `<div class="outcome" style="--r:${tint(it)}"><img src="${iconUrl(it)}" alt=""><b>${Items.label(it)}</b><p>Level ${it.level}${it.floors ? `, with ${Math.round(Items.shine(it.floors) * 100)}% higher stats for finishing ${it.floors} floors` : ''}. ${Items.type(it).text}</p></div>` : r.won ? '<p>Fetching your prize…</p>' : `<p>Finish floor ${r.floors} to win an Aura item each.</p>`}${found}<div class="acts"><button data-team="again">Back to the room</button><button data-team="quit">Leave the team</button></div>`;
+      ${r.won && it ? `<div class="outcome" style="--r:${tint(it)}"><img src="${iconUrl(it)}" alt=""><b>${Items.label(it)}</b><p>Level ${it.level}${it.floors ? `, with ${Math.round(Items.shine(it.floors) * 100)}% higher stats for finishing ${it.floors} floors` : ''}. ${Items.type(it).text}</p></div>` : r.won ? '<p>Fetching your rewards…</p>' : `<p>Finish floor ${r.floors} to choose a reward each.</p>`}${found}<div class="acts"><button data-team="again">Back to the room</button><button data-team="quit">Leave the team</button></div>`;
   }
   function showChoices() {
     const r = game.run, box = $('choices'), was = box.hidden;
@@ -1765,12 +1905,14 @@
     }
     const next = Items.stage(game.wave, game);
     box.innerHTML = `<h2>Floor ${game.wave - 1} cleared. Pick one</h2><div class="picks">${Items.offers(game).map((o, i) => {
-      if (o.perk) return `<button data-pick="${i}" style="--r:#a9e36b"><kbd>${i + 1}</kbd><img src="${Art.badge(DATA.run.perks[o.perk].badge).toDataURL()}" alt=""><b>${DATA.run.perks[o.perk].name}</b><span>${DATA.run.perks[o.perk].text}</span></button>`;
+      if (o.perk) return `<button data-pick="${i}" style="--r:#a9e36b"><kbd>${i + 1}</kbd><img src="${Art.badge(DATA.run.perks[o.perk].badge).toDataURL()}" alt=""><b>${DATA.run.perks[o.perk].name}</b><span>${o.perk === 'leaves' && r.coop ? `${DATA.trial.windfall} trial leaves to spend in this dungeon` : DATA.run.perks[o.perk].text}</span></button>`;
       const k = Items.type(o.item), own = Items.signature(o.item);
       return `<button data-pick="${i}" style="--r:${tint(o.item)}"><kbd>${i + 1}</kbd><img src="${iconUrl(o.item)}" alt=""><b>${Items.label(o.item)}</b><em>Level ${o.item.level}, ${o.item.trees.map(t => DATA.trees[t.id].name).join(', ')}</em><span>${own ? `${own.name}: ${own.text}` : k.text}</span></button>`;
     }).join('')}</div><p>Next: ${next.boss ? DATA.bosses[next.boss].name : DATA.areas[next.area].name}</p>`;
   }
+  function takePrize(n) { if (tooSoon() || !coop.pickPrize(n)) return; SOUND.pactWon(); shownAt = performance.now(); lastUi = ''; refresh(); }
   function choose(n) {
+    if (coop.end && !coop.end.got) { takePrize(n); return; }
     if (tooSoon()) return;
     if (game.event) {
       if (Events.pick(game, n)) { SOUND.buy(); writeStore(); refresh(); $('choices').querySelector('[data-leave]')?.focus(); }
@@ -1782,6 +1924,8 @@
   $('choices').addEventListener('click', e => {
     const b = e.target.closest('button');
     if (!b) return;
+    if (b.dataset.prize) { takePrize(+b.dataset.prize); return; }
+    if (b.dataset.again) { if (!tooSoon() && coop.rerollPrizes()) { shownAt = performance.now(); SOUND.slot({}); lastUi = ''; refresh(); } return; }
     if (b.dataset.team) { if (tooSoon()) return; coop[b.dataset.team](); return; }
     if (b.dataset.leave) { if (tooSoon()) return; Events.leave(game); writeStore(); refresh(); start(); return; }
     if (b.dataset.pick) { choose(+b.dataset.pick); return; }
@@ -1946,7 +2090,7 @@
   }
   function pageHtml(t) {
     const k = DATA.types[t], name = cap(k.name), drops = Object.entries(DATA.mobs).filter(([, m]) => m.gear[t]).map(([id, m]) => [COMMON.includes(id) && !met(id, 0) ? 'something you haven’t met' : m.name, m.gear[t] / Object.values(m.gear).reduce((a, b) => a + b)]).sort((a, b) => b[1] - a[1]).slice(0, 3);
-    const from = [...new Set(drops.map(d => d[0]))].sort((a, b) => /^some/.test(a) - /^some/.test(b)), where = k.aura ? '<p><b>Won</b> by finishing a dungeon with friends.</p>' : `<p><b>Dropped most by</b> ${from.length > 1 ? `${from.slice(0, -1).join(', ')} and ${from.at(-1)}` : from[0]}. Leaf caches can hold one too.</p>`;
+    const from = [...new Set(drops.map(d => d[0]))].sort((a, b) => /^some/.test(a) - /^some/.test(b)), where = k.aura ? '<p><b>Won</b> by finishing a dungeon with friends, where you choose one of five rewards.</p>' : `<p><b>Dropped most by</b> ${from.length > 1 ? `${from.slice(0, -1).join(', ')} and ${from.at(-1)}` : from[0]}. Leaf caches can hold one too.</p>`;
     if (!owned(t)) return `<div class="mobTop"><img src="${plainIcon(t)}" alt="" class="unmet"><div><h3>Not found yet</h3><p class="soft">Find one to fill in this page.</p></div></div>${where}`;
     const level = Items.held(away || game).level, trees = knownTrees(t), powers = knownPowers(t), all = powersOf(t);
     return `<div class="mobTop"><img src="${plainIcon(t)}" alt=""><div><h3>${name}</h3><p class="soft">${DATA.tales.items[t]}</p></div></div>
@@ -1954,7 +2098,7 @@
       <dl>${factsOf(t).map(([a, b]) => `<div><dt>${a}</dt><dd>${b}</dd></div>`).join('')}</dl>
       <div class="acts"><button data-try="${t}">Try it in the training yard</button></div>
       <h4>Tiers at level ${level}</h4><table><thead><tr><th>Tier</th><th>Gear score</th><th>Open tree slots</th><th>Quirks</th></tr></thead><tbody>${DATA.rarities.map((r, i) => `<tr><td style="color:${r.colour}">${r.name}</td><td>${Items.score({ level, rarity: i })}</td><td>${r.trees}</td><td>${r.quirks || 'None'}${i === 4 ? ', plus a power' : ''}</td></tr>`).join('')}</tbody></table>
-      <p><b>Possible quirks</b> ${k.quirks.map(q => `${DATA.quirks[q].name} (${DATA.quirks[q].text.toLowerCase()})`).join(', ')}.</p>${where}${k.aura ? `<h4>${DATA.aura.branches[t].about} branch</h4><div class="aura"><p>Each step opens when you use that many Aura items at once, or more of them between you when you play with friends.</p><ul>${stepsHtml(DATA.aura.branches[t], Items.inUse(game, game.items.find(o => o.type === t && Items.inUse(game, o.id))?.id) ? Items.auraStep(game) : 0, at => at)}</ul></div>` : ''}
+      <p><b>Possible quirks</b> ${k.quirks.map(q => `${DATA.quirks[q].name} (${DATA.quirks[q].text.toLowerCase()})`).join(', ')}.</p>${where}${k.aura ? `<h4>${DATA.aura.branches[t].about} branch</h4><div class="aura ${k.set}"><p>${DATA.sets[k.set].text}. Each step opens when you use that many ${DATA.sets[k.set].name} items at once.</p><ul>${stepsHtml(DATA.aura.branches[t], Items.inUse(game, game.items.find(o => o.type === t && Items.inUse(game, o.id))?.id) ? Items.auraStep(game, k.set) : 0, at => at)}</ul></div>` : ''}
       <h4>Ethereal powers <small>${powers.length} of ${all.length} found</small></h4>
       <ul class="powers">${all.map(id => {
         const it = ethereal(t, id), p = Items.powerOf(it);
@@ -2105,7 +2249,7 @@
   $('mobBtn').addEventListener('click', openGallery);
 
   // What happens to a friend: you see it, but it doesn't shake your screen or tell you things that are only theirs.
-  const THEIRS = new Set(['tired', 'empty', 'noMana', 'noTarget', 'pickup', 'full', 'worn', 'slot', 'leaf', 'lastLeaf', 'loot', 'swap', 'buy', 'opened', 'draw']), QUIET = new Set([...THEIRS, 'swing', 'shoot', 'dash', 'note', 'hit', 'cast', 'primed', 'eat', 'hurt', 'clang', 'puff', 'sizzle', 'venom', 'damage', 'crit', 'bounce', 'aurora']);
+  const THEIRS = new Set(['tired', 'empty', 'noMana', 'noTarget', 'pickup', 'full', 'worn', 'slot', 'leaf', 'lastLeaf', 'loot', 'swap', 'buy', 'opened', 'draw', 'returned']), QUIET = new Set([...THEIRS, 'swing', 'shoot', 'dash', 'note', 'hit', 'cast', 'primed', 'eat', 'hurt', 'clang', 'puff', 'sizzle', 'venom', 'damage', 'crit', 'bounce', 'aurora']);
   function aside(e) {
     if (THEIRS.has(e.type)) return;
     const was = shake;
@@ -2294,6 +2438,8 @@
       return got;
     }
   });
+  // A reward from last time that nobody got to choose
+  { const late = coop.rescue(); if (late) { swapTo(Rules.create(readStore(), Date.now() >>> 0)); banner(Items.label(late), 'The page closed before you chose a reward, so here’s the best one'); note1.life = 6; } }
   $('teamBtn').addEventListener('click', () => { if (running) pause(); if (game.run && !coop.playing) use(mainGame()); coop.open(); });
 
   // ---------- Loop ----------
@@ -2313,6 +2459,7 @@
     if (titled && (running || coop.playing || game.yard)) leaveTitle();
     if (titled) title(now / 1000); else draw(now / 1000, running ? dt : 0.001);
     refresh();
+    if ($('trial').open) drawGrove(now / 1000);
     if (!running && !game.yard && !coop.playing) { drawGallery(); drawAlmanac(); drawMirror(now / 1000); drawGrove(now / 1000); }
     requestAnimationFrame(frame);
   }

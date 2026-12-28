@@ -2,10 +2,10 @@
 // The leader's device runs the whole fight. Everyone else sends what they press and draws what comes back.
 // Devices talk to each other directly. A public PeerJS server only introduces them. Loads before main.js, which hands over what this needs.
 globalThis.CoopRoom = ({ $, now, use, banner, start, stop, mainSave, bankInto, myName, iconUrl, sound, moved, press }) => {
-  const VERSION = 2, PREFIX = 'riftvale-coop-', LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789', SAY = 1 / 20, HEAR = 1 / 30, LOST = 20000;
+  const VERSION = 3, PENDING = 'pixelrifts-prize', PREFIX = 'riftvale-coop-', LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789', SAY = 1 / 20, HEAR = 1 / 30, LOST = 20000;
   const SECURE = globalThis.isSecureContext !== false && globalThis.top === globalThis.self && 'RTCPeerConnection' in globalThis;
   let peer = null, room = null, note = '', busy = false, home = null;
-  // room: { code, lead, seat, mode, players: [{ seat, name, look, level, here }], links: Map(seat → link), team, mirror, playing, haul, banked }
+  // room: { code, lead, seat, mode, players: [{ seat, name, look, level, here }], links: Map(seat → link), team, mirror, playing, haul, banked, end }. end: { offers, trial, times, won } is the choice of reward, made on your own device
   const escape = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
   const newCode = () => Array.from(crypto.getRandomValues(new Uint8Array(5)), n => LETTERS[n % LETTERS.length]).join('');
   const cleanCode = text => String(text || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 5);
@@ -44,9 +44,11 @@ globalThis.CoopRoom = ({ $, now, use, banner, start, stop, mainSave, bankInto, m
   const me = () => ({ v: VERSION, name: myName(), save: mainSave() });
   function player(seat, hello) {
     const g = Rules.create(Rules.readSave(hello.save), 1);
-    return { seat, name: Rules.cleanName(hello.name).trim() || `Player ${seat + 1}`, look: g.look, level: Math.max(...Items.equipped(g).map(i => i.level)), aura: Items.auraPieces(g), save: hello.save };
+    return { seat, name: Rules.cleanName(hello.name).trim() || `Player ${seat + 1}`, look: g.look, level: Math.max(...Items.equipped(g).map(i => i.level)), sets: pieces(g), save: hello.save };
   }
-  const shown = p => ({ seat: p.seat, name: p.name, look: p.look, level: p.level, aura: p.aura });
+  const pieces = g => Object.fromEntries(Object.keys(DATA.sets).map(s => [s, Items.auraStep(g, s)]));
+  const setsText = sets => Object.keys(DATA.sets).filter(s => sets?.[s]).map(s => `, ${sets[s]} ${DATA.sets[s].name}`).join('');
+  const shown = p => ({ seat: p.seat, name: p.name, look: p.look, level: p.level, sets: p.sets });
   const tell = m => { for (const l of room.links.values()) l.send(m); };
   const tellRoom = () => { tell({ t: 'room', players: room.players.map(shown), mode: room.mode, floors: room.floors }); draw(); };
 
@@ -105,19 +107,18 @@ globalThis.CoopRoom = ({ $, now, use, banner, start, stop, mainSave, bankInto, m
     const team = Party.start(players, { mode: room.mode, seed, floors: room.floors });
     // Seats have gaps when somebody left the room, so number the team the same way as the links.
     team.forEach((m, i) => { m.seat = players[i].seat; });
-    Object.assign(room, { playing: true, team, owed: 0, wait: 0, banked: false, choosing: false });
+    Object.assign(room, { playing: true, team, owed: 0, wait: 0, banked: false, end: null });
     for (const l of room.links.values()) Object.assign(l, { packer: Sync.packer(), sent: null, queue: [], input: null, at: performance.now() });
     tell({ t: 'go', mode: room.mode });
     enter(team[0]);
   }
   // Things other players do in their bags, carried out here. Only these, and only on their own gear.
-  const ACTS = new Set(['equip', 'unequip', 'swap', 'keep', 'choose', 'buy', 'reroll', 'openTree', 'repair', 'levelUp', 'ascend', 'reforge', 'breakDown', 'bless']);
+  const ACTS = new Set(['equip', 'unequip', 'swap', 'keep', 'choose', 'buy', 'reroll', 'openTree', 'repair', 'levelUp', 'ascend', 'reforge', 'breakDown', 'gift', 'borrow', 'restock', 'browse']);
   const AT_HOME = new Set(['buy', 'reroll', 'openTree', 'repair', 'levelUp', 'ascend', 'reforge', 'breakDown', 'clearOut', 'bless', 'openCache']);
   function obey(seat, { name, args }) {
     const g = room.team.find(m => m.seat === seat);
     if (!g || !ACTS.has(name) || !Array.isArray(args) || args.length > 4 || !args.every(a => a === null || Number.isFinite(a) || typeof a === 'string' && a.length < 24)) return;
     if (g.run.coop === 'gear' && AT_HOME.has(name)) return;
-    if (name === 'bless' && !Object.hasOwn(DATA.blessings, args[0])) return;
     if (name === 'unequip' && !(Number.isInteger(args[0]) || Object.hasOwn(DATA.parts, args[0]))) return;
     const rand = () => Rules.random(g);
     if (name === 'swap') Rules.swap(g, args[0]); else own[name](g, ...args.map(a => a === null ? rand : a), rand);
@@ -146,8 +147,8 @@ globalThis.CoopRoom = ({ $, now, use, banner, start, stop, mainSave, bankInto, m
     busy = false; draw();
   }
   function listen(m) {
-    if (m.t === 'room') { room.players = (Array.isArray(m.players) ? m.players : []).slice(0, 4).map(p => ({ seat: Items.num(p.seat, 3), name: Rules.cleanName(p.name), look: p.look && typeof p.look === 'object' ? p.look : {}, level: Items.num(p.level, 999), aura: Items.num(p.aura, 9) })); room.mode = m.mode === 'rogue' ? 'rogue' : 'gear'; room.floors = Party.cleanFloors(m.floors); draw(); }
-    if (m.t === 'go') { Object.assign(room, { mirror: Sync.mirror(room.seat), haul: null, banked: false, moves: [], seq: 0, wait: 0, heard: performance.now(), playing: true, entered: false }); }
+    if (m.t === 'room') { room.players = (Array.isArray(m.players) ? m.players : []).slice(0, 4).map(p => ({ seat: Items.num(p.seat, 3), name: Rules.cleanName(p.name), look: p.look && typeof p.look === 'object' ? p.look : {}, level: Items.num(p.level, 999), sets: Object.fromEntries(Object.keys(DATA.sets).map(s => [s, Items.num(p.sets?.[s], 11)])) })); room.mode = m.mode === 'rogue' ? 'rogue' : 'gear'; room.floors = Party.cleanFloors(m.floors); draw(); }
+    if (m.t === 'go') { settlePrize(); Object.assign(room, { mirror: Sync.mirror(room.seat), haul: null, end: null, banked: false, moves: [], seq: 0, wait: 0, heard: performance.now(), playing: true, entered: false }); }
     if (m.t === 'now' && room.playing && room.mirror) {
       const at = performance.now(), mine = room.game?.player, was = mine && { x: mine.x, y: mine.y };
       let g;
@@ -176,7 +177,7 @@ globalThis.CoopRoom = ({ $, now, use, banner, start, stop, mainSave, bankInto, m
   function lost(why) {
     if (!room) return;
     const playing = room.playing;
-    if (playing) takeHome();
+    if (playing) { takeHome(); settlePrize(); }
     const kept = room.kept;
     close();
     note = why;
@@ -199,7 +200,7 @@ globalThis.CoopRoom = ({ $, now, use, banner, start, stop, mainSave, bankInto, m
       return true;
     };
   };
-  for (const name of new Set([...ACTS, ...AT_HOME])) if (name !== 'swap') wrap(Items, name);
+  for (const name of new Set([...ACTS, ...AT_HOME])) if (name !== 'swap') wrap(name in Trial ? Trial : Items, name);
   wrap(Rules, 'swap');
 
   function enter(g) { home = null; use(g); $('room').close(); start(); banner(DATA.coop.modes[g.run.coop].name, `${g.run.floors} floors, and a boss at the end. Stay close!`); }
@@ -231,6 +232,34 @@ globalThis.CoopRoom = ({ $, now, use, banner, start, stop, mainSave, bankInto, m
     if (!room || room.banked || !room.haul) return;
     room.banked = true;
     room.kept = bankInto(room.haul);
+    const offers = (Array.isArray(room.haul.prizes) ? room.haul.prizes : []).slice(0, 5).map(raw => Items.readItem(raw, 0)).filter(it => it && Items.type(it).aura);
+    if (offers.length) { room.end = { offers, trial: Items.num(room.haul.trial, 1e5), times: 0, got: null }; hold(); }
+  }
+  // Choosing a reward happens on your own device, so nobody has to wait for anybody and nothing is lost if the leader goes.
+  // Until you've chosen, the rewards are written down, in case the page closes.
+  const hold = () => { try { if (room?.end && !room.end.got) localStorage.setItem(PENDING, JSON.stringify(room.end.offers)); else localStorage.removeItem(PENDING); } catch {} };
+  const mine = () => Rules.create(Rules.readSave(mainSave()), 1);
+  function pickPrize(n) {
+    const end = room?.end, it = end && !end.got && end.offers[n];
+    if (!it) return false;
+    end.got = bankInto({ prize: it }).prize; hold();
+    return true;
+  }
+  function rerollPrizes() {
+    const end = room?.end, cost = end && Trial.rerollCost(end.times);
+    if (!end || end.got || end.trial < cost) return false;
+    end.trial -= cost; end.times++;
+    end.offers = Items.prizes(mine(), Math.random, room.floors); hold();
+    return true;
+  }
+  // Somebody who leaves without choosing gets the best of the five.
+  function settlePrize() { const end = room?.end; if (end && !end.got) pickPrize(end.offers.indexOf(Items.bestPrize(mine(), end.offers))); }
+  // The page closed last time before a reward was chosen
+  function rescue() {
+    let list = null;
+    try { list = JSON.parse(localStorage.getItem(PENDING)); localStorage.removeItem(PENDING); } catch {}
+    const offers = (Array.isArray(list) ? list : []).slice(0, 5).map(raw => Items.readItem(raw, 0)).filter(it => it && Items.type(it).aura);
+    return offers.length ? bankInto({ prize: Items.bestPrize(mine(), offers) }).prize : null;
   }
 
   // Called for every frame of a co-op fight, with a way to read the controls
@@ -288,6 +317,7 @@ globalThis.CoopRoom = ({ $, now, use, banner, start, stop, mainSave, bankInto, m
   // Back to the room together, with everything you won in your save
   function again() {
     if (!room) { leaveFight(); return; }
+    settlePrize();
     room.playing = false; room.game = room.team = room.mirror = null;
     leaveFight();
     if (room.lead) { room.players[0] = player(0, me()); tellRoom(); } else room.link.send({ t: 'save', ...me() });
@@ -302,7 +332,7 @@ globalThis.CoopRoom = ({ $, now, use, banner, start, stop, mainSave, bankInto, m
   function quit() {
     if (!room) return;
     const playing = room.playing;
-    if (playing) { if (room.lead) { if (!room.banked) hauls(true); } else takeHome(); }
+    if (playing) { if (room.lead) { if (!room.banked) hauls(true); } else takeHome(); settlePrize(); }
     close();
     if (playing) leaveFight();
     draw();
@@ -311,7 +341,7 @@ globalThis.CoopRoom = ({ $, now, use, banner, start, stop, mainSave, bankInto, m
   // ---------- The room ----------
   const face = look => Art.hero('down', 0, false, { ...DATA.look, ...look }).toDataURL();
   // What a run of this length gives
-  const promise = n => `Everyone wins a mythic or ethereal Aura item${n > DATA.coop.least ? ` with <b>${Math.round(Items.shine(n) * 100)}% higher stats</b>` : ''}. The chance of an ethereal is ${Math.round(Items.auraLuck(n) * 100)}%. You share ${DATA.coop.livesFor(n)} lives.${n > DATA.coop.least ? '' : ' Longer runs win stronger items.'}`;
+  const promise = n => `Everyone chooses one of five mythic or ethereal pieces from the Aura, Angelic and Demonic sets${n > DATA.coop.least ? `, with <b>${Math.round(Items.shine(n) * 100)}% higher stats</b>` : ''}. The chance of an ethereal is ${Math.round(Items.auraLuck(n) * 100)}%. You share ${DATA.coop.livesFor(n)} lives.${n > DATA.coop.least ? '' : ' Longer runs win stronger items.'}`;
   const lengthHtml = () => `<div class="floors"><div><b id="floorsName">How many floors</b>${room.lead && !room.playing ? `<span class="count"><button data-floors="-5" aria-label="Five fewer floors">−</button><input id="floors" type="number" inputmode="numeric" min="${DATA.coop.least}" max="${DATA.coop.longest}" value="${room.floors}" aria-labelledby="floorsName"><button data-floors="5" aria-label="Five more floors">+</button></span>` : `<span class="count"><b>${room.floors}</b></span>`}</div><p id="promise">${promise(room.floors)}</p></div>`;
   function setFloors(n) { room.floors = Party.cleanFloors(n); tell({ t: 'room', players: room.players.map(shown), mode: room.mode, floors: room.floors }); $('promise').innerHTML = promise(room.floors); }
   function draw() {
@@ -325,14 +355,14 @@ globalThis.CoopRoom = ({ $, now, use, banner, start, stop, mainSave, bankInto, m
   function paintRoom(box) {
     const said = note ? `<p role="status" class="say">${escape(note)}</p>` : '';
     if (!room) {
-      box.innerHTML = `<h2>Play with friends</h2><p>Up to four of you fight the same waves on your own devices. Whoever leads picks how many floors, and finishing them wins everyone an <b>Aura item</b>, which you can’t get any other way.</p>${SECURE ? '' : '<p class="say">This page can’t connect to friends. Open the game on its own website.</p>'}
+      box.innerHTML = `<h2>Play with friends</h2><p>Up to four of you fight the same waves on your own devices. Whoever leads picks how many floors, and finishing them lets everyone choose a piece of <b>Aura, Angelic or Demonic gear</b>, which you can’t get any other way.</p>${SECURE ? '' : '<p class="say">This page can’t connect to friends. Open the game on its own website.</p>'}
         <div class="doors"><div><h3>Lead a team</h3><p>Open a room and share its code.</p><button data-room="host" ${busy || !SECURE ? 'disabled' : ''}>Open a room</button></div><div><h3>Join a friend</h3><label>Their room code<input id="roomCode" maxlength="5" autocomplete="off" autocapitalize="characters" spellcheck="false" value="${typed}"></label><button data-room="join" ${busy || !SECURE ? 'disabled' : ''}>Join</button></div></div>${said}<div class="acts"><button data-room="shut">Close</button></div>${myName() ? '' : '<p class="soft">You haven’t picked a username yet. There’s a box for it under Your looks.</p>'}`;
       return;
     }
     const seats = Array.from({ length: DATA.coop.most }, (_, i) => room.players[i]);
     const modes = Object.entries(DATA.coop.modes).map(([id, m]) => `<button data-mode="${id}" class="${room.mode === id ? 'on' : ''}" aria-pressed="${room.mode === id}" ${room.lead && !room.playing ? '' : 'disabled'}><b>${m.name}</b><span>${m.text}</span></button>`).join('');
     box.innerHTML = `<div class="code"><div><h2>Room <b>${room.code}</b></h2><p>${room.lead ? 'Friends press “Play with friends” and type this code' : 'You’re in. The leader starts the fight'}</p></div>${room.lead ? '<button data-room="copy">Copy invite</button>' : ''}</div>
-      <ul class="seats">${seats.map(p => p ? `<li class="${p.seat === room.seat ? 'me' : ''}"><img src="${face(p.look)}" alt=""><b>${escape(p.name)}</b><span>${p.seat === 0 ? 'Leader' : p.seat === room.seat ? 'You' : 'Ready'}, gear level ${p.level}${p.aura ? `, ${p.aura} Aura` : ''}</span></li>` : '<li class="free"><span>Waiting for a friend</span></li>').join('')}</ul>
+      <ul class="seats">${seats.map(p => p ? `<li class="${p.seat === room.seat ? 'me' : ''}"><img src="${face(p.look)}" alt=""><b>${escape(p.name)}</b><span>${p.seat === 0 ? 'Leader' : p.seat === room.seat ? 'You' : 'Ready'}, gear level ${p.level}${setsText(p.sets)}</span></li>` : '<li class="free"><span>Waiting for a friend</span></li>').join('')}</ul>
       <div class="modes" role="group" aria-label="What to bring">${modes}</div>${lengthHtml()}${said}
       <div class="acts">${room.lead ? `<button data-room="go" ${room.playing ? 'disabled' : ''}>${room.players.length > 1 ? 'Set off' : 'Set off alone'}</button>` : ''}<button data-room="quit">${room.playing ? 'Leave the fight' : 'Leave the room'}</button>${room.playing ? '<button data-room="shut">Back to the fight</button>' : ''}</div>`;
   }
@@ -356,5 +386,5 @@ globalThis.CoopRoom = ({ $, now, use, banner, start, stop, mainSave, bankInto, m
   setInterval(() => { if (room?.lead && !room.playing) { tell({ t: 'wait' }); const at = performance.now(); for (const [seat, l] of [...room.links]) if (!l.conn.open && at - l.at > LOST) goodbye(seat); } }, 4000);
   if (typed && SECURE) setTimeout(open, 300);
 
-  return { open, frame, again, quit, get playing() { return !!room?.playing; }, get room() { return room; }, get kept() { return room?.kept; }, get lead() { return !!room?.lead; } };
+  return { pickPrize, rerollPrizes, rescue, get end() { return room?.end; }, open, frame, again, quit, get playing() { return !!room?.playing; }, get room() { return room; }, get kept() { return room?.kept; }, get lead() { return !!room?.lead; } };
 };

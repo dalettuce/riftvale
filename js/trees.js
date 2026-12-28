@@ -582,7 +582,7 @@
 // ---------- The tree maker ----------
 // Everything a homemade tree may use, with the label, limits and starting value of each number.
 globalThis.TreeMaker = (() => {
-  const ELEMENTS = ['Thunder', 'Wave', 'Earth', 'Metal', 'Nature', 'Gust', 'Frost', 'Flame', 'Plasma', 'Mind', 'Void', 'Venom'];
+  const ELEMENTS = ['Thunder', 'Wave', 'Earth', 'Metal', 'Nature', 'Gust', 'Frost', 'Flame', 'Plasma', 'Mind', 'Void', 'Venom', 'Life'];
   const STATUS = ['soaked', 'chilled', 'tangled', 'burning', 'poisoned', 'withered', 'stunned'];
   const WEAPONS = Object.keys(DATA.types).filter(t => DATA.types[t].cls === 'weapon'), RANGED = WEAPONS.filter(t => DATA.types[t].ammo), MELEE = WEAPONS.filter(t => !DATA.types[t].ammo);
   const TRIGGERS = {

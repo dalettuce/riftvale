@@ -398,7 +398,7 @@ globalThis.Art = (() => {
   // Their greys and browns are recast in the element's own dark, middle and light, so no two trees' ethereals look the same.
   const channels = h => [1, 3, 5].map(n => parseInt(h.slice(n, n + 2), 16));
   const blend = (a, b, t) => `#${channels(a).map((v, n) => Math.round(v + (channels(b)[n] - v) * t).toString(16).padStart(2, '0')).join('')}`;
-  const REGAL = { Flame: ['#7a1f1a', '#ffd23f'], Plasma: ['#5a1f7a', '#8ff5ff'], Mind: ['#8a2f63', '#fff0c2'], Void: ['#1f1440', '#ff7be0'], Venom: ['#23401f', '#c08cf5'], Thunder: ['#2a2f6e', '#ffffff'], Wave: ['#144a6e', '#ffd6c2'], Earth: ['#4a2a1f', '#ffb469'], Metal: ['#2b3245', '#f7d86c'], Nature: ['#2f4a26', '#ffb8d2'], Gust: ['#2f6e68', '#f7d86c'], Frost: ['#2b3f8a', '#ffffff'] };
+  const REGAL = { Flame: ['#7a1f1a', '#ffd23f'], Plasma: ['#5a1f7a', '#8ff5ff'], Mind: ['#8a2f63', '#fff0c2'], Void: ['#1f1440', '#ff7be0'], Venom: ['#23401f', '#c08cf5'], Thunder: ['#2a2f6e', '#ffffff'], Wave: ['#144a6e', '#ffd6c2'], Earth: ['#4a2a1f', '#ffb469'], Metal: ['#2b3245', '#f7d86c'], Nature: ['#2f4a26', '#ffb8d2'], Gust: ['#2f6e68', '#f7d86c'], Frost: ['#2b3f8a', '#ffffff'], Life: ['#7a2438', '#fff0c2'] };
   const regal = (at, element) => {
     const main = TINT[element], [dark, trim] = REGAL[element];
     return (i, j) => {
@@ -569,7 +569,7 @@ globalThis.Art = (() => {
   };
 
   // Small symbols for each element, shown under weapons in the hotbar.
-  const TINT = { Flame: '#ff8f3d', Plasma: '#ff7be0', Mind: '#ffb8d2', Void: '#c08cf5', Venom: '#b7e04a', Thunder: '#ffe45c', Wave: '#6fdfe0', Earth: '#e0a368', Metal: '#c4ccd8', Nature: '#a4e060', Gust: '#c5f5e2', Frost: '#a9c8ff', Aura: '#a8f0ff' };
+  const TINT = { Flame: '#ff8f3d', Plasma: '#ff7be0', Mind: '#ffb8d2', Void: '#c08cf5', Venom: '#b7e04a', Thunder: '#ffe45c', Wave: '#6fdfe0', Earth: '#e0a368', Metal: '#c4ccd8', Nature: '#a4e060', Gust: '#c5f5e2', Frost: '#a9c8ff', Aura: '#a8f0ff', Life: '#ff8b98', Angelic: '#ffe9a8', Demonic: '#f0405c' };
   const SYMBOLS = {
     Flame: ['...x...', '..xx...', '..xxx..', '.xxxxx.', '.xx.xx.', '.x...x.', '..xxx..'],
     Plasma: ['.x...x.', '..xxx..', '.xx.xx.', 'xx...xx', '.xx.xx.', '..xxx..', '.x...x.'],
@@ -583,16 +583,24 @@ globalThis.Art = (() => {
     Nature: ['....xxx', '..xxxxx', '.xxxx.x', '.xxx.xx', '.xx.xx.', '.x.xx..', 'x......'],
     Gust: ['..xxx..', '.....x.', 'xxxxx..', '.......', 'xxxxxx.', '......x', '...xxx.'],
     Frost: ['...x...', '.x.x.x.', '..xxx..', 'xxxxxxx', '..xxx..', '.x.x.x.', '...x...'],
-    Aura: ['...x...', '..xxx..', '.x.x.x.', 'xxx.xxx', '.x.x.x.', '..xxx..', '...x...']
+    Aura: ['...x...', '..xxx..', '.x.x.x.', 'xxx.xxx', '.x.x.x.', '..xxx..', '...x...'],
+    Life: ['..xxx..', '..xxx..', 'xxxxxxx', 'xxxxxxx', 'xxxxxxx', '..xxx..', '..xxx..'],
+    Angelic: ['.xxxxx.', 'x.....x', '.xxxxx.', '...x...', '..xxx..', '.xxxxx.', '..x.x..'],
+    Demonic: ['x.....x', 'xx...xx', 'xxxxxxx', 'x..x..x', 'xxxxxxx', '.xxxxx.', '.x.x.x.']
   };
-  // A little four-pointed star in the Aura colours, for the top right corner of everything in the set
-  const STAR = ['....x....', '....x....', '...xwx...', '..xwwwx..', 'xxwwwwwxx', '..xwwwx..', '...xwx...', '....x....', '....x....'];
-  function auraBadge(img) {
+  // A little picture for the top right corner of everything in a set: a star, a pair of wings under a halo, or a horned face
+  const CORNER = {
+    aura: ['....x....', '....x....', '...xwx...', '..xwwwx..', 'xxwwwwwxx', '..xwwwx..', '...xwx...', '....x....', '....x....'],
+    angelic: ['..xxxxx..', '..xxxxx..', '.........', 'x...w...x', 'xx.www.xx', 'xxxwwwxxx', '.xxwwwxx.', '..x.w.x..', '....w....'],
+    demonic: ['x.......x', 'xx.....xx', 'xxx.x.xxx', '.xxxxxxx.', '.xwwxwwx.', '.xxwxwxx.', '..xxxxx..', '..xwxwx..', '...xxx...']
+  };
+  function setBadge(img, set) {
+    const STAR = CORNER[set], shine = DATA.sets[set].shine;
     const size = Math.max(img.width, 24), out = canvas(size + 5, img.height + 5), c = out.getContext('2d'), left = size - 4;
     c.drawImage(img, 0, 5); // The star sits in a corner of its own, so it never covers the item
     const dot = (x, y, col) => { c.fillStyle = col; c.fillRect(left + x, y, 1, 1); }, on = (x, y) => (STAR[y] || '')[x] === 'x' || (STAR[y] || '')[x] === 'w';
     for (let y = 0; y < 10; y++) for (let x = -1; x < 9; x++) if (!on(x, y) && (on(x - 1, y) || on(x + 1, y) || on(x, y - 1) || on(x, y + 1))) dot(x, y, INK);
-    STAR.forEach((row, y) => [...row].forEach((ch, x) => { if (ch !== '.') dot(x, y, ch === 'w' ? '#ffffff' : ['#7ff0c8', '#7fdcff', '#b98cf5', '#ff9fdc'][Math.min(3, Math.floor((x + y) / 4.25))]); }));
+    STAR.forEach((row, y) => [...row].forEach((ch, x) => { if (ch !== '.') dot(x, y, ch === 'w' ? '#ffffff' : shine[Math.min(3, Math.floor((set === 'aura' ? x + y : y * 2) / 4.25))]); }));
     return out;
   }
   function symbol(element) {
@@ -682,6 +690,9 @@ globalThis.Art = (() => {
     unarmoured: ['#f7d86c', 'x...x...x|.x..x..x.|...xxx...|..xxwxx..|xxxwwwxxx|..xxwxx..|...xxx...|.x..x..x.|x...x...x']
   });
   Object.assign(BADGE, {
+    taunt: ['#ff6a3d', 'x.......x|xx.....xx|xxx...xxx|xxxxxxxxx|xwxxxxxwx|xxwxxxwxx|xxxxxxxxx|.xxwwwxx.|..xxxxx..'],
+    thirst: ['#ff5f86', 'xxxxxxxxx|xwwwwwwwx|xxxxxxxxx|.xxxxxxx.|..xxxxx..|....x....|....x....|...xxx...|..xxxxx..'],
+    stoneleaf: ['#b9c9cf', '......xxx|....xxxxx|..xxxxwxx|.xxxxwxx.|.xxxwxxx.|.xxwxxx..|.xwxxx...|.xxx.....|x........'],
     linked: ['#a4e060', '.xx......|x..x.....|x..x.....|.xxxx....|...xwx...|....xxxx.|.....x..x|.....x..x|......xx.'],
     veil: ['#d9a3ff', '...xxx...|..xxxxx..|.xxxxxxx.|.xwxxxwx.|.xwxxxwx.|.xxxxxxx.|.xxxxxxx.|.xxxxxxx.|.x.x.x.x.'],
     focus: ['#ffb469', 'x...x...x|.x..x..x.|.........|..xxxxx..|xx.xwx.xx|..xxxxx..|.........|.x..x..x.|x...x...x']
@@ -732,5 +743,5 @@ globalThis.Art = (() => {
     return cache[key] = c;
   }
 
-  return { auraBadge, shadowOf, badge, badgeTint, food, artefact, TINT, symbol, hero, pet, tortoise, creature, odrun, boulder, room, noise, icon };
+  return { setBadge, shadowOf, badge, badgeTint, food, artefact, TINT, symbol, hero, pet, tortoise, creature, odrun, boulder, room, noise, icon };
 })();

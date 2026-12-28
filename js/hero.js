@@ -92,6 +92,9 @@ globalThis.HeroArt = ({ AURA, canvas, blend, TINT, REGAL, INK }) => {
     const tree = it.rarity > 3 && it.trees[0] && DATA.trees[it.trees[0].id], fixed = { w: '#ffffff', k: '#120b26', n: '#a8703e', x: '#ff4d63' };
     const [m, l, d] = Items.type(it).cloth || ['#aeb6c6', '#dfe6ee', '#7b8296'];
     if (!tree) return { m, l, d, t: DATA.rarities[it.rarity].colour, ...fixed };
+    // Angelic and Demonic ethereals keep the colours of their set.
+    const set = DATA.sets[Items.type(it).set];
+    if (set && set.element !== 'Aura') return { m, l, d, t: set.shine[set.element === 'Angelic' ? 2 : 0], ...fixed };
     const main = TINT[tree.element], [dark, trim] = REGAL[tree.element];
     return { m: blend(main, dark, 0.2), l: blend(main, '#ffffff', 0.6), d: blend(main, dark, 0.65), t: trim, ...fixed };
   }
@@ -136,7 +139,7 @@ globalThis.HeroArt = ({ AURA, canvas, blend, TINT, REGAL, INK }) => {
     if (!HOODED.has(own(head) || head?.type)) each(-4, 10, (x, y) => {
       if (!HAIR[look.hair](dir, x, y)) return null;
       // Under a helmet only the hair below the brim shows.
-      if (head && own(head) !== 'starcrown' && head.type !== 'auracirclet' && own(head) !== 'stagcrest' && y < 4) return null;
+      if (head && own(head) !== 'starcrown' && !['auracirclet', 'angelhalo'].includes(head.type) && own(head) !== 'stagcrest' && y < 4) return null;
       const main = look.hair === 'hood' ? cloth : dye;
       return look.hair === 'curls' && (x * 2 + y * 3) % 5 === 0 || y < 2 && x > 3 && x < 7 ? blend(main, '#ffffff', 0.2) : x > 7 || y > 6 || look.hair === 'hood' && y > 3 ? dark(main) : main;
     });

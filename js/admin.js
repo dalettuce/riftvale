@@ -3,6 +3,7 @@ globalThis.Admin = (() => {
   const RARITY = DATA.rarities.map(r => r.id), HELP = [
     ['give dagger ethereal 40', 'Any item, with an optional rarity, level and amount (x3)'],
     ['kit ethereal 40', 'One of every item'],
+    ['kit angelic 40', 'A whole Aura, Angelic or Demonic set'],
     ['max', 'Unlock every upgrade on everything equipped, and repair it'],
     ['level 40', 'Set the level of everything equipped'],
     ['wave 25', 'Jump to a wave in this area'],
@@ -69,8 +70,9 @@ globalThis.Admin = (() => {
       return n ? `Added ${n} ${DATA.rarities[rarity].id} ${DATA.types[type].name}, level ${level}.${n < o.count ? ' Your bag is full.' : ''}` : 'Your bag is full.';
     },
     kit(g, o) {
-      const rarity = o.rarity ?? 4, level = levelFor(g, o.number), n = TYPES.reduce((a, [id]) => a + give(g, id, rarity, level, 1), 0);
-      return `Added ${n} ${DATA.rarities[rarity].id} items, level ${level}.${n < TYPES.length ? ' Your bag is full.' : ''}`;
+      // A whole set by name: kit angelic
+      const set = Object.keys(DATA.sets).find(s => o.rest.includes(s)), rarity = o.rarity ?? 4, level = levelFor(g, o.number), wanted = TYPES.filter(([id]) => !set || DATA.types[id].set === set), n = wanted.reduce((a, [id]) => a + give(g, id, rarity, level, 1), 0);
+      return `Added ${n} ${DATA.rarities[rarity].id} items, level ${level}.${n < wanted.length ? ' Your bag is full.' : ''}`;
     },
     max(g) {
       for (const it of equipped(g)) { it.wear = 0; for (let t; (t = Items.nextTree(it));) t.done = DATA.costs.length; }
@@ -84,7 +86,7 @@ globalThis.Admin = (() => {
     },
     wave: (g, o) => o.number ? jump(g, o.number) : 'Which wave? For example: wave 25',
     next: g => jump(g, g.wave + 1),
-    boss(g) {
+    boss(g, o) {
       if (g.run) return 'In a run, use wave 6 to reach the boss.';
       const id = { dragon: 'pyraxis', titan: 'colossus', mage: 'malakar', tree: 'blight', clock: 'chronarch' }[o.rest[0]] || Object.keys(DATA.bosses).find(k => o.rest.some(w => DATA.bosses[k].name.toLowerCase().includes(w))) || 'odrun', n = DATA.bosses[id].needs, p = g.progress[n.area];
       p.best = Math.max(p.best, n.wave);

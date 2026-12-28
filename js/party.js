@@ -3,7 +3,7 @@
 DATA.coop = {
   most: 4, least: 10, longest: 999, stay: 5, lives: 3, help: 2, // Seconds a friend has to stand beside you
   modes: {
-    gear: { name: 'Own gear', text: 'Everyone brings what they’re wearing. Mobs match the team, and you keep the loot, leaves and XP.' },
+    gear: { name: 'Own gear', text: 'Everyone brings what they’re wearing. Mobs match the team, and you keep the loot and the XP.' },
     rogue: { name: 'Roguelite', text: 'Everyone starts with a plain sword and picks a reward after each floor. Nothing you bring counts, and only the prize comes home.' }
   }
 };
@@ -13,9 +13,9 @@ globalThis.Party = (() => {
   const cleanFloors = n => Math.max(DATA.coop.least, Items.num(+n, DATA.coop.longest));
   // What each player keeps to themselves. Everything else in a game belongs to the whole team.
   const OWN = ['items', 'slots', 'armour', 'held', 'look', 'name', 'custom', 'blessings', 'stars', 'leaves', 'kills', 'looted', 'dry', 'found', 'seen', 'beaten', 'calm', 'met', 'boon', 'oaths', 'lastLeaf', 'nextItem', 'taught', 'progress',
-    'player', 'shots', 'storms', 'orbits', 'fields', 'wires', 'meteors', 'totems', 'wells', 'domes', 'moss', 'mossTick', 'pets', 'drops', 'later', 'home', 'prize', 'seat'];
+    'player', 'shots', 'storms', 'orbits', 'fields', 'wires', 'meteors', 'totems', 'wells', 'domes', 'spells', 'moss', 'mossTick', 'pets', 'drops', 'later', 'home', 'prizes', 'seat', 'trial', 'boosts', 'restock', 'browsing'];
   const SHARED = ['enemies', 'young', 'foeShots', 'zones', 'fires', 'rocks', 'waves', 'puddles', 'queue', 'rifts', 'riftsFor', 'events', 'time', 'stop', 'seed', 'area', 'arena', 'wave', 'spawnIn', 'won', 'exit', 'guest', 'event', 'omen', 'pact', 'duel', 'sky', 'wind', 'god',
-    'team', 'nextId', 'quiet', 'lastBoss', 'yard', 'skip', 'depth', 'wiped'];
+    'team', 'nextId', 'quiet', 'lastBoss', 'yard', 'skip', 'depth', 'wiped', 'patience'];
   // Reads and writes go straight through to the shared object.
   const link = (to, world, keys) => { for (const key of keys) Object.defineProperty(to, key, { enumerable: true, configurable: true, get: () => world[key], set: v => { world[key] = v; } }); return to; };
 
@@ -42,7 +42,7 @@ globalThis.Party = (() => {
       kit.name = Rules.cleanName(p.name).trim() || `Player ${seat + 1}`; kit.look = homes[seat].look; kit.taught = true;
       const m = join(world, kit, seat);
       m.home = Rules.create(Rules.readSave(p.save), 1);
-      m.custom = [];
+      m.custom = []; m.trial = 0; m.boosts = {}; m.restock = 0;
       return m;
     });
     world.team = team;
@@ -61,20 +61,21 @@ globalThis.Party = (() => {
   // What a player takes home. Items they brought are matched by their place in the save.
   function haul(m) {
     const gear = m.run.coop === 'gear', home = m.home;
-    const out = { prize: m.prize ? strip(m.prize) : null, kills: 0 };
+    // Trial leaves only go as far as the rewards at the end, and borrowed gear stays behind.
+    const out = { prizes: m.prizes ? m.prizes.map(strip) : null, trial: m.trial, kills: 0 };
     if (!gear) return out;
     const old = new Set(home.items.map(i => i.id));
-    return { ...out, kills: Math.max(0, m.kills - home.kills), leaves: Math.max(0, m.leaves - home.leaves), stars: Object.keys(m.stars).filter(s => !home.stars[s]),
+    return { ...out, kills: Math.max(0, m.kills - home.kills), stars: Object.keys(m.stars).filter(s => !home.stars[s]),
       grown: home.items.map((was, at) => { const now = m.items.find(i => i.id === was.id); return now ? [at, Math.max(0, now.xp - was.xp), Math.max(0, now.hits - was.hits), Math.max(0, now.kills - was.kills), Math.max(0, now.wear - was.wear)] : null; }).filter(o => o && o.slice(1).some(Boolean)),
-      loot: m.items.filter(i => !old.has(i.id)).map(strip) };
+      loot: m.items.filter(i => !old.has(i.id) && !i.loan).map(strip) };
   }
   const strip = ({ id, ...it }) => it;
 
   // Adds a haul to the player's own game. Everything in it came over the network, so all of it is checked.
   function bank(g, h) {
-    const n = Items.num, got = { items: [], prize: null, lost: 0, leaves: 0 };
+    const n = Items.num, got = { items: [], prize: null, lost: 0 };
     if (!h || typeof h !== 'object') return got;
-    g.kills += n(h.kills, 5000); got.leaves = n(h.leaves, 5000); g.leaves += got.leaves;
+    g.kills += n(h.kills, 5000);
     for (const row of Array.isArray(h.grown) ? h.grown.slice(0, 200) : []) {
       const it = Array.isArray(row) && g.items[row[0]];
       if (it) { it.xp += n(row[1], 1e6); it.hits += n(row[2], 1e5); it.kills += n(row[3], 5000); it.wear += n(row[4], 1e5); }

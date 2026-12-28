@@ -63,7 +63,7 @@ globalThis.Rules = (() => {
 
   // Clears the field, as after dying or travelling.
   function clearField(g, wait) {
-    for (const m of team(g)) Object.assign(m, { enemies: [], young: [], storms: [], shots: [], foeShots: [], zones: [], moss: [], fires: [], totems: [], wells: [], orbits: [], fields: [], wires: [], meteors: [], domes: [], puddles: [], later: [], rocks: [], waves: [], queue: null, guest: null, event: null, spawnIn: wait });
+    for (const m of team(g)) Object.assign(m, { enemies: [], young: [], storms: [], shots: [], foeShots: [], zones: [], moss: [], fires: [], totems: [], wells: [], orbits: [], fields: [], wires: [], meteors: [], domes: [], spells: [], puddles: [], later: [], rocks: [], waves: [], queue: null, guest: null, event: null, spawnIn: wait });
   }
 
   function travel(g, area) {
@@ -85,7 +85,7 @@ globalThis.Rules = (() => {
     return {
       ...s, seen: { ...s.seen }, time: 0, stop: 0, seed, events: [], nextId: 1,
       player: newPlayer(s), enemies: [], young: [], drops: [], storms: [], shots: [], puddles: [], moss: [], mossTick: 0,
-      foeShots: [], zones: [], fires: [], totems: [], wells: [], orbits: [], fields: [], wires: [], meteors: [], domes: [], pets: [], later: [], rocks: [], waves: [], arena: null, won: false, sky: 3, queue: null, event: null, guest: s.guest ? { ...s.guest, ...standBy(START, s.area) } : null, spawnIn: s.omen ? 4 : s.guest ? DATA.eventOdds.stay : 1.5, depth: 0
+      foeShots: [], zones: [], fires: [], totems: [], wells: [], orbits: [], fields: [], wires: [], meteors: [], domes: [], spells: [], pets: [], later: [], rocks: [], waves: [], arena: null, won: false, sky: 3, queue: null, event: null, guest: s.guest ? { ...s.guest, ...standBy(START, s.area) } : null, spawnIn: s.omen ? 4 : s.guest ? DATA.eventOdds.stay : 1.5, depth: 0
     };
   }
 
@@ -109,7 +109,7 @@ globalThis.Rules = (() => {
     ...(g.arena ? DATA.bosses[g.arena].start : START), shell: !!g.stars?.cragheart, spinning: false, hp: Items.maxHealth(g), face: 0, moving: false, vx: 0, vy: 0,
     swing: null, combo: 0, comboLeft: 0, buffer: 0, rest: 0, quiver: {}, reload: {}, stored: 0,
     cool: {}, haste: { t: 0, power: 0 }, guard: { t: 0, power: 0 }, might: { t: 0, power: 0 }, barrier: { t: 0, power: 0 },
-    lastHit: 0, lastType: '', primed: 0, still: 0, veil: 0, charges: {}, ready: {}, flurry: { n: 0, t: 0 }, focus: 0, auraTick: 0,
+    lastHit: 0, lastType: '', primed: 0, still: 0, veil: 0, taunt: 0, hidden: 0, thirst: { t: 0, power: 0 }, charges: {}, ready: {}, flurry: { n: 0, t: 0 }, focus: 0, auraTick: 0,
     tempo: 0, swungAt: -9, pressedAt: -9, lift: 0, liftWait: 0,
     stamina: Items.maxStamina(g), breath: 0, mana: Items.maxMana(g), slow: 0, burning: 0, burn: 0, heat: 0,
     dash: 0, dashWait: 0, dashDir: 0, safe: 0, calm: 9, dead: 0
@@ -129,7 +129,14 @@ globalThis.Rules = (() => {
   const crowd = (g, more) => 1 + more * (team(g).length - 1);
   // Mobs go for whoever is closest, and don't change their minds too often.
   function prey(g, e, dt) {
-    const up = alive(g);
+    const all = alive(g), copies = e.boss ? [] : team(g).flatMap(m => m.spells.filter(s => s.kind === 'decoy').map(s => [m, s]));
+    const copy = copies.filter(([, s]) => dist(s, e) < 190).sort((a, b) => dist(a[1], e) - dist(b[1], e))[0];
+    if (copy) return lure(...copy);
+    const loud = all.find(m => m.player.taunt > 0 && dist(m.player, e) < 240);
+    if (loud) return loud;
+    // Mobs can't see into smoke unless they bump into you.
+    const up = e.boss ? all : all.filter(m => !(m.player.hidden > 0 && dist(m.player, e) > e.r + 14));
+    if (!up.length && all.length) return lure(all[0], all[0].player.ghost);
     if (up.length < 2) return up[0] || g;
     e.bored = (e.bored || 0) - dt;
     const was = up.find(m => m.seat === e.prey);
@@ -447,7 +454,7 @@ globalThis.Rules = (() => {
     for (const o of Items.equipped(g)) if (o !== item) o.xp += Math.round(xp / 2);
     item.xp += xp;
     // Part of a leaf is a chance at a whole one.
-    let leaves = (rank.leaves + (e.monarch ? DATA.monarch.leaves : 0)) * (1 + Items.aid(g, 'leaves'));
+    let leaves = (rank.leaves + (e.monarch ? DATA.monarch.leaves : 0)) * (1 + Items.aid(g, 'leaves')) * (g.run?.coop ? DATA.trial.more : 1);
     if (leaves % 1) leaves = Math.floor(leaves + random(g));
     for (let i = leaves; i > 0; i--) g.drops.push({ x: e.x + (random(g) - 0.5) * 24 * (e.size - 0.8), y: e.y + (random(g) - 0.5) * 24 * (e.size - 0.8), t: 0 });
     const found = g.run && g.run.coop !== 'gear' ? null : Items.loot(g, () => random(g), e);
@@ -491,6 +498,9 @@ globalThis.Rules = (() => {
     if (kind === 'moss' && e.kind === 'mossmother') dmg *= mob(e).mossTaken;
     dmg *= 1 + (kind === 'storm' || kind === 'quake' || kind === 'boom' ? Items.quirk(g, kind) : 0) + (e.monarch ? Items.quirk(g, 'monarch') : 0);
     dmg *= damageTaken(g, e);
+    // A ruby chalice turns some of it into health.
+    const thirst = g.player.thirst;
+    if (thirst?.t > 0 && !(g.player.dead > 0)) g.player.hp = Math.min(Items.maxHealth(g), g.player.hp + Math.min(5, Math.min(dmg, e.hp) * thirst.power));
     e.hp -= dmg;
     e.flash = 0.09;
     // Linked enemies share their pain.
@@ -509,7 +519,13 @@ globalThis.Rules = (() => {
     for (const it of Items.wearing(g)) if (it !== item) { it.kills++; runTrigger(g, 'onKill', it, e); }
     // Artefacts that do no damage themselves are credited with the kills they helped with.
     const helped = { quickroot: e.tangled > 0, lens: e.withered > 0, totem: g.totems.some(o => dist(o, g.player) < o.r) };
-    for (const id of g.slots) { const it = Items.find(g, id); if (it && it !== item && helped[it.type]) runTrigger(g, 'onKill', it, e); }
+    for (const id of g.slots) {
+      const it = Items.find(g, id);
+      if (!it || it === item || !(helped[it.type] || g.player.aided?.[id] > g.time)) continue;
+      it.kills++; runTrigger(g, 'onKill', it, e);
+      const own = g.player.hidden > 0 && sig(it, 'smoke');
+      if (own) for (const s of g.spells) if (s.item === it) s.life = Math.min(s.total, s.life + own.more);
+    }
   }
 
   const gainMana = (g, n) => { g.player.mana = Math.min(Items.maxMana(g), g.player.mana + n); };
@@ -518,7 +534,7 @@ globalThis.Rules = (() => {
   // Points bring a cost down quickly at first and then more slowly. Each level-up takes a little more off.
   const eased = (item, stat) => item.stats[stat] === undefined ? 1 : DATA.thrift.half / (DATA.thrift.half + item.stats[stat]) * (1 - DATA.thrift.level * (item.level - item.born));
   const castCost = (item, g) => Items.type(item).fixed ? Items.type(item).mana : Items.type(item).mana * eased(item, 'thrift') * Math.max(0.2, 1 - bonus(item, 'castCost') - (g ? Items.aid(g, 'thrift') : 0));
-  const castWait = (g, item) => (Items.type(item).aura ? 1 - (Items.type(item).grows || 0) * (Math.max(1, Items.auraStep(g)) - 1) : 1) * Items.type(item).wait * eased(item, 'quickness') * Math.max(0.3, 1 - bonus(item, 'castWait') - Items.aid(g, 'recharge'));
+  const castWait = (g, item) => (Items.type(item).aura ? 1 - (Items.type(item).grows || 0) * (Math.max(1, Items.auraStep(g, Items.type(item).set)) - 1) : 1) * Items.type(item).wait * eased(item, 'quickness') * Math.max(0.3, 1 - bonus(item, 'castWait') - Items.aid(g, 'recharge'));
   // Upgrades and quirks that make artefacts stronger. Effectiveness is added where the damage is dealt.
   const castPower = (g, item) => 1.25 * (1 + bonus(item, 'castPower') + Items.quirk(g, 'artefact') + Items.aid(g, 'damage'));
   // Swings and quakes pass under anything in the air.
@@ -533,6 +549,8 @@ globalThis.Rules = (() => {
     const free = Items.aid(g, 'freeCast'), cost = free && ((p.casts || 0) + 1) % free === 0 ? 0 : castCost(item, g);
     if (p.mana < cost) { emit(g, 'noMana', { x: p.x, y: p.y }); return false; }
     // Nothing to hit, so don't waste the mana
+    if (item.type === 'angelhymn' && !hurtMost(g) && !team(g).some(m => ['burning', 'poisoned', 'slow'].some(s => m.player[s] > 0))) { emit(g, 'noTarget', { x: p.x, y: p.y }); return false; }
+    if (aim == null && ['comet', 'cards', 'starmap'].includes(item.type) && !nearby(g, Items.type(item).range).length) { emit(g, 'noTarget', { x: p.x, y: p.y }); return false; }
     if (item.type === 'aurahealer' && !hurtMost(g)) { emit(g, 'noTarget', { x: p.x, y: p.y }); return false; }
     if (((item.type === 'staff' || item.type === 'rod') && !nearby(g, Items.type(item).range).length) || (Items.type(item).cls === 'pet' && !nearby(g, 260).length)) { emit(g, 'noTarget', { x: p.x, y: p.y }); return false; }
     p.mana -= cost; p.casts = (p.casts || 0) + 1;
@@ -571,7 +589,7 @@ globalThis.Rules = (() => {
     }
     if (id === 'quickroot') for (const e of near) root(g, e, time, item);
     if (id === 'totem') g.totems.push({ x: p.x, y: p.y, r: range, life: time, total: time, follow: own?.speed });
-    const grown = 1 + (a.grows || 0) * (Items.auraStep(g) - 1);
+    const grown = 1 + (a.grows || 0) * Math.max(0, Items.auraStep(g, a.set) - 1);
     if (id === 'auradome') g.domes.push({ x: p.x, y: p.y, r: range * grown, life: time, total: time, stops: !!own, haven: bonus(item, 'haven') });
     if (id === 'aurahealer') {
       const m = hurtMost(g), who = m && (m === g.me ? g : m);
@@ -600,10 +618,96 @@ globalThis.Rules = (() => {
       const way = Math.atan2(e.y - p.y, e.x - p.x);
       if (own || Math.abs(Math.sin(angleDiff(way, angle))) * dist(e, p) < e.r + 9 && Math.cos(angleDiff(way, angle)) > 0) { e.withered = time; e.caught = 0; }
     }
+    // Whatever lasts a while gets the credit for kills made in the meantime.
+    if (a.time) (p.aided ||= {})[item.id] = g.time + time;
+    relic(g, item, { id, a, p, angle, aim, power, time, range, near, own, grown });
     if (id === 'bell') {
       const reach = target && aim == null ? Math.min(75, dist(target, p)) : 60;
       g.wells.push({ x: p.x + Math.cos(angle) * reach, y: p.y + Math.sin(angle) * reach, r: range, life: time, tick: 0.2, power, item });
     }
+  }
+
+  // The newer artefacts and the ones from the Angelic and Demonic sets. What stays behind on the ground goes in g.spells.
+  function relic(g, item, { id, a, p, angle, aim, power, time, range, near, own, grown }) {
+    const stay = (kind, more) => { const s = { kind, x: p.x, y: p.y, r: range, life: time, total: time, item, follow: own?.speed || 0, ...more }; g.spells.push(s); return s; };
+    const mend = (a.mend || a.power || 0) * (1 + bonus(item, 'castPower')) * grown, folk = alive(g).map(m => [m, m.player]);
+    if (id === 'comet') {
+      // It bursts where the enemy is, or at the end of its flight if you threw it somewhere yourself.
+      const size = own?.size || 1, far = aim == null && near[0] ? Math.min(a.range, dist(near[0], p) + 10) : a.range;
+      shoot(g, item, angle, { kind: 'comet', speed: 190, life: far / 190, power: power * 0.35, burst: power, r: a.radius * size, size, drag: own?.drag || 0, pierce: 99, bounces: 0, give: { status: 'burning', time: 3, power: 6 } });
+    }
+    if (id === 'starmap') for (let i = 0; i < a.stars + bonus(item, 'count'); i++) later(g, i * 0.2, () => {
+      const all = nearby(g, range), e = all[Math.floor(random(g) * all.length)];
+      if (e) g.meteors.push({ x: e.x + (random(g) - 0.5) * 16, y: e.y + (random(g) - 0.5) * 16, t: 0.45, total: 0.45, r: a.radius, power, item, col: COLOURS[DATA.trees[item.trees[0].id].element], loud: true });
+    });
+    if (id === 'cards') {
+      const n = a.count + bonus(item, 'count');
+      for (let i = 0; i < n; i++) shoot(g, item, angle + (i - (n - 1) / 2) * 0.13, { kind: 'card', speed: 330, life: a.range / 330, power, pierce: 0, bounces: 0, back: false });
+    }
+    if (id === 'hourglass') { const off = near[0] && aim == null ? Math.min(90, dist(near[0], p)) : aim == null ? 0 : 70; stay('hour', { x: p.x + Math.cos(angle) * off, y: p.y + Math.sin(angle) * off, stop: !!own }); }
+    if (id === 'smoke') stay('smoke', { might: 0.3 + bonus(item, 'ambush') });
+    if (id === 'spring') stay('spring', { mend, haven: bonus(item, 'haven'), wash: !!own });
+    if (id === 'decoy') {
+      g.spells = g.spells.filter(s => s.kind !== 'decoy');
+      const n = own?.copies || 1;
+      for (let i = 0; i < n; i++) { const w = angle + (n > 1 ? (i ? 1.2 : -1.2) : 0), x = p.x + Math.cos(w) * 18, y = p.y + Math.sin(w) * 18, free = !blocked(x, y, 5); stay('decoy', { ...fake(free ? x : p.x, free ? y : p.y), r: a.radius, hits: a.hits + bonus(item, 'hits'), power, face: p.face }); }
+    }
+    if (id === 'chalice') for (const [m, q] of folk) { q.thirst = { t: time, power: a.thirst * (1 + bonus(item, 'castPower')) }; if (own) q.hp = Math.min(Items.maxHealth(m), q.hp + effectPower(item, own.gulp)); emit(m, 'heal', { x: q.x, y: q.y }); }
+    if (id === 'angelhymn') for (const [m, q] of folk) { q.hp = Math.min(Items.maxHealth(m), q.hp + effectPower(item, mend)); q.burning = q.poisoned = q.slow = 0; emit(m, 'heal', { x: q.x, y: q.y }); }
+    if (id === 'angelfeather') {
+      for (const m of team(g)) if (m.player.dead > 0 && m !== g) getUp(m, 0.5);
+      for (const m of alive(g)) { const q = m.player; q.barrier = { t: 10, power: Math.max(effectPower(item, mend), q.barrier.t > 0 ? q.barrier.power : 0) }; emit(m, 'feather', { x: q.x, y: q.y }); }
+    }
+    if (id === 'demonbanner') { p.taunt = time; if (p.guard.t <= 0 || p.guard.power <= a.guard) p.guard = { t: time, power: a.guard }; }
+    if (id === 'demonpact') {
+      if (!own) p.hp = Math.max(1, p.hp - Items.maxHealth(g) * a.price);
+      p.might = { t: time, power: Math.max(a.might, p.might.t > 0 ? p.might.power : 0) };
+      nova(g, item, p, { radius: range, power, push: 170 }, COLOURS.Demonic);
+    }
+  }
+  // Something a mob takes for a player: a paper decoy, or the last place it saw you
+  const fake = (x, y) => ({ x, y, fake: true, dead: 0, moving: true, vx: 0, vy: 0, dash: 0, safe: 0, swing: null, mana: 0, hp: 1, slow: 0, burning: 0, poisoned: 0, lift: 0 });
+  function tear(g, s) {
+    if (s.kind !== 'decoy' || s.torn > g.time) return;
+    s.torn = g.time + 0.4;
+    emit(g, 'torn', { x: s.x, y: s.y });
+    if (--s.hits < 1) s.life = 0;
+  }
+  // A mob that has been fooled plays the same game with somebody else in it.
+  const LURED = new WeakMap();
+  function lure(m, body) {
+    let v = LURED.get(body);
+    if (!v) LURED.set(body, v = new Proxy(m, { get: (to, key) => key === 'player' ? body : to[key], set: (to, key, value) => { if (key !== 'player') to[key] = value; return true; } }));
+    return v;
+  }
+  function stepSpells(g, dt) {
+    const p = g.player;
+    for (const s of g.spells) {
+      s.life -= dt;
+      const d = dist(s, p);
+      if (s.follow && d > 5) { s.x += (p.x - s.x) / d * Math.min(d, s.follow * dt); s.y += (p.y - s.y) / d * Math.min(d, s.follow * dt); }
+      if (s.kind === 'smoke' || s.kind === 'spring') for (const m of alive(g)) {
+        const q = m.player;
+        if (dist(q, s) > s.r) continue;
+        if (s.kind === 'smoke') {
+          // Mobs only remember roughly where you were.
+          if (!(q.hidden > 0) || !q.ghost || q.ghost.until < g.time) { const a = random(g) * 6.28, far = 24 + random(g) * (s.r - 10); q.ghost = { ...fake(q.x + Math.cos(a) * far, q.y + Math.sin(a) * far), until: g.time + 1.3 }; }
+          q.hidden = 0.15; q.veil = Math.max(q.veil, 0.1);
+          if (q.might.t <= 0 || q.might.power <= s.might) q.might = { t: 0.8, power: s.might };
+        } else {
+          q.hp = Math.min(Items.maxHealth(m), q.hp + effectPower(s.item, s.mend) * dt);
+          if (s.wash) q.burning = q.poisoned = q.slow = 0;
+        }
+      }
+      if (s.kind === 'decoy' && s.life <= 0) { emit(g, 'burst', { x: s.x, y: s.y }); explode(g, s.item, s, s.power, s.r); }
+    }
+    g.spells = g.spells.filter(s => s.life > 0);
+  }
+  // How fast time runs somewhere: slower around an hourglass, though the biggest things push through it.
+  function pace(g, o, big) {
+    let k = 1;
+    for (const m of team(g)) for (const s of m.spells) if (s.kind === 'hour' && dist(s, o) < s.r) k = Math.min(k, big === 'boss' ? 0.75 : s.stop && big !== 'mob' ? 0.04 : big === 'monarch' ? 0.55 : 0.32);
+    return k;
   }
 
   // Back on your feet after a fall, right where you fell
@@ -819,7 +923,7 @@ globalThis.Rules = (() => {
   // Info holds what set the trigger off: the damage taken, or the swing.
   const STATUSES = ['soaked', 'chilled', 'tangled', 'burning', 'poisoned', 'withered', 'stunned'];
   const has = (e, s) => s === 'stunned' ? e.state === 'stunned' : e[s] > 0;
-  const COLOURS = { Flame: '#ff8f3d', Plasma: '#ff7be0', Mind: '#ffb8d2', Void: '#c08cf5', Venom: '#b7e04a', Thunder: '#ffe45c', Wave: '#6fdfe0', Earth: '#e0a368', Metal: '#c4ccd8', Nature: '#a4e060', Gust: '#c5f5e2', Frost: '#a9c8ff', Aura: '#a8f0ff' };
+  const COLOURS = { Flame: '#ff8f3d', Plasma: '#ff7be0', Mind: '#ffb8d2', Void: '#c08cf5', Venom: '#b7e04a', Thunder: '#ffe45c', Wave: '#6fdfe0', Earth: '#e0a368', Metal: '#c4ccd8', Nature: '#a4e060', Gust: '#c5f5e2', Frost: '#a9c8ff', Aura: '#a8f0ff', Life: '#ff8b98', Angelic: '#ffe9a8', Demonic: '#f0405c' };
   const COUNTER = { onShoot: 'shots', onCast: 'casts', onKill: 'kills', onDash: 'shots' }; // Armour counts dodges where weapons count shots
   const NEEDS_FOE = new Set(['strike', 'status', 'stun', 'fuse', 'spread', 'link']);
   function giveStatus(g, e, item, f) {
@@ -924,7 +1028,7 @@ globalThis.Rules = (() => {
         // One burst, a little later, in the same place
         case 'after': { const here = { x: at.x, y: at.y }; later(g, f.wait, () => nova(g, item, here, f, COLOURS[element])); break; }
         // Several, one after another, around you wherever you have got to
-        case 'pulses': { const here = f.fixed && { x: p.x, y: p.y }; for (let i = 1; i <= f.count; i++) later(g, i * f.gap, () => { if (g.player.dead > 0) return; if (f.bolts) for (const e of nearby(g, f.radius).slice(0, 8)) strike(g, item, e, f.bolts); else nova(g, item, here || { x: g.player.x, y: g.player.y }, f, COLOURS[element]); }); break; }
+        case 'pulses': { const here = f.fixed && { x: p.x, y: p.y }; for (let i = 1; i <= f.count; i++) later(g, i * f.gap, () => { if (g.player.dead > 0) return; if (f.bolts) for (const e of nearby(g, f.radius).slice(0, 8)) strike(g, item, e, f.bolts); else nova(g, item, here || { x: g.player.x, y: g.player.y }, f, COLOURS[element]); if (f.mend) for (const m of f.all ? alive(g) : [g]) { m.player.hp = Math.min(Items.maxHealth(m), m.player.hp + effectPower(item, f.mend)); emit(m, 'heal', { x: m.player.x, y: m.player.y }); } }); break; }
         case 'return': for (const s of g.foeShots.filter(s => dist(s, p) < f.radius)) { sendBack(g, s, item, effectPower(item, f.power), nearby(g, 200)[0]); g.foeShots = g.foeShots.filter(o => o !== s); emit(g, 'swat', { x: s.x, y: s.y }); } break;
         case 'raise': if (g.team?.length > 1) { for (const m of team(g)) if (m.player.dead > 0) getUp(m, 0.5); } else for (const id in p.cool) if (id !== String(item.id)) p.cool[id] = Math.max(0, p.cool[id] - f.cool); break;
         case 'encore': later(g, f.wait, () => { if (!(g.player.dead > 0)) perform(g, item); }); break;
@@ -984,7 +1088,7 @@ globalThis.Rules = (() => {
       for (const e of [...g.enemies]) if (reachable(e) && onLine(e, p, foe, 4)) { emit(g, 'lightning', { x: e.x, y: e.y, from: { x: p.x, y: p.y } }); hurtEnemy(g, e, effectPower(w.item, w.power), 'storm', w.item); }
     }
     g.wires = g.wires.filter(w => w.life > 0);
-    for (const m of g.meteors) if ((m.t -= dt) <= 0) explode(g, m.item, m, m.power, m.r, true);
+    for (const m of g.meteors) if ((m.t -= dt) <= 0) explode(g, m.item, m, m.power, m.r, !m.loud);
     g.meteors = g.meteors.filter(m => m.t > 0);
   }
   function onLine(e, a, b, width) {
@@ -1069,7 +1173,8 @@ globalThis.Rules = (() => {
     const tipped = k.tip && dist(e, p) > w.reach * k.tip.from;
     if (tipped) { more += k.tip.more; emit(g, 'tip', { x: e.x, y: e.y }); }
     if (w.primed && k.primed) more += k.primed;
-    if (k.aura) more *= Items.auraPower(g);
+    if (k.fury) more += k.fury * (1 - Math.max(0, p.hp) / Items.maxHealth(g));
+    if (k.aura) more *= Items.auraPower(g, k.set);
     if (w.combo === k.combo.length - 1 && !w.shot) more += Items.quirk(g, 'finisher');
     if (w.shot && dist(e, p) > DATA.longsightRange) more += Items.quirk(g, 'far');
     if (k.far) more *= k.far.least + (k.far.most - k.far.least) * Math.min(1, Math.max(0, (dist(e, p) - k.far.near) / (k.far.reach - k.far.near)));
@@ -1094,6 +1199,10 @@ globalThis.Rules = (() => {
     p.lastHit = DATA.player.swapWindow;
     p.lastType = item.type;
     emit(g, front ? 'clang' : 'hit', { x: e.x - Math.cos(a) * 8, y: e.y - Math.sin(a) * 8, heavy });
+    // Angelic weapons look after your friends while you fight.
+    const mend = (m, n) => { m.player.hp = Math.min(Items.maxHealth(m), m.player.hp + effectPower(item, n)); };
+    if (k.mends) { const [m] = alive(g).sort((a, b) => share(g, a) - share(g, b)); if (m) mend(m, k.mends); }
+    if (k.blesses && !w.shot && w.combo === k.combo.length - 1 && !w.blessed) { w.blessed = true; for (const m of alive(g)) { mend(m, k.blesses); emit(m, 'heal', { x: m.player.x, y: m.player.y }); } }
     let cracked = false;
     if (front && k.crack && ++e.crack >= k.crack) {
       e.broken = cracked = true;
@@ -1204,13 +1313,14 @@ globalThis.Rules = (() => {
     const p = g.player;
     // A dodge that takes you right through an attack
     if (p.dash > 0 && !(p.missAt > g.time) && !(p.dead > 0)) { const edge = Items.aid(g, 'nearMiss'); if (edge) { p.missAt = g.time + 1.5; p.stamina = Items.maxStamina(g); p.might = { t: 3, power: Math.max(edge, p.might.t > 0 ? p.might.power : 0) }; emit(g, 'nova', { x: p.x, y: p.y, r: 26, col: COLOURS.Aura }); } }
+    if (p.fake) { tear(g, p); return true; }
     if (g.god || p.safe > 0 || p.dash > 0 || p.dead > 0) return false;
     if (p.shell) { p.shell = false; p.safe = DATA.player.safe; emit(g, 'shell', { x: p.x, y: p.y }); return true; }
     const cover = blocking(g, angle + Math.PI);
     if (cover) emit(g, 'clang', { x: p.x + Math.cos(p.face) * 8, y: p.y + Math.sin(p.face) * 8 });
     const guarded = team(g).flatMap(m => m.totems).some(t => dist(t, p) < t.r), tower = p.swing && p.tempo >= 3 ? bonus(held(g), 'fortress') : 0;
     if (cover) runTrigger(g, 'onBlock', held(g), null, { dmg: amount * cover.share });
-    let dmg = amount * (1 + bonus(held(g), 'taken')) * (guarded ? DATA.types.totem.shield : 1) * (p.guard.t > 0 ? 1 - p.guard.power : 1) * (cover ? 1 - cover.share : 1) * (1 - tower) * resist(g, e, shot) * (1 - Math.min(0.3, Items.teamAid(g, 'shelter'))) * (1 - Math.max(0, ...team(g).flatMap(m => m.domes).filter(d => dist(d, p) < d.r).map(d => d.haven || 0)));
+    let dmg = amount * (1 + bonus(held(g), 'taken')) * (guarded ? DATA.types.totem.shield : 1) * (p.guard.t > 0 ? 1 - p.guard.power : 1) * (cover ? 1 - cover.share : 1) * (1 - tower) * resist(g, e, shot) * (1 - Math.min(0.3, Items.teamAid(g, 'shelter'))) * (1 - Math.max(0, ...team(g).flatMap(m => m.domes).filter(d => dist(d, p) < d.r).map(d => d.haven || 0))) * (1 - Math.max(0, ...team(g).flatMap(m => m.spells).filter(s => s.haven && dist(s, p) < s.r).map(s => s.haven)));
     // A barrier takes the damage first, and breaks when it has taken enough.
     if (p.barrier.t > 0) { const held = Math.min(dmg, p.barrier.power); dmg -= held; p.barrier.power -= held; if (p.barrier.power <= 0) p.barrier.t = 0; emit(g, 'clang', { x: p.x, y: p.y }); }
     const shield = Items.aid(g, 'manaShield');
@@ -1310,7 +1420,8 @@ globalThis.Rules = (() => {
       return;
     }
     const wading = inWater(g, p.x, p.y + 4), aid = key => Items.aid(g, key), full = Items.maxHealth(g);
-    for (const t of ['safe', 'dash', 'dashWait', 'comboLeft', 'buffer', 'rest', 'lastHit', 'primed', 'breath', 'slow', 'snared', 'liftWait', 'veil']) p[t] = Math.max(0, p[t] - dt);
+    for (const t of ['safe', 'dash', 'dashWait', 'comboLeft', 'buffer', 'rest', 'lastHit', 'primed', 'breath', 'slow', 'snared', 'liftWait', 'veil', 'taunt', 'hidden']) p[t] = Math.max(0, p[t] - dt);
+    if (p.thirst) p.thirst.t = Math.max(0, p.thirst.t - dt);
     p.calm += dt;
     if (aid('clear')) for (const s of ['burning', 'poisoned', 'slow', 'snared']) if (p[s] > 0) p[s] = Math.max(0, p[s] - dt);
     if (sheltered(g, p)) p.burning = p.poisoned = p.slow = p.snared = 0;
@@ -1439,7 +1550,7 @@ globalThis.Rules = (() => {
       if (s.ammo && ammo(g, item) < 1) { p.rest = 0.2; emit(g, 'empty', { x: p.x, y: p.y }); }
       else {
         const last = s.combo.length - 1, primed = p.primed > 0;
-        const combo = primed && (item.type === 'sword' || item.type === 'umbrella') ? last : p.comboLeft > 0 ? (p.combo + 1) % s.combo.length : 0;
+        const combo = primed && (item.type === 'sword' || item.type === 'umbrella' || s.opens) ? last : p.comboLeft > 0 ? (p.combo + 1) % s.combo.length : 0;
         p.combo = combo;
         p.primed = 0;
         if (s.tempo) p.tempo = Math.min(tempoMax(item), primed ? s.tempo.start : keepTime(g, item, s));
@@ -1464,7 +1575,7 @@ globalThis.Rules = (() => {
     p.vx *= Math.exp(-9 * dt); p.vy *= Math.exp(-9 * dt);
 
     if (!p.swing) return;
-    const w = p.swing, step = s.combo[w.combo], grown = s.aura ? Math.max(1, Items.auraStep(g)) - 1 : 0, reach = w.reach = (s.reach + (s.tempo?.reach || 0) * w.tempo) * (1 + bonus(item, 'reach') + (s.grows || 0) * grown + (s.tip && w.primed ? 0.5 : 0)), quick = 1 + (s.quickens || 0) * grown + bonus(item, 'swingSpeed') + (p.flurry.t > 0 ? bonus(item, 'flurry') * p.flurry.n : 0) + hive(g, item), arc = step.arc || s.arc;
+    const w = p.swing, step = s.combo[w.combo], grown = s.aura ? Math.max(1, Items.auraStep(g, s.set)) - 1 : 0, reach = w.reach = (s.reach + (s.tempo?.reach || 0) * w.tempo) * (1 + bonus(item, 'reach') + (s.grows || 0) * grown + (s.tip && w.primed ? 0.5 : 0)), quick = 1 + (s.quickens || 0) * grown + bonus(item, 'swingSpeed') + (p.flurry.t > 0 ? bonus(item, 'flurry') * p.flurry.n : 0) + hive(g, item), arc = step.arc || s.arc;
     w.t += dt * quick;
     // Fires once per swing, at the moment the weapon connects.
     if (!w.done && w.t > s.from) {
@@ -1478,10 +1589,10 @@ globalThis.Rules = (() => {
         runTrigger(g, 'onShoot', item, null, info);
         const speed = s.shotSpeed * (1 + bonus(item, 'shotSpeed'));
         if (w.primed && s.shot === 'bee') info.fan = true;
-        for (const off of [...(info.fan ? [-0.2, 0, 0.2] : [0]), ...(info.behind ? [Math.PI] : [])])
+        for (const off of [...(s.spread ? [...s.spread, ...(info.fan ? [-0.5, 0.5] : [])] : info.fan ? [-0.2, 0, 0.2] : [0]), ...(info.behind ? [Math.PI] : [])])
           shoot(g, item, w.angle + off, { kind: s.shot, shot: true, speed, life: s.shotLife, stings: (s.stings || 0) + bonus(item, 'stings'), primed: w.primed, tired: w.tired, bounced: 0,
             ...(s.shot === 'boomerang' && { curl: (item.shots % 2 ? 1 : -1) * 1.5 }),
-            pierce: s.shot === 'boomerang' ? 99 : s.shot !== 'arrow' ? 0 : w.primed ? 9 : sig(item, 'bow') ? 99 : bonus(item, 'pierce'), scale: off ? 0.5 : 1,
+            pierce: s.shot === 'boomerang' ? 99 : s.spread ? (w.primed ? 9 : sig(item, 'angelharp')?.through || 0) : s.shot !== 'arrow' ? 0 : w.primed ? 9 : sig(item, 'bow') ? 99 : bonus(item, 'pierce'), scale: off && !s.spread ? 0.5 : 1,
             bounces: s.bounces ? s.bounces + bonus(item, 'bounces') + Items.quirk(g, 'bounces') + (w.primed && s.shot === 'bolt' ? 3 : 0) : 0 });
         emit(g, 'shoot', {});
       } else {
@@ -1560,6 +1671,9 @@ globalThis.Rules = (() => {
     const own = s.kind === 'arrow' && !s.back && !s.caught && sig(s.item, 'bow');
     if (own) { s.back = true; s.life = 1.5; s.scale *= own.power; s.hit.clear(); }
     if (s.kind === 'ball' || s.kind === 'aura') ballBoom(g, s, 1);
+    if (s.kind === 'comet') explode(g, s.item, s, s.burst, s.r);
+    const deal = s.kind === 'card' && !s.back && sig(s.item, 'cards');
+    if (deal) { s.back = true; s.life = 1.2; s.power *= deal.back; s.hit.clear(); s.pierce = 99; }
     // A boomerang turns round at the end of its throw, and can be thrown again once it's caught.
     if (s.kind === 'boomerang') { if (!s.back) { s.back = true; s.life = 1.6; s.hit.clear(); } else g.player.quiver[s.item.id] = Math.min(ammoMax(g, s.item), ammo(g, s.item) + 1); }
     if (s.kind === 'arrow' && !s.landed) g.player.focus = 0;
@@ -1569,7 +1683,7 @@ globalThis.Rules = (() => {
   }
   function ballBoom(g, s, share) {
     const b = Items.type(s.item).boom;
-    explode(g, s.item, s, b.power * share * (s.scale < 1 ? 0.6 : 1) * (Items.type(s.item).aura ? Items.auraPower(g) : 1) * (s.tired ? 0.5 : 1) * (1 + bonus(s.item, 'damage') + (g.player.might.t > 0 ? g.player.might.power : 0)), b.radius * (s.primed ? 2 : 1) * (1 + (Items.type(s.item).grows || 0) * (Items.auraStep(g) - 1 || 0)));
+    explode(g, s.item, s, b.power * share * (s.scale < 1 ? 0.6 : 1) * (Items.type(s.item).aura ? Items.auraPower(g, Items.type(s.item).set) : 1) * (s.tired ? 0.5 : 1) * (1 + bonus(s.item, 'damage') + (g.player.might.t > 0 ? g.player.might.power : 0)), b.radius * (s.primed ? 2 : 1) * (1 + (Items.type(s.item).grows || 0) * Math.max(0, Items.auraStep(g, Items.type(s.item).set) - 1)));
   }
 
   function stepShot(g, s, dt) {
@@ -1587,13 +1701,14 @@ globalThis.Rules = (() => {
     if (rock) { launch(g, rock, s.angle, s.item); if (s.kind !== 'anchor') { s.life = 0; return; } }
     if (s.kind === 'boomerang' && !s.back) s.angle += s.curl * dt;
     if (s.kind === 'boomerang' && s.back && sig(s.item, 'auraboomerang')) for (const e of g.enemies) if (s.hit.has(e.id) && !e.boss && !e.monarch && e.hp > 0 && dist(e, s) < 34) move(e, Math.cos(s.angle) * s.speed * 0.55 * dt, Math.sin(s.angle) * s.speed * 0.55 * dt, e.r);
+    if (s.drag) for (const e of g.enemies) if (s.hit.has(e.id) && !e.boss && !e.monarch && e.hp > 0 && dist(e, s) < 40) move(e, Math.cos(s.angle) * s.speed * s.drag * dt, Math.sin(s.angle) * s.speed * s.drag * dt, e.r);
     const well = s.kind === 'aura' && sig(s.item, 'aurapulser');
     if (well) for (const e of g.enemies) { const d = dist(e, s); if (reachable(e) && !e.boss && d < well.range && d > 6) move(e, (s.x - e.x) / d * well.pull * dt, (s.y - e.y) / d * well.pull * dt, e.r); }
     if (s.kind === 'ball') s.speed = Math.max(90, s.speed - 110 * dt);
-    if (tile(s.x, s.y) === '#' && !(s.back && (s.kind === 'anchor' || s.kind === 'boomerang'))) {
+    if (tile(s.x, s.y) === '#' && !(s.back && (s.kind === 'anchor' || s.kind === 'boomerang' || s.kind === 'card'))) {
       const own = s.kind === 'ball' && (s.walls || 0) < DATA.signatures.ball.walls && sig(s.item, 'ball');
       if (own) { s.walls = (s.walls || 0) + 1; s.bounces++; }
-      if (s.bounces < 1) { s.x = from.x; s.y = from.y; s.life = 0; if (s.kind !== 'ball' && s.kind !== 'aura') emit(g, 'fizzle', from); return; }
+      if (s.bounces < 1) { s.x = from.x; s.y = from.y; s.life = 0; if (!['ball', 'aura', 'comet'].includes(s.kind)) emit(g, 'fizzle', from); return; }
       // Turn round on whichever side hit the wall.
       const flipX = tile(s.x, from.y) === '#', flipY = tile(from.x, s.y) === '#';
       if (flipX || !flipY) s.angle = Math.PI - s.angle;
@@ -1604,7 +1719,7 @@ globalThis.Rules = (() => {
       s.hit.clear();
     }
     for (const e of g.enemies) {
-      if (s.life <= 0 || s.hit.has(e.id) || e.hp <= 0 || e.state === 'emerge' || dist(e, s) > e.r + (s.kind === 'tide' ? 17 : s.kind === 'blade' || s.kind === 'anchor' || s.kind === 'boomerang' ? 8 : s.kind === 'aura' ? 6 : 3)) continue;
+      if (s.life <= 0 || s.hit.has(e.id) || e.hp <= 0 || e.state === 'emerge' || dist(e, s) > e.r + (s.kind === 'tide' ? 17 : s.kind === 'blade' || s.kind === 'anchor' || s.kind === 'boomerang' ? 8 : s.kind === 'comet' ? 13 * s.size : s.kind === 'aura' || s.kind === 'card' ? 6 : 3)) continue;
       s.hit.add(e.id);
       const origin = { x: s.x - Math.cos(s.angle) * 40, y: s.y - Math.sin(s.angle) * 40 };
       // Iron Ravens snatch arrows that come at them from the front.
@@ -1623,7 +1738,14 @@ globalThis.Rules = (() => {
       } else if (s.kind === 'tide') {
         if (!s.dark) { giveStatus(g, e, s.item, { status: 'soaked', time: 3 }); e.vx += Math.cos(s.angle) * s.shove * (e.monarch ? DATA.monarch.push : 1); e.vy += Math.sin(s.angle) * s.shove * (e.monarch ? DATA.monarch.push : 1); }
         hurtEnemy(g, e, effectPower(s.item, s.power) * (armoured(e, origin, s.item) ? 0.4 : 1), s.dark ? 'void' : 'wave', s.item);
+      } else if (s.kind === 'card') {
+        const behind = Math.abs(angleDiff(Math.atan2(origin.y - e.y, origin.x - e.x), e.face)) > 1.9, lucky = random(g) < bonus(s.item, 'crit');
+        if (behind || lucky) emit(g, 'crit', { x: e.x, y: e.y });
+        s.item.hits++; emit(g, 'hit', { x: e.x, y: e.y, heavy: false });
+        hurtEnemy(g, e, effectPower(s.item, s.power) * (behind ? 2 : 1) * (lucky ? 2 : 1) * (armoured(e, origin, s.item) ? 0.4 : 1), 'sword', s.item);
+        runTrigger(g, 'onHit', s.item, e);
       } else if (s.power !== undefined) {
+        if (s.give) giveStatus(g, e, s.item, s.give);
         hurtEnemy(g, e, effectPower(s.item, s.power) * (armoured(e, origin, s.item) ? 0.4 : 1), 'sword', s.item);
       } else {
         const k = Items.type(s.item), step = k.combo[0];
@@ -2030,9 +2152,11 @@ globalThis.Rules = (() => {
 
   function stepDanger(g, dt) {
     for (const f of g.foeShots) {
-      f.x += Math.cos(f.angle) * f.speed * dt;
-      f.y += Math.sin(f.angle) * f.speed * dt;
-      f.life -= dt;
+      const t = dt * pace(g, f);
+      f.x += Math.cos(f.angle) * f.speed * t;
+      f.y += Math.sin(f.angle) * f.speed * t;
+      f.life -= t;
+      for (const m of team(g)) for (const s of m.spells) if (s.kind === 'decoy' && dist(s, f) < 9) { f.life = 0; tear(m, s); }
       if (tile(f.x, f.y) === '#' || inRock(f.x, f.y, 1)) f.life = 0;
       for (const m of team(g)) {
         const p = m.player;
@@ -2055,6 +2179,7 @@ globalThis.Rules = (() => {
       emit(g, z.kind === 'bolt' || z.kind === 'sky' ? 'lightning' : 'slam', { x: z.x, y: z.y, r: z.r, kind: z.kind, a: z.owner.face });
       if (z.kind === 'sky' || z.kind === 'star') for (const e of [...g.enemies]) if (e.hp > 0 && e.state !== 'emerge' && dist(e, z) < z.r + e.r * 0.5) hurtEnemy(g, e, e.maxHp * (DATA.areas[g.area].strikes || DATA.areas.glass.strikes).share * (e.monarch ? 1 / 3 : 1), 'storm', held(g));
       if (z.kind === 'rock' && team(g).every(m => dist(z, m.player) > 22) && g.rocks.length < DATA.bosses.odrun.rocks && !inRock(z.x, z.y, 10) && dist(z, z.owner) > 46 && !blocked(z.x, z.y, 8)) g.rocks.push({ x: z.x, y: z.y, r: 11, hp: 2 });
+      for (const m of team(g)) for (const s of m.spells) if (s.kind === 'decoy' && dist(s, z) < z.r + 4) tear(m, s);
       if (z.kind === 'fire' || z.kind === 'lava') g.fires.push({ x: z.x, y: z.y, r: 16, life: 2, dmg: z.dmg * 0.5 });
       for (const m of team(g)) {
         const p = m.player;
@@ -2107,7 +2232,8 @@ globalThis.Rules = (() => {
     stepDanger(g, dt);
     stepRocks(g, dt);
     stepGround(g, dt);
-    g.enemies.forEach(e => stepEnemy(prey(g, e, dt), e, dt));
+    const slow = all.some(m => m.spells.some(s => s.kind === 'hour'));
+    g.enemies.forEach(e => stepEnemy(prey(g, e, dt), e, slow ? dt * pace(g, e, e.boss ? 'boss' : e.monarch ? 'monarch' : 'mob') : dt));
     g.young.forEach(y => stepYoung(g, y, dt));
     all.forEach(m => stepStorms(m, dt));
     // Timed effects can queue more, so take the ones that are due out first.
@@ -2123,6 +2249,7 @@ globalThis.Rules = (() => {
       for (const s of m.shots) if (s.life <= 0) endShot(m, s);
       stepPets(m, dt);
       stepFields(m, dt);
+      stepSpells(m, dt);
     }
     g.puddles.forEach(o => { o.life -= dt; });
     all.forEach(m => stepDrops(m, dt));
@@ -2178,7 +2305,7 @@ globalThis.Rules = (() => {
         continue;
       }
       if (d.t > 0.5 && far < 50 * (1 + Items.aid(g, 'magnet'))) { d.x += (p.x - d.x) / far * 130 * dt; d.y += (p.y - d.y) / far * 130 * dt; }
-      if (d.t > 0.5 && far < 9) { d.taken = true; g.leaves++; emit(g, 'leaf', { x: d.x, y: d.y }); }
+      if (d.t > 0.5 && far < 9) { d.taken = true; Items.gain(g, 1); emit(g, 'leaf', { x: d.x, y: d.y }); }
     }
   }
 
@@ -2186,8 +2313,10 @@ globalThis.Rules = (() => {
   function nextFloor(g) {
     const was = g.area, coop = g.run.coop;
     // Nothing that was dropped for you gets left behind.
-    for (const m of team(g)) for (const d of m.drops) if (d.item) { if (coop) Items.take(m, d.item); } else if (!d.food) m.leaves++;
+    for (const m of team(g)) for (const d of m.drops) if (d.item) { if (coop) Items.take(m, d.item); } else if (!d.food) Items.gain(m, 1);
+    if (coop) for (const m of team(g)) for (const item of Trial.floor(m)) emit(m, 'returned', { item, x: m.player.x, y: m.player.y });
     if (coop && g.wave >= g.run.floors) { triumph(g); return; }
+    g.patience = undefined;
     g.wave++;
     g.area = Items.stage(g.wave, g).area;
     for (const m of team(g)) { if (coop !== 'gear') m.run.choose = true; if (Items.openSlots(m)) emit(m, 'slot', { count: m.slots.length }); }
@@ -2201,7 +2330,7 @@ globalThis.Rules = (() => {
   // The end of a dungeon you finished together. The prize suits the gear you own, not what you found on the way.
   function triumph(g) {
     g.run.over = g.run.won = true;
-    for (const m of team(g)) m.prize = Items.auraPrize(m.home || m, () => random(g), g.run.floors);
+    for (const m of team(g)) m.prizes = Items.prizes(m.home || m, () => random(g), g.run.floors);
     emit(g, 'triumph', {});
   }
 
@@ -2260,6 +2389,7 @@ globalThis.Rules = (() => {
       nextFloor(g);
       return;
     }
+    if (Trial.waiting(g, dt)) return;
     // Once a boss is on the way, nothing else comes first.
     if (g.omen) { if ((g.spawnIn -= dt) <= 0) enterArena(g, g.omen); return; }
     openRifts(g);

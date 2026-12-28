@@ -89,6 +89,9 @@ globalThis.DATA = {
   // Lodestars, one from each boss. They work all the time.
   stars: { cragheart: { name: 'Cragheart', text: 'The first blow of every wave does nothing to you' } },
 
+  // Stone leaves that grow in co-op dungeons instead of Yggdrasil's. The rest of it is in trial.js.
+  trial: { more: 2, windfall: 30 },
+
   // The roguelite mode: one item, five lives, and a choice of three rewards after every wave.
   run: {
     lives: 5, bossHp: 0.75, level: floor => 1 + Math.floor((floor - 1) * 1.5), slots: [3, 6, 10, 14],
