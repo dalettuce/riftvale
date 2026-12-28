@@ -42,7 +42,7 @@ globalThis.HeroArt = ({ AURA, canvas, blend, TINT, REGAL, INK }) => {
     sparkbrim: (d, x, y) => [[7, -6], [6, -5], [7, -4], [8, -4], [7, -3], [6, -2]].some(([a, b]) => a === x && b === y) ? 't' : y === 2 && mid(x) > 4 && mid(x) < 7 ? 'l' : cone(d, x, y),
     raincall: (d, x, y) => y === 2 && mid(x) < 7 ? 'd' : y === 1 && mid(x) < 5 ? 'm' : y === 0 && mid(x) < 3 ? 'l' : y === -1 && mid(x) < 1 ? 't' : mid(x) === 6.5 && y > 2 && y < 5 ? 'w' : null
   });
-  const HOODED = new Set(['nightveil', 'hood', 'firefly', 'owlight', 'wolfsong']);
+  const HOODED = new Set(['nightveil', 'hood', 'firefly', 'owlight', 'wolfsong', ...AURA.HOODED]);
   // What a chestpiece adds outside the body. Robes reach the ground.
   const gown = (x, y) => y > 11 && y < 15 && mid(x) < 3.6 + (y - 12) * 0.5 ? (mid(x) < 1 ? 't' : x > 6 ? 'd' : 'm') : mid(x) === 4.5 && y > 7 && y < 11 ? 'm' : null;
   const CLOAK = {
@@ -103,7 +103,7 @@ globalThis.HeroArt = ({ AURA, canvas, blend, TINT, REGAL, INK }) => {
   const colour = (look, part) => DATA.looks[part].options.find(o => o.id === look[part])?.col, dark = c => mix(c, '#2a1638', 0.24);
 
   // ---------- From the pattern to the figure ----------
-  // The patterns above are small. They're drawn half as big again, with their corners rounded off, onto a canvas with room to lean and swing.
+  // The patterns above are small. They're drawn a quarter bigger, with their corners rounded off, onto a canvas with room to lean and swing.
   // CX is the line down the middle of the figure and GROUND the row its soles stand on.
   const W = 40, H = 44, CX = 20, GROUND = 40, STAND = 3;
   const page = () => new Array(W * H);
@@ -111,7 +111,7 @@ globalThis.HeroArt = ({ AURA, canvas, blend, TINT, REGAL, INK }) => {
   function stamp(buf, cells, dy) {
     const at = (x, y) => cells.get(`${x},${y}`);
     for (let v = -9; v < 25; v++) for (let u = -13; u < 14; u++) {
-      const x3 = 18 + (u < 0 ? 2 * u + 1 : 2 * u), y3 = 2 * v, x = Math.floor(x3 / 3), y = Math.floor(y3 / 3), e = at(x, y);
+      const x3 = u < 0 ? 17 - Math.floor(2.4 * (-1 - u)) : 18 + Math.floor(2.4 * u), y3 = Math.floor(2.4 * v), x = Math.floor(x3 / 3), y = Math.floor(y3 / 3), e = at(x, y);
       const b = at(x, y - 1), d = at(x - 1, y), f = at(x + 1, y), h = at(x, y + 1); let col = e;
       if (b !== h && d !== f) {
         const a = () => at(x - 1, y - 1), c = () => at(x + 1, y - 1), g = () => at(x - 1, y + 1), i = () => at(x + 1, y + 1);
@@ -126,7 +126,7 @@ globalThis.HeroArt = ({ AURA, canvas, blend, TINT, REGAL, INK }) => {
           case 8: col = h === f ? f : e;
         }
       }
-      dot(buf, CX + u, 18 + v + dy, col);
+      dot(buf, CX + u, 22 + v + dy, col);
     }
   }
   // Light falls from the top left, so edges on that side are brighter and the far ones darker.
@@ -189,7 +189,7 @@ globalThis.HeroArt = ({ AURA, canvas, blend, TINT, REGAL, INK }) => {
     // Legs and feet. The far leg is darker.
     const hip = GROUND - 7, thigh = shin ? shin.m : mix(cloth, leather, 0.6);
     const leg = (i, far) => {
-      const buf = page(), [fx, fy] = p.feet[i], base = side ? CX - 1 : i ? CX + 2 : CX - 4, bottom = GROUND + fy, dim = c => far ? mix(c, '#2a1638', 0.32) : c;
+      const buf = page(), [fx, fy] = p.feet[i], base = side ? CX - 1 : i ? CX + 1 : CX - 4, bottom = GROUND + fy, dim = c => far ? mix(c, '#2a1638', 0.32) : c;
       for (let y = hip; y <= bottom; y++) {
         const k = Math.min(1, (y - hip) / Math.max(1, bottom - hip - 1)), x = Math.round(base + fx * k), boot = y > bottom - 4;
         const col = boot ? (sole ? (y === bottom ? sole.d : y === bottom - 3 ? sole.l : sole.m) : y === bottom ? dark(leather) : leather) : thigh;
@@ -201,8 +201,8 @@ globalThis.HeroArt = ({ AURA, canvas, blend, TINT, REGAL, INK }) => {
       for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (extra[y * W + x]) dot(all, x + fx, y + fy, dim(extra[y * W + x]));
     };
     const sleeve = plate ? plate.m : cloth, torso = page(), high = -p.up;
-    const shoulder = i => side ? [CX - 1 + (i ? 2 : 0), 28 + high] : [i ? CX + 5 : CX - 6, 28 + high];
-    const arm = (buf, i) => { if (one && i === (dir === 'up' ? 1 : 0)) return; const [x, y] = shoulder(i), [a, b] = p.hands[i]; limb(buf, [x, y], [x + a, y + 7 + b], side && i ? dark(sleeve) : sleeve, side && i ? dark(skin) : skin); };
+    const shoulder = i => side ? [CX - 1 + (i ? 2 : 0), 31 + high] : [i ? CX + 4 : CX - 5, 31 + high];
+    const arm = (buf, i) => { if (one && i === (dir === 'up' ? 1 : 0)) return; const [x, y] = shoulder(i), [a, b] = p.hands[i]; limb(buf, [x, y], [x + a, y + 6 + b], side && i ? dark(sleeve) : sleeve, side && i ? dark(skin) : skin); };
     if (side) { const back = page(); arm(back, 1); lay(all, back, p.lean); leg(1, true); leg(0, false); } else { leg(0, false); leg(1, false); }
 
     // Body
@@ -212,10 +212,11 @@ globalThis.HeroArt = ({ AURA, canvas, blend, TINT, REGAL, INK }) => {
       put(x, j + 6, q === 's' ? skin : q === 'r' ? scarf : q === 'R' ? dark(scarf) : q === 'b' ? (plate ? plate.t : leather)
         : q === '.' ? null : skirt && shin ? (q === 'c' ? shin.m : shin.d) : plate && !skirt ? (q === 'C' ? plate.d : j < 3 && x < 5 ? plate.l : plate.m) : q === 'c' ? cloth : dark(cloth));
     }));
-    if (legs && LEGS[legs.type]) each(6, 14, (x, y) => shin[LEGS[legs.type](x, y)]);
+    const cutLegs = cut(LEGS, legs);
+    if (cutLegs) each(6, 14, (x, y) => shin[cutLegs(x, y)]);
     stamp(torso, cells, high); shade(torso);
     // A buckle, and a fold down the front of a plain shirt
-    if (dir === 'down') { dot(torso, CX - 1, 35 + high, '#f7d86c'); dot(torso, CX, 35 + high, '#f7d86c'); if (!plate) for (let y = 31; y < 34; y++) dot(torso, CX, y + high, dark(cloth)); }
+    if (dir === 'down') { dot(torso, CX - 1, 36 + high, '#f7d86c'); dot(torso, CX, 36 + high, '#f7d86c'); if (!plate) for (let y = 33; y < 35; y++) dot(torso, CX, y + high, dark(cloth)); }
     if (!side) { arm(torso, 0); arm(torso, 1); }
     const drape = cut(CLOAK, body), over = page();
     if (plate) { fresh(); each(3, 14, (x, y) => drape ? plate[drape(x, y)] : mid(x) > 3 && mid(x) < 5 && (y === 7 || y === 6 && mid(x) < 4) ? plate.t : null); stamp(over, cells, high); lay(torso, over); }
@@ -230,7 +231,7 @@ globalThis.HeroArt = ({ AURA, canvas, blend, TINT, REGAL, INK }) => {
     if (f === 'beard') each(5, 7, (x, y) => (front ? mid(x) < [3, 3, 2][y - 5] : x > 4 && x < [9, 9, 8][y - 5]) && !(y === 5 && (front ? mid(x) < 1 : x === 7)) ? (y === 7 ? dark(dye) : dye) : null);
     if (f === 'paint') for (const x of front ? [3, 4, 7, 8] : [5, 6, 7]) put(x, 5, scarf);
     stamp(top, cells, high); shade(top);
-    const eyes = dir === 'up' ? [] : front ? [CX - 3, CX + 1] : [CX + 2], look0 = 24 + high;
+    const eyes = dir === 'up' ? [] : front ? [CX - 3, CX + 1] : [CX + 1], look0 = 27 + high;
     for (const x of eyes) {
       for (const j of [0, 1]) { if (!closed) dot(top, x + j, look0, INK); dot(top, x + j, look0 + 1, closed ? dark(dark(skin)) : INK); }
       if (!closed) dot(top, x + (front && x > CX ? 1 : 0), look0, '#ffffff');
@@ -240,7 +241,7 @@ globalThis.HeroArt = ({ AURA, canvas, blend, TINT, REGAL, INK }) => {
     if (!HOODED.has(own(head) || head?.type)) each(-4, 10, (x, y) => {
       if (!HAIR[look.hair](dir, x, y)) return null;
       // Under a helmet only the hair below the brim shows.
-      if (head && own(head) !== 'starcrown' && !['auracirclet', 'angelhalo'].includes(head.type) && own(head) !== 'stagcrest' && y < 4) return null;
+      if (head && own(head) !== 'starcrown' && !['auracirclet', 'angelhalo', 'garland', 'mask'].includes(head.type) && own(head) !== 'stagcrest' && y < 4) return null;
       const main = look.hair === 'hood' ? cloth : dye;
       return look.hair === 'curls' && (x * 2 + y * 3) % 5 === 0 || y < 2 && x > 3 && x < 7 ? mix(main, '#ffffff', 0.2) : x > 7 || y > 6 || look.hair === 'hood' && y > 3 ? dark(main) : main;
     });

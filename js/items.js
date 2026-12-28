@@ -193,13 +193,15 @@ globalThis.Items = (() => {
   // Armour comes in many kinds, so each one turns up half as often. Otherwise it would crowd everything else out.
   // Aura items only come from playing together, so nothing else ever rolls one.
   const ORDINARY = Object.keys(DATA.types).filter(t => !DATA.types[t].aura);
-  const anyType = (rand, from = ORDINARY) => from[roll(from.map(t => DATA.types[t].cls === 'armour' ? 0.5 : 1), rand)];
+  // There are many kinds of armour, so each one is rarer. Together they turn up about as often as six kinds of weapon.
+  const ARMOUR_SHARE = 6 / ORDINARY.filter(t => DATA.types[t].cls === 'armour').length;
+  const anyType = (rand, from = ORDINARY) => from[roll(from.map(t => DATA.types[t].cls === 'armour' ? ARMOUR_SHARE : 1), rand)];
 
   // Rolls the item a mob drops. Species favour certain types, though half the time a type you've never owned comes first.
   // Monarchs always drop their own tier.
   function dropFrom(g, foe, rarity, rand) {
     const k = DATA.mobs[foe.kind], types = Object.keys(k.gear), fresh = types.filter(t => !g.found.includes(t));
-    const kind = fresh.length && rand() < DATA.loot.fresh ? fresh[Math.floor(rand() * fresh.length)] : types[roll(Object.values(k.gear), rand)];
+    const kind = fresh.length && rand() < DATA.loot.fresh ? fresh[roll(fresh.map(t => k.gear[t]), rand)] : types[roll(Object.values(k.gear), rand)];
     const it = make(g.nextItem++, kind, rarity, foe.boss ? Math.min(DATA.maxLevel, 10 + Math.floor(foe.level * 0.9)) : dropLevel(g, rand) + (foe.monarch ? 1 : 0), rand);
     if (k.hammerTree && it.type === 'hammer') it.trees = [{ id: k.hammerTree, done: 0 }, ...it.trees.filter(t => t.id !== k.hammerTree)].slice(0, it.trees.length);
     return it;

@@ -171,7 +171,7 @@ dialog{width:min(560px,calc(100vw - 24px));max-height:calc(100dvh - 24px);box-si
 #mobEntry h4{font:700 17px/1.2 "Pixelify Sans",monospace;margin:4px 0 0}#moves{list-style:none;margin:0;padding:0;display:grid;gap:4px}#moves li{display:grid;grid-template-columns:52px minmax(0,1fr);gap:8px}#moves em{font-style:normal;font-weight:700;color:var(--soft)}#moves b{margin-right:4px}#moves .later{opacity:.6}
 @media(max-width:640px){#areaList{grid-template-columns:minmax(0,1fr)}#areaList img{aspect-ratio:320/70}}
 #almanac{margin-top:30px;scroll-margin-top:12px}#book{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.5fr);gap:20px 28px;align-items:start}
-#shelves h3{margin:14px 0 8px}#shelves h3:first-child{margin-top:0}#shelves div{display:grid;grid-template-columns:repeat(auto-fill,minmax(62px,1fr));gap:8px}
+#shelves h3{margin:14px 0 8px}#shelves h3:first-child{margin-top:0}#shelves h4{margin:10px 0 5px;font-size:14px;opacity:.8}#shelves div{display:grid;grid-template-columns:repeat(auto-fill,minmax(62px,1fr));gap:8px}
 #shelves button{position:relative;aspect-ratio:1;padding:0;background:var(--stone);border:3px solid var(--edge);display:grid;place-items:center}#shelves img{width:64%;image-rendering:pixelated}#shelves .on{background:#3c7a72;outline:3px solid var(--ink)}#shelves small{position:absolute;right:4px;bottom:0;font-size:12px}
 #itemPage{background:var(--stone);padding:14px;display:grid;gap:10px;scroll-margin-top:12px}#itemPage>p b{color:var(--hot);margin-right:4px}#itemPage dl{display:flex;flex-wrap:wrap;gap:6px 20px;margin:0}#itemPage dt{color:var(--soft);font-size:14px}#itemPage dd{margin:0;font:700 20px/1.1 "Pixelify Sans",monospace}#itemPage h4{font:700 19px/1.2 "Pixelify Sans",monospace;margin:8px 0 0}#itemPage h4 small{color:var(--soft);font-weight:500;font-size:15px;margin-left:6px}#itemPage .mobTop img{width:72px}#itemPage button{background:#2f6660}
 #itemPage table{border-collapse:collapse;width:100%}#itemPage :is(th,td){text-align:left;padding:4px 8px 4px 0;border-bottom:1px solid #2f6660;font-size:15px}#itemPage th{color:var(--soft);font-weight:400}
@@ -257,37 +257,39 @@ kbd{font:700 14px "Atkinson Hyperlegible",sans-serif;background:var(--stone);col
   <div><h2>Outgrowing gear</h2><p>Stronger mobs drop stronger items. An item can only grow <b>5 levels</b> past the one it dropped at, so keep trying new kits. Breaking an old item down passes half of its XP to the weapon in your hand, or to the armour it would have replaced. Items you keep safe are left alone when you clear out the bag.</p></div>
 </section>
 </main>
-<script src="js/data.js?v=8df5d8eb"></script>
-<script src="js/foes.js?v=8df5d8eb"></script>
-<script src="js/bosses.js?v=8df5d8eb"></script>
-<script src="js/gear.js?v=8df5d8eb"></script>
-<script src="js/trees.js?v=8df5d8eb"></script>
-<script src="js/powers.js?v=8df5d8eb"></script>
-<script src="js/tales.js?v=8df5d8eb"></script>
-<script src="js/armour.js?v=8df5d8eb"></script>
-<script src="js/wardrobe.js?v=8df5d8eb"></script>
-<script src="js/aura.js?v=8df5d8eb"></script>
-<script src="js/groves.js?v=8df5d8eb"></script>
-<script src="js/relics.js?v=8df5d8eb"></script>
-<script src="js/halos.js?v=8df5d8eb"></script>
-<script src="js/items.js?v=8df5d8eb"></script>
-<script src="js/events.js?v=8df5d8eb"></script>
-<script src="js/rules.js?v=8df5d8eb"></script>
-<script src="js/trial.js?v=8df5d8eb"></script>
-<script src="js/party.js?v=8df5d8eb"></script>
-<script src="js/sync.js?v=8df5d8eb"></script>
-<script src="js/tutorial.js?v=8df5d8eb"></script>
-<script src="js/ethereals.js?v=8df5d8eb"></script>
-<script src="js/hero.js?v=8df5d8eb"></script>
-<script src="js/beasts.js?v=8df5d8eb"></script>
-<script src="js/auraart.js?v=8df5d8eb"></script>
-<script src="js/relicart.js?v=8df5d8eb"></script>
-<script src="js/art.js?v=8df5d8eb"></script>
-<script src="js/bossart.js?v=8df5d8eb"></script>
-<script src="js/title.js?v=8df5d8eb"></script>
-<script src="js/spectacle.js?v=8df5d8eb"></script>
-<script src="js/coop.js?v=8df5d8eb"></script>
-<script src="js/admin.js?v=8df5d8eb"></script>
-<script src="js/main.js?v=8df5d8eb"></script>
+<script src="js/data.js?v=20bbc522"></script>
+<script src="js/foes.js?v=20bbc522"></script>
+<script src="js/bosses.js?v=20bbc522"></script>
+<script src="js/gear.js?v=20bbc522"></script>
+<script src="js/trees.js?v=20bbc522"></script>
+<script src="js/powers.js?v=20bbc522"></script>
+<script src="js/tales.js?v=20bbc522"></script>
+<script src="js/armour.js?v=20bbc522"></script>
+<script src="js/wardrobe.js?v=20bbc522"></script>
+<script src="js/aura.js?v=20bbc522"></script>
+<script src="js/groves.js?v=20bbc522"></script>
+<script src="js/relics.js?v=20bbc522"></script>
+<script src="js/halos.js?v=20bbc522"></script>
+<script src="js/outfits.js?v=20bbc522"></script>
+<script src="js/items.js?v=20bbc522"></script>
+<script src="js/events.js?v=20bbc522"></script>
+<script src="js/rules.js?v=20bbc522"></script>
+<script src="js/trial.js?v=20bbc522"></script>
+<script src="js/party.js?v=20bbc522"></script>
+<script src="js/sync.js?v=20bbc522"></script>
+<script src="js/tutorial.js?v=20bbc522"></script>
+<script src="js/ethereals.js?v=20bbc522"></script>
+<script src="js/hero.js?v=20bbc522"></script>
+<script src="js/beasts.js?v=20bbc522"></script>
+<script src="js/auraart.js?v=20bbc522"></script>
+<script src="js/relicart.js?v=20bbc522"></script>
+<script src="js/outfitart.js?v=20bbc522"></script>
+<script src="js/art.js?v=20bbc522"></script>
+<script src="js/bossart.js?v=20bbc522"></script>
+<script src="js/title.js?v=20bbc522"></script>
+<script src="js/spectacle.js?v=20bbc522"></script>
+<script src="js/coop.js?v=20bbc522"></script>
+<script src="js/admin.js?v=20bbc522"></script>
+<script src="js/main.js?v=20bbc522"></script>
 </body>
 </html>

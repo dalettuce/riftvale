@@ -893,5 +893,5 @@ globalThis.EtherealArt = ({ oval, noise, INK }) => {
     snowfeather: (x, y) => y > 6 && y < 14 && Math.abs(Math.abs(x) - (y - 5) * 0.55) < 1.2 ? '#d6f1ff' : null,
     highwind: (x, y) => { const a = Math.abs(x); return a > 1 && a < 12.6 && y > 5 - a * 0.1 && y < 8.4 + Math.sin(a) - a * 0.16 ? (step(a, 1.9) ? '#ffffff' : '#6cc8ae') : a < 9 && y > 7 && y < 14 && Math.abs(a - 3 - Math.sin(y * 0.8) * 1.6) < 0.9 ? '#f7d86c' : a > 2 && a < 7 && Math.abs(y + 9 + (a - 2) * 0.7) < 1.1 ? '#f7d86c' : null; }
   };
-  return { HELD, UPRIGHT, ARMOUR, OVER, UNDER };
+  return { HELD, UPRIGHT, ARMOUR, OVER, UNDER, CUT: { ring, rect, star, grain, step, rays, dome, plate, pads, trousers, boot, local, cowl, face, bend, cone, brim, gown, skirt, dungarees, sole, strap, greave } };
 };
