@@ -3,7 +3,7 @@
 globalThis.Sync = (() => {
   const LISTS = ['foeShots', 'zones', 'fires', 'rocks', 'waves', 'puddles', 'young', 'rifts'], WORLD = ['time', 'area', 'arena', 'wave', 'won', 'spawnIn', 'wind', 'wiped', 'seed'], RUN = ['code', 'seed', 'lives', 'time', 'over', 'won', 'coop', 'base', 'floors', 'most'];
   const MINE = ['shots', 'storms', 'orbits', 'fields', 'wires', 'meteors', 'totems', 'wells', 'domes', 'spells', 'moss', 'pets', 'drops'];
-  const KIT = ['slots', 'armour', 'held', 'look', 'name', 'leaves', 'kills', 'blessings', 'stars', 'nextItem', 'lastLeaf', 'trial', 'boosts', 'restock'];
+  const KIT = ['slots', 'armour', 'held', 'look', 'name', 'leaves', 'kills', 'blessings', 'stars', 'nextItem', 'lastLeaf', 'trial', 'boosts', 'restock', 'tags'];
   // Things only the leader's side needs to know
   const SKIP = new Set(['dots', 'dotTick', 'wanted', 'way', 'wayWait', 'braced', 'fieldAt', 'bored', 'vx', 'vy', 'heard', 'pulse', 'hit', 'cut', 'met', 'rooting', 'told', 'wish', 'pressedAt', 'swungAt', 'auraTick', 'charges', 'ready', 'fused', 'trail', 'aided', 'ghost', 'torn']);
   const isItem = v => Array.isArray(v.trees) && v.rarity !== undefined && v.quirks, isMob = v => v.maxHp !== undefined && typeof v.kind === 'string';

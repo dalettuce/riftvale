@@ -46,10 +46,10 @@ globalThis.Events = (() => {
   const mine = it => Items.isEthereal(it) ? label(it) : `your ${lower(it)}`;
   const some = (list, rand) => list[Math.floor(rand() * list.length)];
   const standard = g => Items.dropLevel(g, () => 0.99);
-  const room = g => bag(g).length < DATA.loot.bag;
+  const room = g => bag(g).length < Items.bagSize(g);
   // Hands over an item, on the ground if there's nowhere to put it
   function hand(g, type, rarity, rand, extra = 0) {
-    const it = make(g.nextItem++, type, rarity, Math.min(DATA.maxLevel, standard(g) + extra), rand);
+    const it = make(g.nextItem++, type, rarity, Math.min(Items.topLevel(g), standard(g) + extra), rand);
     if (!take(g, it)) g.drops.push({ x: g.player.x + 10, y: g.player.y + 4, t: 0, item: it });
     return it;
   }
@@ -59,7 +59,7 @@ globalThis.Events = (() => {
 
   const CHOICES = {
     smith: g => Items.equipped(g).filter(it => !it.practice).map(it => {
-      const to = Math.min(DATA.maxLevel, Math.max(it.level + 2, standard(g) + 3));
+      const to = Math.min(Items.topLevel(g), Math.max(it.level + 2, standard(g) + 3));
       return { item: it, name: label(it), text: to > it.level ? `Level ${it.level} to ${to}, and fully repaired` : 'Already as good as it gets', can: to > it.level, run: () => { Items.setLevel(it, to); it.wear = 0; return { text: `${label(it)} is now level ${to}.`, item: it }; } };
     }),
     gambler(g) {

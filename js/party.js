@@ -1,9 +1,9 @@
 // Co-op without any networking: turns a list of players into one game that they all share.
 // Loads after rules.js, and has no browser calls, so bots can test it in Node.
 DATA.coop = {
-  most: 4, least: 10, longest: 999, stay: 5, lives: 3, help: 2, // Seconds a friend has to stand beside you
+  most: 4, least: 10, level: 99, pack: 80, longest: 999, stay: 5, lives: 3, help: 2, // Seconds a friend has to stand beside you
   modes: {
-    gear: { name: 'Own gear', text: 'Everyone brings what they’re wearing. Mobs match the team, and you keep the loot and the XP.' },
+    gear: { name: 'Own gear', text: 'Everyone brings their own gear, and all of it counts as level 99, so nobody falls behind. Loot comes home at your own level, and you keep the XP.' },
     rogue: { name: 'Roguelite', text: 'Everyone starts with a plain sword and picks a reward after each floor. Nothing you bring counts, and only the prize comes home.' }
   }
 };
@@ -13,7 +13,7 @@ globalThis.Party = (() => {
   const cleanFloors = n => Math.max(DATA.coop.least, Items.num(+n, DATA.coop.longest));
   // What each player keeps to themselves. Everything else in a game belongs to the whole team.
   const OWN = ['items', 'slots', 'armour', 'held', 'look', 'name', 'custom', 'blessings', 'stars', 'leaves', 'kills', 'looted', 'dry', 'found', 'seen', 'beaten', 'calm', 'met', 'boon', 'oaths', 'lastLeaf', 'nextItem', 'taught', 'progress',
-    'player', 'shots', 'storms', 'orbits', 'fields', 'wires', 'meteors', 'totems', 'wells', 'domes', 'spells', 'moss', 'mossTick', 'pets', 'drops', 'later', 'home', 'prizes', 'seat', 'trial', 'boosts', 'restock', 'browsing'];
+    'player', 'shots', 'storms', 'orbits', 'fields', 'wires', 'meteors', 'totems', 'wells', 'domes', 'spells', 'moss', 'mossTick', 'pets', 'drops', 'later', 'home', 'homeTier', 'tags', 'prizes', 'seat', 'trial', 'boosts', 'restock', 'browsing'];
   const SHARED = ['enemies', 'young', 'foeShots', 'zones', 'fires', 'rocks', 'waves', 'puddles', 'queue', 'rifts', 'riftsFor', 'events', 'time', 'stop', 'seed', 'area', 'arena', 'wave', 'spawnIn', 'won', 'exit', 'guest', 'event', 'omen', 'pact', 'duel', 'sky', 'wind', 'god',
     'team', 'nextId', 'quiet', 'lastBoss', 'yard', 'skip', 'depth', 'wiped', 'patience'];
   // Reads and writes go straight through to the shared object.
@@ -21,12 +21,20 @@ globalThis.Party = (() => {
 
   const gearLevel = g => { const all = Items.equipped(g).map(i => i.level); return (all.reduce((a, b) => a + b, 0) / Math.max(1, all.length) - 9) / 0.9; };
 
+  // Everyone's own gear counts as the same level for the length of a dungeon. A huge bag leaves its weakest things at home, because all of it goes over the network.
+  function level(kit) {
+    const spare = Items.bag(kit).sort((a, b) => !!b.keep - !!a.keep || !!b.tag - !!a.tag || Items.score(b) - Items.score(a)).slice(DATA.coop.pack);
+    kit.items = kit.items.filter(it => !spare.includes(it));
+    for (const it of kit.items) Items.setLevel(it, DATA.coop.level);
+  }
+  const usual = g => { const all = Items.equipped(g).map(i => i.level); return Math.round(all.reduce((a, b) => a + b, 0) / Math.max(1, all.length)); };
+
   // One player's side of the game, tied to the world they share with the rest
   function join(world, kit, seat) {
     const m = { seat };
     for (const key of OWN) if (key !== 'seat' && kit[key] !== undefined) m[key] = kit[key];
     link(m, world, SHARED);
-    m.run = link({ hp: 0, choose: false }, world.run, ['code', 'seed', 'lives', 'time', 'over', 'won', 'coop', 'base', 'floors', 'most', 'tampered']);
+    m.run = link({ hp: 0, choose: false }, world.run, ['code', 'seed', 'lives', 'time', 'over', 'won', 'coop', 'base', 'lift', 'floors', 'most', 'tampered']);
     return m;
   }
 
@@ -34,14 +42,19 @@ globalThis.Party = (() => {
   function start(players, { mode, seed, floors }) {
     floors = cleanFloors(floors);
     const homes = players.map(p => Rules.create(Rules.readSave(p.save), 1)), world = Rules.create(null, seed >>> 0);
+    const tiers = homes.map(g => Rules.tierOdds(Math.max(1, gearLevel(g) + 3)).findLastIndex(n => n > 0));
+    // How tough the mobs are goes by the team's real gear, whatever number it's lifted to.
+    const real = 3 + Math.max(1, Math.round(homes.reduce((n, g) => n + gearLevel(g), 0) / homes.length));
+    if (mode === 'gear') homes.forEach(level);
     const base = 3 + Math.max(1, Math.round(homes.reduce((n, g) => n + gearLevel(g), 0) / homes.length));
-    world.run = { code: 'TEAM', seed: seed >>> 0, lives: DATA.coop.livesFor(floors), most: DATA.coop.livesFor(floors), floors, time: 0, over: false, won: false, coop: mode, base };
+    world.run = { code: 'TEAM', seed: seed >>> 0, lives: DATA.coop.livesFor(floors), most: DATA.coop.livesFor(floors), floors, time: 0, over: false, won: false, coop: mode, base, lift: base - real };
     world.wave = 1; world.team = null;
     const team = players.map((p, seat) => {
       const kit = mode === 'gear' ? homes[seat] : Rules.create(null, 1);
       kit.name = Rules.cleanName(p.name).trim() || `Player ${seat + 1}`; kit.look = homes[seat].look; kit.taught = true;
       const m = join(world, kit, seat);
       m.home = Rules.create(Rules.readSave(p.save), 1);
+      if (mode === 'gear') m.homeTier = tiers[seat];
       m.custom = []; m.trial = 0; m.boosts = {}; m.restock = 0;
       return m;
     });
@@ -67,7 +80,8 @@ globalThis.Party = (() => {
     const old = new Set(home.items.map(i => i.id));
     return { ...out, kills: Math.max(0, m.kills - home.kills), stars: Object.keys(m.stars).filter(s => !home.stars[s]),
       grown: home.items.map((was, at) => { const now = m.items.find(i => i.id === was.id); return now ? [at, Math.max(0, now.xp - was.xp), Math.max(0, now.hits - was.hits), Math.max(0, now.kills - was.kills), Math.max(0, now.wear - was.wear)] : null; }).filter(o => o && o.slice(1).some(Boolean)),
-      loot: m.items.filter(i => !old.has(i.id) && !i.loan).map(strip) };
+      // Whatever was found goes back to the level its owner is used to.
+      loot: m.items.filter(i => !old.has(i.id) && !i.loan).map(i => { const it = { ...strip(i), stats: { ...i.stats } }; Items.setLevel(it, Math.max(1, Math.min(Items.topLevel(home), usual(home) + i.level - DATA.coop.level))); return it; }) };
   }
   const strip = ({ id, ...it }) => it;
 

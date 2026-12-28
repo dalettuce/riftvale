@@ -2,7 +2,7 @@
 // The leader's device runs the whole fight. Everyone else sends what they press and draws what comes back.
 // Devices talk to each other directly. A public PeerJS server only introduces them. Loads before main.js, which hands over what this needs.
 globalThis.CoopRoom = ({ $, now, use, banner, start, stop, mainSave, bankInto, myName, iconUrl, sound, moved, press }) => {
-  const VERSION = 5, PENDING = 'pixelrifts-prize', PREFIX = 'riftvale-coop-', LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789', SAY = 1 / 20, HEAR = 1 / 30, LOST = 20000;
+  const VERSION = 6, PENDING = 'pixelrifts-prize', PREFIX = 'riftvale-coop-', LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789', SAY = 1 / 20, HEAR = 1 / 30, LOST = 20000;
   const SECURE = globalThis.isSecureContext !== false && globalThis.top === globalThis.self && 'RTCPeerConnection' in globalThis;
   let peer = null, room = null, note = '', busy = false, home = null;
   // room: { code, lead, seat, mode, players: [{ seat, name, look, level, here }], links: Map(seat → link), team, mirror, playing, haul, banked, end }. end: { offers, trial, times, won } is the choice of reward, made on your own device
@@ -68,7 +68,7 @@ globalThis.CoopRoom = ({ $, now, use, banner, start, stop, mainSave, bankInto, m
     busy = false; draw();
   }
   function greet(conn) {
-    const l = link(conn, 600000, (m, l) => hear(m, l), l => { if (l.seat !== undefined && room?.links.get(l.seat) === l) goodbye(l.seat); });
+    const l = link(conn, 4000000, (m, l) => hear(m, l), l => { if (l.seat !== undefined && room?.links.get(l.seat) === l) goodbye(l.seat); });
     const refuse = why => { l.send({ t: 'no', why }); setTimeout(() => l.close(), 400); };
     function hear(m, l) {
       if (!room?.lead) return;

@@ -43,7 +43,7 @@ globalThis.Admin = (() => {
     }
     return out;
   }
-  const levelFor = (g, n) => Math.min(DATA.maxLevel, Math.max(1, n ?? 9 + Math.floor(Items.mobLevel(g) * 0.9)));
+  const levelFor = (g, n) => Math.min(DATA.peakLevel, Math.max(1, n ?? 9 + Math.floor(Items.mobLevel(g) * 0.9)));
 
   function give(g, type, rarity, level, count) {
     let made = 0;
@@ -173,8 +173,9 @@ globalThis.AdminPanel = P => {
     <form class="crew" hidden><h3>Make someone an admin</h3><p>Type their username, then send them the link. It only works for that username, and only you can make these.</p><div><input aria-label="Their username" maxlength="16" placeholder="Their username" autocomplete="off" autocapitalize="off" spellcheck="false"><button>Copy their link</button></div><p role="status" class="told"></p></form>`;
   const open = document.createElement('button');
   open.textContent = 'Admin'; open.hidden = true;
-  document.getElementById('nav').append(open);
-  document.getElementById('nav').after(panel);
+  panel.dataset.in = 'more';
+  document.getElementById('moreRow').append(open);
+  document.getElementById('moreRow').after(panel);
   const field = panel.querySelector('input'), out = panel.querySelector('pre'), past = [];
   let at = 0;
 
@@ -183,7 +184,7 @@ globalThis.AdminPanel = P => {
     panel.hidden = !panel.hidden;
     open.setAttribute('aria-expanded', !panel.hidden);
     if (panel.hidden) return;
-    P.pause();
+    P.pause(); P.show('more');
     field.focus({ preventScroll: true });
   }
   function command(text) {
@@ -267,7 +268,7 @@ globalThis.AdminPanel = P => {
     box.innerHTML = '<h2></h2><p></p><div class="acts"></div>';
     box.querySelector('h2').textContent = title; box.querySelector('p').textContent = text;
     const button = (label, act) => { const b = document.createElement('button'); b.textContent = label; b.addEventListener('click', () => { box.close(); act?.(); }); box.querySelector('.acts').append(b); };
-    if (name) button(`Use the name ${name}`, () => { P.rename(name); check().then(is => is && tell('You’re an admin', 'The Admin button is under the game.')); });
+    if (name) button(`Use the name ${name}`, () => { P.rename(name); check().then(is => is && tell('You’re an admin', 'The Admin button is under the game, in More.')); });
     button(name ? 'Not now' : 'Got it');
     if (!box.open) box.showModal();
   }
@@ -280,7 +281,7 @@ globalThis.AdminPanel = P => {
     if (!good) return tell('That link doesn’t work', 'Check that you copied all of it.');
     if (kind === 'owner') store.set(MINE, code); else store.set(PASS, `${who}.${code}`);
     if (!P.game.name) P.rename(name);
-    if (await check()) tell(kind === 'owner' ? 'Welcome back' : 'You’re an admin', `The Admin button is under the game on this device, for as long as your username is ${P.game.name}.`);
+    if (await check()) tell(kind === 'owner' ? 'Welcome back' : 'You’re an admin', `The Admin button is under the game on this device, in More, for as long as your username is ${P.game.name}.`);
     else tell('One more step', `This link is for the username ${name}. Yours is ${P.game.name}.`, name);
   }
   addEventListener('hashchange', arrive);

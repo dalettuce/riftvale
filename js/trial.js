@@ -40,7 +40,7 @@ globalThis.Trial = (() => {
     const levels = Items.equipped(g).filter(it => !it.loan).map(it => it.level).sort((a, b) => b - a).slice(0, 4), level = Math.round(levels.reduce((a, b) => a + b, 0) / Math.max(1, levels.length)) + T.gear.above;
     return ['weapon', 'armour', 'artefact'].map(cls => {
       const set = rand() < T.gear.set, from = all.filter(t => DATA.types[t].cls === cls && !!DATA.types[t].aura === set);
-      const it = Items.make(0, from[Math.floor(rand() * from.length)], Items.roll(T.gear.weights, rand), Math.min(DATA.maxLevel, level), rand);
+      const it = Items.make(0, from[Math.floor(rand() * from.length)], Items.roll(T.gear.weights, rand), Math.min(Items.topLevel(g), level), rand);
       for (const t of it.trees) t.done = T.gear.done;
       return Object.assign(it, { loan: T.stay });
     });
@@ -48,7 +48,7 @@ globalThis.Trial = (() => {
   // The type is there so that nobody pays for something they weren't looking at, when a floor ends at that very moment.
   function borrow(g, n, type) {
     const it = g.run?.coop && !g.run.over && stock(g)[n];
-    if (!it || it.type !== type || g.items.some(i => i.loan && i.lent === key(g, n)) || g.trial < T.price[it.rarity] || !g.slots.includes(null) && Items.bag(g).length >= DATA.loot.bag) return false;
+    if (!it || it.type !== type || g.items.some(i => i.loan && i.lent === key(g, n)) || g.trial < T.price[it.rarity] || !g.slots.includes(null) && Items.bag(g).length >= Items.bagSize(g)) return false;
     pay(g, T.price[it.rarity]);
     Object.assign(it, { id: g.nextItem++, lent: key(g, n) });
     // It goes straight into use. Whatever it takes the place of comes back when it leaves.

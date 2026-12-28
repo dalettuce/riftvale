@@ -69,7 +69,10 @@ header p{color:var(--soft)}
 #bar button{height:68px;align-content:center;gap:2px}
 .syms{display:flex;justify-content:center;gap:1px;height:16px}#bar .syms img{width:14px;height:14px;object-fit:contain}.syms:has(img:nth-child(4)) img{width:11px!important}.syms .dim{opacity:.35}
 h3 img{width:22px;image-rendering:pixelated;vertical-align:-4px;margin-right:6px}
-#nav{display:flex;flex-wrap:wrap;gap:8px;margin:12px 3px 0}#nav button{background:var(--stone);padding:4px 16px}
+#nav{display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px 24px;margin:12px 3px 0;scroll-margin-top:8px;border-bottom:3px solid #2f6660}.tabs,.tools{display:flex;gap:4px}.tools{gap:8px}#nav button{padding:4px 16px;white-space:nowrap}.tabs button{background:none;color:var(--soft);margin-bottom:-3px;border-bottom:3px solid transparent}.tabs button:hover{color:var(--ink)}.tabs [aria-current=true]{background:var(--stone);color:var(--ink);border-color:var(--hot)}.tools button{background:var(--stone);margin-bottom:8px}#nav :is(#shopBtn,#teamBtn){background:#2f6660}
+[data-tab=bag] [data-in]:not([data-in~=bag]),[data-tab=map] [data-in]:not([data-in~=map]),[data-tab=looks] [data-in]:not([data-in~=looks]),[data-tab=items] [data-in]:not([data-in~=items]),[data-tab=mobs] [data-in]:not([data-in~=mobs]),[data-tab=more] [data-in]:not([data-in~=more]){display:none!important}
+#bookRow,#moreRow{margin:18px 0 0}#bookRow [aria-current=true]{background:var(--hot);color:var(--dark)}#bookRow+section,main [data-in]{margin-top:18px!important}
+@media(max-width:700px){#nav{gap:10px;border:0}.tabs,.tools{width:100%}#nav button{flex:1;padding:4px 2px;font-size:15px}.tabs{border-bottom:3px solid #2f6660}.tools{order:-1}.tools button{margin:0}}
 #bar button,.tile{position:relative;width:52px;padding:0;padding:0;background:#10282bcc;border:3px solid var(--r,#2f6660);display:grid;place-items:center}
 #bar img,.tile img,#card img{width:74%;image-rendering:pixelated}
 #bar small{position:absolute;left:4px;top:0;font-size:13px}
@@ -100,12 +103,12 @@ h3 img{width:22px;image-rendering:pixelated;vertical-align:-4px;margin-right:6px
 <dialog id="cache" aria-label="Leaf cache"></dialog>
 <dialog id="room" aria-label="Play with friends"></dialog>
 <div id="choices" role="dialog" aria-label="Make a choice" hidden></div>
-<div id="nav"><button id="bagBtn">Bag</button><button id="shopBtn">Leaf shop</button><button id="trialBtn">Trial leaves <kbd>T</kbd></button><button id="lookBtn">Your looks</button><button id="teamBtn">Play with friends</button><button id="runBtn">Challenge</button><button id="keepBtn">Your save</button><button id="setBtn">Settings</button><button id="learnBtn">Tutorial</button><button id="itemBtn">Item gallery</button><button id="mobBtn">Mob gallery</button></div>
+<nav id="nav" aria-label="Menu"><div class="tabs"><button id="bagBtn">Bag</button><button id="mapBtn">Areas</button><button id="lookBtn">Looks</button><button id="bookBtn">Galleries</button><button id="moreBtn">More</button></div><div class="tools"><button id="shopBtn">Leaf shop</button><button id="trialBtn">Trial leaves <kbd>T</kbd></button><button id="teamBtn">Friends</button><button id="setBtn">Settings</button></div></nav>
 <div id="pad"><div id="stick"><i></i></div><div><button id="dashBtn">Dodge</button><button id="hitBtn">Attack</button></div></div>
 <section id="yard" aria-label="Training yard"></section>
 
 <style>
-#gear{display:grid;grid-template-columns:232px minmax(0,1fr);gap:20px 28px;margin-top:22px;scroll-margin-top:12px}
+#gear{display:grid;grid-template-columns:300px minmax(0,1fr);gap:20px 28px;margin-top:22px;scroll-margin-top:12px}
 .top{display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px 16px;align-items:center;margin:18px 0 8px}
 .top:first-child{margin-top:0}
 h2{font-size:24px;line-height:1.1;margin:0}
@@ -113,7 +116,10 @@ h3{font:700 20px/1.1 "Pixelify Sans",monospace;margin:0}h3 small{color:var(--sof
 #tree{grid-column:1/-1}#visit{background:#2f6660;padding:6px 18px}
 .soft,.top p,#card p{color:var(--soft)}.warn{color:#ff9fb6;font-weight:700}
 #slots,#worn{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
-#bag{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+#bag{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px}#bag>p{grid-column:1/-1}
+#sorting{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:8px}#sorting select{flex:1 1 40%;min-height:44px;font:16px "Atkinson Hyperlegible",sans-serif;background:var(--dark);color:var(--ink);border:2px solid var(--edge);border-radius:0;padding:0 6px}.swatches{display:flex;flex-wrap:wrap;gap:6px}.swatch{width:40px;min-height:40px;padding:0;background:var(--c);color:var(--dark);font:700 17px "Atkinson Hyperlegible",sans-serif;border:3px solid var(--dark)}.swatch.on{outline:3px solid var(--ink)}
+.flag{position:absolute;left:0;bottom:0;width:18px;height:18px;display:grid;place-items:center;background:var(--c);color:var(--dark);font:700 13px/1 "Atkinson Hyperlegible",sans-serif}
+#labels{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;margin:12px 0}#labels input{flex:0 1 180px;min-height:44px;font:16px "Atkinson Hyperlegible",sans-serif;background:var(--dark);color:var(--ink);border:2px solid var(--edge);padding:0 10px}.gift .tally{grid-column:2;text-decoration:none;color:var(--hot)}
 .tile{width:100%;height:auto;aspect-ratio:1;min-height:0;background:var(--stone)}
 .tile img{width:58%}.tile:disabled{border-color:#1d4244;cursor:default}
 .tile.on{background:#3c7a72;outline:3px solid var(--ink)}
@@ -155,7 +161,7 @@ dialog{width:min(560px,calc(100vw - 24px));max-height:calc(100dvh - 24px);box-si
 #choices{position:fixed;inset:0;z-index:5;display:grid;align-content:safe center;justify-items:center;gap:14px;padding:16px;overflow:auto;background:#10282bf5;text-align:center}#choices[hidden]{display:none}#choices h2{font-size:clamp(24px,5vw,36px)}#choices .acts{justify-content:center}
 .picks{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;width:min(100%,860px)}.picks button{position:relative;display:grid;justify-items:center;align-content:start;gap:6px;padding:20px 14px 16px;background:var(--stone);border:3px solid var(--r);font:15px/1.35 "Atkinson Hyperlegible",sans-serif}.picks b{font-size:20px;line-height:1.1;color:var(--r)}.picks em{font-style:normal;color:var(--soft)}.picks img{width:56px;image-rendering:pixelated}.picks kbd{position:absolute;left:6px;top:6px}.picks button:hover{background:#2f6660}
 @media(max-width:640px){.picks,.picks.many{grid-template-columns:minmax(0,1fr)}.picks button{padding:12px}#choices .face{width:56px}}
-#hud s{text-decoration:none;opacity:.3}#areaList .boss{grid-column:1/-1;grid-template-columns:minmax(0,38%) minmax(0,1fr);column-gap:6px;padding:0;border-color:#a88a3a}#areaList .boss img{grid-row:1/4;height:100%;min-height:120px}#areaList .boss b{padding-top:12px}#areaList .boss em{padding-bottom:12px}[hidden]{display:none!important}
+#hud s{text-decoration:none;opacity:.3}#areaList .boss{grid-column:1/-1;order:1;grid-template-columns:minmax(0,38%) minmax(0,1fr);column-gap:6px;padding:0;border-color:#a88a3a}#areaList .boss img{grid-row:1/4;height:100%;min-height:120px}#areaList .boss b{padding-top:12px}#areaList .boss em{padding-bottom:12px}[hidden]{display:none!important}
 #looks{margin-top:22px;scroll-margin-top:12px}#looks .acts{margin:0}#wardrobe{display:grid;grid-template-columns:200px minmax(0,1fr);gap:18px 24px;align-items:start;background:var(--stone);padding:16px}
 #mirror{width:100%;image-rendering:pixelated;background:var(--bg);border:3px solid var(--edge)}#lookList{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px 24px}#lookList h3{font-size:17px;margin-bottom:6px}
 .options{display:flex;flex-wrap:wrap;gap:6px}.options button{width:38px;min-height:38px;padding:0;border:3px solid var(--dark)}.options .pose{width:46px;min-height:50px;background:var(--bg);display:grid;place-items:center}.options img{width:40px;image-rendering:pixelated}.options .on{outline:3px solid var(--hot);outline-offset:1px}
@@ -185,8 +191,8 @@ dialog{width:min(560px,calc(100vw - 24px));max-height:calc(100dvh - 24px);box-si
 #itemPage table{border-collapse:collapse;width:100%}#itemPage :is(th,td){text-align:left;padding:4px 8px 4px 0;border-bottom:1px solid #2f6660;font-size:15px}#itemPage th{color:var(--soft);font-weight:400}
 .powers{list-style:none;margin:0;padding:0;display:grid;gap:6px}.powers>li{display:grid;grid-template-columns:40px minmax(0,1fr) auto;gap:12px;align-items:center;background:var(--dark);padding:8px 10px;font-size:15px;line-height:1.35}.powers img{width:40px;image-rendering:pixelated}.powers b{font-size:17px;color:#7ff0d0}.powers i{font-style:normal;color:var(--hot)}.powers .hid{color:var(--soft)}.powers button{padding:4px 14px}.powers ol{margin:6px 0 0;padding-left:20px}.powers ol b{color:var(--ink);font-size:15px;margin-right:4px}.powers summary{cursor:pointer;padding:8px 0;color:var(--soft)}
 #yard,.inYard #yard:empty{display:none}.inYard #yard:not(:empty){display:flex;gap:16px;align-items:start;background:var(--stone);margin:12px 3px 0;padding:14px}#yard>img{width:72px;image-rendering:pixelated}#yard>div{flex:1;min-width:0;display:grid;gap:8px}#yard p b{color:#7ff0d0;margin-right:4px}#yard .acts{align-items:end}#yard button{background:#2f6660}#yard label{display:grid;gap:4px;color:var(--soft);font-size:15px}#yard select{min-height:44px;max-width:100%;font:16px "Atkinson Hyperlegible",sans-serif;background:var(--dark);color:var(--ink);border:2px solid var(--edge);padding:0 8px}#meter{color:var(--hot);font:500 19px/1.3 "Pixelify Sans",monospace}
-.inTeam :is(#areas,#runs,#keep,#looks,#maker,#almanac,#gallery,#admin,#shopBtn,#lookBtn,#runBtn,#treeBtn,#keepBtn,#learnBtn,#itemBtn,#mobBtn),.ownGear #clearOut,body:not(.inTeam) #trialBtn{display:none!important}
-.inYard :is(#teamBtn,#nav,#areas,#runs,#keep,#looks,#gear,#maker,#almanac,#gallery,#admin,#info,#leaves,#xp){display:none!important}
+.inTeam :is(#areas,#runs,#keep,#looks,#maker,#almanac,#gallery,#admin,#shopBtn,#lookBtn,#mapBtn,#bookBtn,#moreRow,#bookRow),.ownGear #clearOut,body:not(.inTeam) #trialBtn{display:none!important}
+.inYard :is(#teamBtn,#nav,#moreRow,#bookRow,#symbols,#areas,#runs,#keep,#looks,#gear,#maker,#almanac,#gallery,#admin,#info,#leaves,#xp){display:none!important}
 @media(max-width:800px){#book{grid-template-columns:minmax(0,1fr)}}@media(max-width:480px){#yard>img{display:none}}
 #gallery{margin-top:30px;scroll-margin-top:12px}
 #mobs{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:20px 28px;align-items:start}
@@ -232,27 +238,29 @@ kbd{font:700 14px "Atkinson Hyperlegible",sans-serif;background:var(--stone);col
 #saveNote{min-height:1.5em;margin-top:6px}
 #card .tale{font-style:italic;color:var(--ink);margin-bottom:6px}
 </style>
-<section id="areas"><div class="top"><h2>Areas</h2><p>Mobs level up with each wave and learn new moves</p></div><div id="areaList"></div></section>
-<section id="runs"><div class="top"><h2>Five-life challenge</h2><p>A roguelite run to race your friends</p></div><div id="challenge"></div></section>
-<section id="keep"><div class="top"><h2>Your save</h2><p>The game saves itself on this device as you play</p></div><div id="keepBox">
+<section id="moreRow" data-in="more" class="acts"><button id="learnBtn">Tutorial</button></section>
+<section id="bookRow" data-in="items mobs" class="acts"><button id="itemBtn">Items</button><button id="mobBtn">Mobs</button></section>
+<section id="runs" data-in="map"><div class="top"><h2>Five-life challenge</h2><p>A roguelite run to race your friends</p></div><div id="challenge"></div></section>
+<section id="areas" data-in="map"><div class="top"><h2>Areas</h2><p>Mobs level up with each wave and learn new moves</p></div><div id="areaList"></div></section>
+<section id="keep" data-in="more"><div class="top"><h2>Your save</h2><p>The game saves itself on this device as you play</p></div><div id="keepBox">
   <p id="keepNow"></p>
   <div class="acts"><button id="saveFile">Download save file</button><button id="openFile">Open save file</button><input id="pickFile" type="file" accept=".json,.txt,application/json,text/plain" aria-label="Save file to open" hidden></div>
   <p>A save file holds your main game, your challenge run and your best score. Open it on another device to carry on there, or keep it as a backup.</p>
   <details><summary>Use a code instead</summary><div id="saves"><button id="copy">Copy save code</button><input id="code" aria-label="Save code to load" placeholder="Paste a code" autocomplete="off"><button id="load">Load</button></div></details>
   <div class="acts"><button id="undo" hidden>Undo</button><button id="reset">Start again</button></div>
   <p id="saveNote" role="status"></p></div></section>
-<section id="looks"><div class="top"><h2>Your looks</h2><label id="nameRow">Username<input class="myName" maxlength="16" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Pick a username"></label><div class="acts"><button id="shuffle">Surprise me</button><button id="plain">Back to the start</button></div></div><div id="wardrobe"><canvas id="mirror" width="40" height="46" role="img" aria-label="How you look now"></canvas><div id="lookList"></div></div></section>
-<section id="gear">
+<section id="looks" data-in="looks"><div class="top"><h2>Your looks</h2><label id="nameRow">Username<input class="myName" maxlength="16" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Pick a username"></label><div class="acts"><button id="shuffle">Surprise me</button><button id="plain">Back to the start</button></div></div><div id="wardrobe"><canvas id="mirror" width="40" height="46" role="img" aria-label="How you look now"></canvas><div id="lookList"></div></div></section>
+<section id="gear" data-in="bag">
   <div><div class="top"><h2>Equipped</h2><p id="purse"></p></div><div id="slots"></div><p class="soft" id="nextSlot"></p>
   <div class="top"><h2>Armour</h2><p id="guardNote"></p></div><div id="worn"></div>
-  <div class="top"><h2>Bag</h2><p id="bagCount"></p></div><button id="clearOut" data-act="clear"></button><div id="bag"></div></div>
+  <div class="top"><h2>Bag</h2><p id="bagCount"></p></div><button id="clearOut" data-act="clear"></button><div id="sorting"></div><div id="bag"></div></div>
   <div id="detail"></div>
   <div id="tree"><button id="visit">Spend leaves at Yggdrasil</button></div>
 </section>
-<section id="almanac"><div class="top"><h2>Item gallery</h2><p id="itemCount"></p></div><div id="book"><div id="shelves"></div><div id="itemPage" aria-live="polite"></div></div></section>
-<section id="gallery"><div class="top"><h2>Mob gallery</h2><p id="mobCount"></p></div><div id="mobs"><div id="mobGrid"></div><div id="mobEntry" aria-live="polite"></div></div></section>
-<section id="symbols"><div class="top"><h2>Symbols</h2><p>The ring around a symbol drains as its time runs out</p></div><ul id="guide"></ul></section>
-<section id="info">
+<section id="almanac" data-in="items"><div class="top"><h2>Item gallery</h2><p id="itemCount"></p></div><div id="book"><div id="shelves"></div><div id="itemPage" aria-live="polite"></div></div></section>
+<section id="gallery" data-in="mobs"><div class="top"><h2>Mob gallery</h2><p id="mobCount"></p></div><div id="mobs"><div id="mobGrid"></div><div id="mobEntry" aria-live="polite"></div></div></section>
+<section id="symbols" data-in="more"><div class="top"><h2>Symbols</h2><p>The ring around a symbol drains as its time runs out</p></div><ul id="guide"></ul></section>
+<section id="info" data-in="more">
   <div><h2>Controls</h2><p id="controls"></p><button id="infoSet">Change keys and sound</button></div>
   <div><h2>Unusual weapons</h2><p>The <b>anchor</b> spins for as long as you hold attack, and you run faster while it does. The <b>umbrella</b> blocks from the front whenever you aren’t attacking. For the <b>concertina</b>, wait for the shrinking ring to reach you, then play the next note. The <b>hivestaff</b> does its own chasing. <b>Bows</b> hit harder from far away, while <b>crossbows</b> suit crowds and armour.</p></div>
   <div><h2>Armour</h2><p>Armour comes in seven outfits of four pieces, and you can mix them freely. <b>Adventurer</b> pieces are the all-rounders. <b>Wizard, Scout, Rogue and Druid</b> pieces are light: they protect less, but feed your mana, speed, dodges or healing. <b>Knight</b> pieces protect more and slow you down. <b>Angler</b> pieces are for water. Armour never uses up a slot, and the first piece you find goes on by itself. Its trees and ethereal powers keep you standing, and a few let you heal or run faster while you burn.</p></div>
@@ -265,40 +273,40 @@ kbd{font:700 14px "Atkinson Hyperlegible",sans-serif;background:var(--stone);col
   <div><h2>Outgrowing gear</h2><p>Stronger mobs drop stronger items. An item can only grow <b>5 levels</b> past the one it dropped at, so keep trying new kits. Breaking an old item down passes half of its XP to the weapon in your hand, or to the armour it would have replaced. Items you keep safe are left alone when you clear out the bag.</p></div>
 </section>
 </main>
-<script src="js/data.js?v=955fa881"></script>
-<script src="js/foes.js?v=955fa881"></script>
-<script src="js/bosses.js?v=955fa881"></script>
-<script src="js/gear.js?v=955fa881"></script>
-<script src="js/trees.js?v=955fa881"></script>
-<script src="js/powers.js?v=955fa881"></script>
-<script src="js/tales.js?v=955fa881"></script>
-<script src="js/armour.js?v=955fa881"></script>
-<script src="js/wardrobe.js?v=955fa881"></script>
-<script src="js/aura.js?v=955fa881"></script>
-<script src="js/groves.js?v=955fa881"></script>
-<script src="js/relics.js?v=955fa881"></script>
-<script src="js/halos.js?v=955fa881"></script>
-<script src="js/outfits.js?v=955fa881"></script>
-<script src="js/items.js?v=955fa881"></script>
-<script src="js/events.js?v=955fa881"></script>
-<script src="js/rules.js?v=955fa881"></script>
-<script src="js/trial.js?v=955fa881"></script>
-<script src="js/party.js?v=955fa881"></script>
-<script src="js/sync.js?v=955fa881"></script>
-<script src="js/settings.js?v=955fa881"></script>
-<script src="js/tutorial.js?v=955fa881"></script>
-<script src="js/ethereals.js?v=955fa881"></script>
-<script src="js/hero.js?v=955fa881"></script>
-<script src="js/beasts.js?v=955fa881"></script>
-<script src="js/auraart.js?v=955fa881"></script>
-<script src="js/relicart.js?v=955fa881"></script>
-<script src="js/outfitart.js?v=955fa881"></script>
-<script src="js/art.js?v=955fa881"></script>
-<script src="js/bossart.js?v=955fa881"></script>
-<script src="js/title.js?v=955fa881"></script>
-<script src="js/spectacle.js?v=955fa881"></script>
-<script src="js/coop.js?v=955fa881"></script>
-<script src="js/admin.js?v=955fa881"></script>
-<script src="js/main.js?v=955fa881"></script>
+<script src="js/data.js?v=8536845a"></script>
+<script src="js/foes.js?v=8536845a"></script>
+<script src="js/bosses.js?v=8536845a"></script>
+<script src="js/gear.js?v=8536845a"></script>
+<script src="js/trees.js?v=8536845a"></script>
+<script src="js/powers.js?v=8536845a"></script>
+<script src="js/tales.js?v=8536845a"></script>
+<script src="js/armour.js?v=8536845a"></script>
+<script src="js/wardrobe.js?v=8536845a"></script>
+<script src="js/aura.js?v=8536845a"></script>
+<script src="js/groves.js?v=8536845a"></script>
+<script src="js/relics.js?v=8536845a"></script>
+<script src="js/halos.js?v=8536845a"></script>
+<script src="js/outfits.js?v=8536845a"></script>
+<script src="js/items.js?v=8536845a"></script>
+<script src="js/events.js?v=8536845a"></script>
+<script src="js/rules.js?v=8536845a"></script>
+<script src="js/trial.js?v=8536845a"></script>
+<script src="js/party.js?v=8536845a"></script>
+<script src="js/sync.js?v=8536845a"></script>
+<script src="js/settings.js?v=8536845a"></script>
+<script src="js/tutorial.js?v=8536845a"></script>
+<script src="js/ethereals.js?v=8536845a"></script>
+<script src="js/hero.js?v=8536845a"></script>
+<script src="js/beasts.js?v=8536845a"></script>
+<script src="js/auraart.js?v=8536845a"></script>
+<script src="js/relicart.js?v=8536845a"></script>
+<script src="js/outfitart.js?v=8536845a"></script>
+<script src="js/art.js?v=8536845a"></script>
+<script src="js/bossart.js?v=8536845a"></script>
+<script src="js/title.js?v=8536845a"></script>
+<script src="js/spectacle.js?v=8536845a"></script>
+<script src="js/coop.js?v=8536845a"></script>
+<script src="js/admin.js?v=8536845a"></script>
+<script src="js/main.js?v=8536845a"></script>
 </body>
 </html>

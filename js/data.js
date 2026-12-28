@@ -19,7 +19,8 @@ globalThis.DATA = {
   // Every item has three tree slots. Its rarity says how many are open, and leaves open the rest. What lands in them is up to luck.
   treeSlots: 3,
   leafCost: { repair: 3, reroll: 8, reforge: 15, open: 30, ascend: [35, 75, 150, 270] },
-  maxLevel: 99,
+  // As far as items go to begin with, and with every step of World's crown bought at Yggdrasil
+  maxLevel: 100, peakLevel: 255,
   // An item can only be levelled this far past the level it dropped at, so newer drops always win in the end.
   growth: 5,
   levelCost: level => ({ leaves: 8 + (level - 10), xp: 60 + 15 * (level - 10) }),
@@ -35,8 +36,13 @@ globalThis.DATA = {
     fruit: { name: 'Ripe fruit', text: 'Food heals 15% more', max: 4, cost: n => 20 + 12 * n, each: 0.15, aid: 'food' },
     bough: { name: 'Golden bough', text: 'Mobs drop 8% more leaves', max: 5, cost: n => 40 + 25 * n, each: 0.08, aid: 'leaves' },
     reach: { name: 'Wide canopy', text: 'Leaves drift to you from 30% further away', max: 3, cost: n => 25 + 15 * n, each: 0.3, aid: 'magnet' },
-    last: { name: 'Last leaf', text: 'A blow that would fell you leaves you standing instead, once every 8 waves', max: 1, cost: () => 250, each: 8 }
+    last: { name: 'Last leaf', text: 'A blow that would fell you leaves you standing instead, once every 8 waves', max: 1, cost: () => 250, each: 8 },
+    // These two take a number instead of a row of pips. The bag can grow for ever.
+    bag: { name: 'Hollow trunk', text: '4 more spaces in your bag', max: Infinity, cost: n => 40 + 10 * n, each: 4 },
+    peak: { name: 'World’s crown', text: 'Items can reach 1 level higher', max: 155, cost: n => 60 + 5 * n, each: 1 }
   },
+  // Colours for sorting your gear. Players can name them.
+  tags: [{ id: 'red', name: 'Red', colour: '#f0566f' }, { id: 'orange', name: 'Orange', colour: '#f59a3c' }, { id: 'yellow', name: 'Yellow', colour: '#f7dc55' }, { id: 'green', name: 'Green', colour: '#7fd069' }, { id: 'blue', name: 'Blue', colour: '#58a8f5' }, { id: 'purple', name: 'Purple', colour: '#b98af2' }],
   // Caches always hold something rare or better, but only up to the best tier of mob you've beaten.
   caches: {
     any: { name: 'Leaf cache', text: 'Could be anything', cost: 50 },

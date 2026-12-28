@@ -1476,7 +1476,28 @@
 
   // Green scores beat the weakest item of the same kind you have equipped.
   const beats = it => { const same = Items.equipped(game).filter(o => Items.kin(o) === Items.kin(it)); return !Items.inUse(game, it.id) && same.some(o => Items.score(it) > Items.score(o)); };
-  const tile = (it, act, value, extra = '') => `<button class="tile ${it && it === picked() ? 'on' : ''}" data-act="${act}" data-v="${value}" ${it ? `style="--r:${tint(it)}" aria-label="${Items.label(it)}, gear score ${Items.score(it)}"` : 'disabled aria-label="Empty"'}>${it ? `<img src="${iconUrl(it)}" alt="">${it.loan ? `<q class="loanTag" aria-label="Borrowed, ${it.loan} floors left">${it.loan}</q>` : ''}<small class="${beats(it) ? 'up' : ''}">${Items.score(it)}</small>` : ''}${extra}</button>`;
+  // ---------- Labels and sorting ----------
+  // The corner of a labelled item: its colour, and the first letter of the label's name for anyone who can't tell the colours apart
+  const flag = it => it.tag ? `<b class="flag" style="--c:${DATA.tags[it.tag - 1].colour}" aria-hidden="true">${esc([...Items.tagName(game, it.tag)][0].toUpperCase())}</b>` : '';
+  const sorting = { kind: 'all', order: 'best', tag: 0 };
+  const KINDS = {
+    all: { name: 'Everything', fits: () => true }, weapon: { name: 'Weapons', fits: it => Items.isWeapon(it) }, armour: { name: 'Armour', fits: it => Items.isArmour(it) },
+    magic: { name: 'Artefacts and pets', fits: it => !Items.isWeapon(it) && !Items.isArmour(it) }, plain: { name: 'Not labelled', fits: it => !it.tag }
+  };
+  const ORDERS = {
+    best: { name: 'Best first', by: () => 0 }, rare: { name: 'Rarest first', by: (a, b) => b.rarity - a.rarity }, new: { name: 'Newest first', by: (a, b) => b.id - a.id },
+    type: { name: 'By kind', by: (a, b) => Object.keys(DATA.types).indexOf(a.type) - Object.keys(DATA.types).indexOf(b.type) }, tag: { name: 'By label', by: (a, b) => (a.tag || 99) - (b.tag || 99) }
+  };
+  const swatch = (n, on, act, text) => `<button data-act="${act}" data-v="${n}" class="swatch${on ? ' on' : ''}" style="--c:${DATA.tags[n - 1].colour}" aria-pressed="${on}" aria-label="${esc(text)}" title="${esc(Items.tagName(game, n))}">${esc([...Items.tagName(game, n)][0].toUpperCase())}</button>`;
+  function drawSorting(all) {
+    const options = (from, now) => Object.entries(from).map(([k, o]) => `<option value="${k}" ${k === now ? 'selected' : ''}>${o.name}</option>`).join(''), used = DATA.tags.map((_, i) => i + 1).filter(n => sorting.tag === n || all.some(it => it.tag === n));
+    if (document.activeElement?.closest('#sorting select')) return;
+    $('sorting').innerHTML = `<select data-sort="kind" aria-label="Show">${options(KINDS, sorting.kind)}</select><select data-sort="order" aria-label="Order">${options(ORDERS, sorting.order)}</select>${used.length ? `<div class="swatches">${used.map(n => swatch(n, sorting.tag === n, 'show', `Only show ${Items.tagName(game, n)}`)).join('')}</div>` : ''}`;
+  }
+  // On an item's own page
+  const labelHtml = it => inCoop() || it.loan ? '' : `<div id="labels"><span>Label</span><div class="swatches">${DATA.tags.map((_, i) => swatch(i + 1, it.tag === i + 1, 'tag', `${it.tag === i + 1 ? 'Take off' : 'Label it'} ${Items.tagName(game, i + 1)}`)).join('')}</div>${it.tag ? `<input data-tagname="${it.tag}" maxlength="16" autocomplete="off" aria-label="Name of this label" value="${esc(Items.tagName(game, it.tag))}">` : '<span class="soft">Pick a colour to group it with others</span>'}</div>`;
+
+  const tile = (it, act, value, extra = '') => `<button class="tile ${it && it === picked() ? 'on' : ''}" data-act="${act}" data-v="${value}" ${it ? `style="--r:${tint(it)}" aria-label="${Items.label(it)}, gear score ${Items.score(it)}${it.tag ? `, ${esc(Items.tagName(game, it.tag))} label` : ''}"` : 'disabled aria-label="Empty"'}>${it ? `<img src="${iconUrl(it)}" alt="">${flag(it)}${it.loan ? `<q class="loanTag" aria-label="Borrowed, ${it.loan} floors left">${it.loan}</q>` : ''}<small class="${beats(it) ? 'up' : ''}">${Items.score(it)}</small>` : ''}${extra}</button>`;
 
   // Only what you have and the next upgrade can be read. Everything after that is a surprise.
   const hiddenUp = (last, cost) => `<div class="shutUp ${last ? 'last' : ''}"><b aria-hidden="true">?</b><span>${last ? 'The last upgrade' : 'Hidden'}</span><em>${cost} XP</em></div>`;
@@ -1529,13 +1550,14 @@
     }).join('');
     const up = DATA.levelCost(it.level), next = DATA.rarities[it.rarity + 1];
     return `<div id="card" style="--r:${tint(it)}"><img src="${iconUrl(it)}" alt=""><div><h2>${Items.label(it)}</h2><p>${Items.isEthereal(it) ? `${Items.plain(it)}. ` : ''}Gear score ${Items.score(it)}, level ${it.level}. ${it.xp} XP to spend.</p>${it.loan ? `<p class="loan"><b>Borrowed.</b> It goes back in ${it.loan} ${it.loan === 1 ? 'floor' : 'floors'}.</p>` : ''}<p class="tale">${Items.tale(it)}</p><p>${k.text}. ${weapon ? `After a swap: ${k.swap[0].toLowerCase() + k.swap.slice(1)}` : wear ? `${k.outfit ? `Part of the ${DATA.outfits[k.outfit].name} outfit. ` : ''}Armour has places of its own, so it never takes up a slot` : k.cls === 'artefact' ? 'Levelling it up makes it cheaper and quicker to cast' : `${Math.round(Rules.castCost(it, game))} mana, ready again in ${Rules.castWait(game, it).toFixed(1)} s`}.</p>${it.practice ? '<p>A practice item with your own tree. It is worth nothing when broken down.</p>' : ''}</div></div>
+      ${labelHtml(it)}
       ${own ? `<p id="signature"><b>${own.name}</b> ${own.text}. ${byTree ? `Only an ethereal that starts with ${first} can do this` : 'Only ethereals can do this'}.</p>` : it.practice ? '' : `<p class="soft">${byTree ? `As an ethereal that starts with ${first}` : 'As an ethereal'}: ${(q => q[0].toLowerCase() + q.slice(1))(Items.powerOf(it).text)}.</p>`}
       ${k.aura ? auraHtml(it) : ''}${it.quirks.length ? `<ul id="quirks">${it.quirks.map(q => `<li><b>${DATA.quirks[q].name}</b> ${DATA.quirks[q].text}</li>`).join('')}</ul><p class="soft">This quirk works while ${wear ? 'you’re wearing it' : 'the item is in any slot'}.</p>` : ''}
       <ul id="stats">${stats}</ul>${wear ? `<p class="soft">Protection is how much of every blow this piece stops, and vitality adds health. ${on ? `Everything you’re wearing stops ${stops(Items.protection(game))} together` : `Everything you’re wearing stops ${stops(Items.protection(game))} now, and ${stops(wearingIt(it))} with this on`}.</p>` : ''}${it !== rival ? `<p class="soft">Differences are against ${weapon ? 'the weapon in your hand' : wear ? `what you’re wearing, ${Items.label(rival)}` : `your ${Items.label(rival)}`}.</p>` : ''}
       ${wear ? `<div class="acts"><button data-act="${on ? 'unequip' : 'equip'}" data-v="${k.part}">${on ? 'Take it off' : 'Wear it'}</button></div>` : `<div class="acts"><span>${at < 0 ? 'Equip in slot' : 'Move to slot'}</span>${game.slots.map((_, i) => at === i ? '' : `<button data-act="equip" data-v="${i}" aria-label="${at < 0 ? 'Equip in' : 'Move to'} slot ${i + 1}">${i + 1}</button>`).join('')}${at >= 0 ? `<button data-act="unequip" data-v="${at}">Put in bag</button>` : ''}</div>`}
-      ${it.level < Items.levelLimit(it) || it.level >= DATA.maxLevel ? '' : `<p class="soft">It dropped at level ${it.born}, so it can't grow past ${it.level}. Newer drops can.</p>`}
+      ${inCoop() || it.level < Items.levelLimit(game, it) || it.level >= DATA.peakLevel ? '' : `<p class="soft">${it.level >= Items.topLevel(game) ? `Level ${it.level} is as high as your items go for now.${game.run ? '' : ' World’s crown, in the leaf shop, raises that.'}` : `It dropped at level ${it.born}, so it can’t grow past ${it.level}. Newer drops can.`}</p>`}
       <div class="acts">
-        ${!grows ? '' : `${!it.practice && it.level < Items.levelLimit(it) ? `<button data-act="level" ${it.xp < up.xp || Items.purse(game) < up.leaves ? 'disabled' : ''}>Level up for ${up.leaves} leaves and ${up.xp} XP</button>` : ''}
+        ${!grows ? '' : `${!it.practice && it.level < Items.levelLimit(game, it) ? `<button data-act="level" ${it.xp < up.xp || Items.purse(game) < up.leaves ? 'disabled' : ''}>Level up for ${up.leaves} leaves and ${up.xp} XP</button>` : ''}
         ${next && !it.practice ? `<button data-act="ascend" ${Items.purse(game) < DATA.leafCost.ascend[it.rarity] ? 'disabled' : ''}>Raise to ${next.name.toLowerCase()} for ${DATA.leafCost.ascend[it.rarity]} leaves</button>` : ''}
         <button data-act="reforge" ${Items.purse(game) < DATA.leafCost.reforge ? 'disabled' : ''}>Reroll stats for ${DATA.leafCost.reforge} leaves</button>
         <button data-act="repair" ${!it.wear || Items.purse(game) < DATA.leafCost.repair ? 'disabled' : ''}>Repair for ${DATA.leafCost.repair} leaves (${left ? `${left} hits left` : 'worn out'})</button>`}
@@ -1545,11 +1567,21 @@
       ${treesHtml(it)}`;
   }
 
+  // ---------- The part under the game ----------
+  // One tab at a time. A section says which tabs it's in with data-in.
+  const TABS = { bag: 'bagBtn', map: 'mapBtn', looks: 'lookBtn', items: 'bookBtn', mobs: 'bookBtn', more: 'moreBtn' };
+  function show(tab, look = true) {
+    document.body.dataset.tab = tab;
+    for (const id of new Set(Object.values(TABS))) $(id).setAttribute('aria-current', id === TABS[tab]);
+    for (const [id, t] of [['itemBtn', 'items'], ['mobBtn', 'mobs']]) $(id).setAttribute('aria-current', t === tab);
+    if (look) $('nav').scrollIntoView({ behavior: calm ? 'auto' : 'smooth' });
+  }
+
   // ---------- Leaf shop ----------
-  const GIFT_ICONS = { heart: 'heart', quick: 'haste', sap: 'heal', dew: 'dew', spring: 'root', wind: 'breath', bark: 'bark', fruit: 'fruit', bough: 'bough', reach: 'canopy', last: 'leaf' };
+  const GIFT_ICONS = { heart: 'heart', quick: 'haste', sap: 'heal', dew: 'dew', spring: 'root', wind: 'breath', bark: 'bark', fruit: 'fruit', bough: 'bough', reach: 'canopy', last: 'leaf', bag: 'bag', peak: 'star' };
   const CACHE_ICONS = { any: 'leaf', weapon: 'might', armour: 'guard', magic: 'mana', veteran: 'swap', ethereal: 'star' };
   const badgeUrl = id => icons[`badge${id}`] ||= Art.badge(id).toDataURL();
-  const bagFull = () => !game.slots.includes(null) && Items.bag(game).length >= DATA.loot.bag;
+  const bagFull = () => !game.slots.includes(null) && Items.bag(game).length >= Items.bagSize(game);
   const price = (cost, can, unit) => `<em class="price ${can ? '' : 'short'}"><img src="${badgeUrl(unit ? 'swap' : 'leaf')}" alt="">${cost.toLocaleString('en-GB')}${unit ? ` ${unit}` : '<span class="sr"> leaves</span>'}</em>`;
   const affords = c => c.xp ? (Items.payer(game)?.xp || 0) >= c.xp : Items.purse(game) >= c.cost;
   function drawShop() {
@@ -1559,7 +1591,7 @@
     $('shop').innerHTML = Object.entries(DATA.blessings).map(([k, b]) => {
       const n = game.blessings[k], cost = b.cost(n), done = n >= b.max, can = !done && Items.purse(game) >= cost;
       return `<button class="gift ${done ? 'done' : can ? 'can' : ''}" data-gift="${k}" aria-disabled="${!can}" style="--c:${Art.badgeTint(GIFT_ICONS[k])}"><i class="gem"><img src="${badgeUrl(GIFT_ICONS[k])}" alt=""></i><b>${b.name}</b><span>${b.text}</span>
-        <u class="pips" role="img" aria-label="${n} of ${b.max} grown">${Array.from({ length: b.max }, (_, i) => `<s class="${i < n ? 'on' : ''}"></s>`).join('')}</u>${done ? '<em class="price">Fully grown</em>' : price(cost, can)}</button>`;
+        ${b.max > 20 ? `<u class="tally">${k === 'bag' ? `${Items.bagSize(game)} spaces now` : `Level ${Items.topLevel(game)} now, ${DATA.peakLevel} at most`}</u>` : `<u class="pips" role="img" aria-label="${n} of ${b.max} grown">${Array.from({ length: b.max }, (_, i) => `<s class="${i < n ? 'on' : ''}"></s>`).join('')}</u>`}${done ? '<em class="price">Fully grown</em>' : price(cost, can)}</button>`;
     }).join('');
     $('cacheNote').textContent = full ? 'Your bag is full, so make some room first.' : `Rare${best > 1 ? ` to ${DATA.rarities[best].name.toLowerCase()}` : ''}. Beat higher tiers of mob to find better things inside.`;
     $('caches').innerHTML = Object.entries(DATA.caches).map(([k, c]) => { const can = !full && affords(c); return `<button class="gift ${can ? 'can' : ''}" data-cache="${k}" aria-disabled="${!can}" style="--c:${Art.badgeTint(CACHE_ICONS[k])}"><i class="gem box"><img src="${badgeUrl(CACHE_ICONS[k])}" alt=""></i><b>${c.name}</b><span>${c.text}</span>${c.xp ? price(c.xp, can, 'XP') : price(c.cost, can)}</button>`; }).join('');
@@ -1587,7 +1619,7 @@
       r(k[0], px - s / 2, py - s / 3, s, s * 0.62); r(k[1], px - s / 2 + 1, py - s / 3, s - 4, 2);
     }
     // One blossom for every gift
-    const list = stone ? Object.entries(game.boosts || {}).flatMap(([k, n]) => Array(Math.min(n, 9)).fill('#ffffff')) : Object.entries(DATA.blessings).flatMap(([k]) => Array(game.blessings[k]).fill(Art.badgeTint(GIFT_ICONS[k])));
+    const list = stone ? Object.entries(game.boosts || {}).flatMap(([k, n]) => Array(Math.min(n, 9)).fill('#ffffff')) : Object.entries(DATA.blessings).flatMap(([k]) => Array(Math.min(10, game.blessings[k])).fill(Art.badgeTint(GIFT_ICONS[k])));
     list.forEach((col, i) => { const a = noise(i, 15) * 6.28, d = Math.sqrt(noise(i, 16)) * 0.92, px = 160 + Math.cos(a) * d * 120, py = 25 + Math.sin(a) * d * 19, glow = calm ? 0.3 : 0.22 + Math.sin(t * 2 + i) * 0.1; x.globalAlpha = glow; r(col, px - 3, py - 3, 7, 7); x.globalAlpha = 1; r(col, px - 1, py - 1, 3, 3); r('#ffffff', px, py, 1, 1); });
     if (!calm) for (let i = 0; i < 16; i++) { const f = (t * (0.06 + noise(i, 11) * 0.05) + noise(i, 12)) % 1; r(i % 4 ? '#f7d86c' : '#fff6c9', noise(i, 13) * 320 + Math.sin(t + i) * 8, 30 + f * 62, Math.sin(t * 3 + i) > 0 ? 3 : 2, 2); }
     sparks = sparks.filter(s => (s.life -= 1 / 60) > 0);
@@ -1681,22 +1713,23 @@
       $('bar').innerHTML = game.slots.map((id, i) => { const o = Items.find(game, id); return `<button data-slot="${i}" class="${i === game.held ? 'on' : ''}${o && !Items.isWeapon(o) ? ' magic' : ''}" ${o ? `style="--r:${tint(o)}" aria-label="Slot ${i + 1}: ${Items.label(o)}, ${o.trees.map(t => DATA.trees[t.id].name).join(', ')}"` : `disabled aria-label="Slot ${i + 1}: empty"`}>${o ? `${Items.isWeapon(o) ? '' : '<i></i>'}<img src="${iconUrl(o)}" alt="">${symbols(o)}${o.loan ? `<q class="loanTag">${o.loan}</q>` : ''}` : ''}<small>${esc(Settings.first(`slot${i + 1}`))}</small></button>`; }).join('');
     }
     refreshBars();
-    const ui = JSON.stringify([game.items, game.slots, game.armour, game.look, game.event, game.held, Items.purse(game), game.blessings, game.boosts, game.restock, inCoop() && [fighting(), !!coop.end, coop.end?.times, !!coop.end?.got], chosen, sure, game.custom, game.area, game.arena, game.stars, game.run && [game.run.lives, game.run.choose, game.run.over], game.wave, game.progress]);
+    const ui = JSON.stringify([game.items, game.slots, game.armour, game.look, game.event, game.held, Items.purse(game), game.blessings, game.boosts, game.restock, inCoop() && [fighting(), !!coop.end, coop.end?.times, !!coop.end?.got], chosen, sure, game.custom, game.area, game.arena, game.stars, game.tags, sorting, game.run && [game.run.lives, game.run.choose, game.run.over], game.wave, game.progress]);
     if (ui === lastUi) return;
     lastUi = ui;
     if (game.yard) { drawYard(); return; }
     Items.study(game);
     const was = document.activeElement?.closest('#gear') ? { ...document.activeElement.dataset } : null;
-    const bag = Items.bag(game).sort((a, b) => !!b.keep - !!a.keep || Items.score(b) - Items.score(a)), old = Items.outgrown(game).length;
+    const all = Items.bag(game), bag = all.filter(it => (!sorting.tag || it.tag === sorting.tag) && KINDS[sorting.kind].fits(it)).sort((a, b) => !!b.keep - !!a.keep || ORDERS[sorting.order].by(a, b) || Items.score(b) - Items.score(a)), old = Items.outgrown(game).length;
     // Only as many rows as there are items, plus one, so the page stays short.
-    const shown = Math.min(DATA.loot.bag, Math.max(24, Math.ceil((bag.length + 1) / 4) * 4));
+    const shown = sorting.tag || sorting.kind !== 'all' ? bag.length : Math.min(Items.bagSize(game), Math.max(20, Math.ceil((bag.length + 1) / 5) * 5));
     $('slots').innerHTML = game.slots.map((id, i) => tile(Items.find(game, id), 'pick', id, Settings.has(`slot${i + 1}`) ? `<kbd>${esc(Settings.first(`slot${i + 1}`))}</kbd>` : '')).join('');
     $('worn').innerHTML = Object.entries(DATA.parts).map(([part, name]) => { const it = Items.find(game, game.armour[part]); return it ? tile(it, 'pick', it.id) : `<button class="tile" disabled aria-label="${name}: nothing worn">${name}</button>`; }).join('');
     $('guardNote').textContent = Items.wearing(game).length ? `Stops ${stops(Items.protection(game))}` : 'Mobs drop it';
-    $('bag').innerHTML = Array.from({ length: shown }, (_, i) => tile(bag[i], 'pick', bag[i]?.id, bag[i]?.keep ? '<s aria-label="Kept">★</s>' : '')).join('');
+    $('bag').innerHTML = !shown ? '<p class="soft">Nothing here matches.</p>' : Array.from({ length: shown }, (_, i) => tile(bag[i], 'pick', bag[i]?.id, bag[i]?.keep ? '<s aria-label="Kept">★</s>' : '')).join('');
     $('clearOut').disabled = !old;
     $('clearOut').textContent = !old ? 'Nothing outgrown' : `Break down ${old} outgrown ${old === 1 ? 'item' : 'items'}…`;
-    $('bagCount').textContent = `${bag.length} of ${DATA.loot.bag}`;
+    $('bagCount').textContent = `${all.length} of ${Items.bagSize(game)}`;
+    drawSorting(all);
     const locked = DATA.slots.more[game.slots.length - DATA.slots.start], runSlot = DATA.run.slots[game.slots.length - DATA.slots.start];
     $('nextSlot').textContent = game.run?.coop === 'gear' ? '' : game.run ? (runSlot ? `Slot ${game.slots.length + 1} opens on floor ${runSlot}.` : '') : locked ? `Slot ${game.slots.length + 1} opens at wave ${locked.wave} in ${DATA.areas[locked.area].name}.` : '';
     $('purse').textContent = leavesText(Items.purse(game));
@@ -1852,6 +1885,8 @@
       pick: () => { chosen = v; return false; },
       equip: () => Items.equip(game, it.id, v),
       keep: () => Items.keep(game, it.id),
+      tag: () => Items.tag(game, it.id, v),
+      show: () => { sorting.tag = sorting.tag === v ? 0 : v; return false; },
       unequip: () => Items.unequip(game, v),
       buy: () => Items.buy(game, it.id, v),
       reroll: () => Items.reroll(game, it.id, v, roll),
@@ -1869,6 +1904,9 @@
     if (did) { chosen = Items.find(game, it.id) ? it.id : null; SOUND.buy(); writeStore(); }
     refresh();
   });
+  $('sorting').addEventListener('change', e => { sorting[e.target.dataset.sort] = e.target.value; e.target.blur(); refresh(); $('sorting').querySelector(`[data-sort="${e.target.dataset.sort}"]`)?.focus({ preventScroll: true }); });
+  $('detail').addEventListener('change', e => { const n = +e.target.dataset.tagname; if (n) { Items.nameTag(game, n, e.target.value); writeStore(); refresh(); } });
+  $('detail').addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.dataset.tagname) e.target.blur(); });
   // ---------- Challenge runs ----------
   const clock = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
   const HOME = globalThis.top === globalThis.self && /^https?:$/.test(location.protocol) ? location.origin + location.pathname : '';
@@ -1885,7 +1923,7 @@
   // Swaps the whole game over to another save, with the skill trees that belong to it
   function use(next) { writeStore(); swapTo(next); }
   function swapTo(next) {
-    game = next; document.body.classList.toggle('inTeam', !!game.run?.coop); $('teamBtn').textContent = game.run?.coop ? 'Team' : 'Play with friends'; document.body.classList.toggle('ownGear', game.run?.coop === 'gear'); TreeMaker.install(game.run ? [] : game.custom);
+    game = next; document.body.classList.toggle('inTeam', !!game.run?.coop); $('teamBtn').textContent = game.run?.coop ? 'Team' : 'Friends'; if (inCoop()) show('bag', false); document.body.classList.toggle('ownGear', game.run?.coop === 'gear'); TreeMaker.install(game.run ? [] : game.custom);
     chosen = null; note1.life = 0; speech = null; bits = []; words = []; scene.clear(); views.clear();
     cam.x = game.player.x - W / 2; cam.y = game.player.y - H / 2;
     maker.fresh(); refresh();
@@ -2022,8 +2060,7 @@
 
   function openGear() {
     if (running) pause();
-    chosen = null; refresh();
-    $('gear').scrollIntoView({ behavior: calm ? 'auto' : 'smooth' });
+    chosen = null; refresh(); show('bag');
   }
 
   // ---------- Your looks ----------
@@ -2079,7 +2116,7 @@
     else if (b.id === 'shuffle') setLook(Object.fromEntries(Object.entries(DATA.looks).filter(([k]) => k !== 'armour').map(([k, l]) => [k, l.options[Math.floor(Math.random() * l.options.length)].id])));
     else setLook(DATA.look);
   });
-  $('lookBtn').addEventListener('click', () => { if (running) pause(); $('looks').scrollIntoView({ behavior: calm ? 'auto' : 'smooth' }); });
+  $('lookBtn').addEventListener('click', () => { if (running) pause(); show('looks'); });
 
   // ---------- Mob gallery ----------
   let shown = { kind: 'kilnback', tier: 0 }, lastGallery = '';
@@ -2141,7 +2178,7 @@
   function openGallery() {
     if (running) pause();
     drawGallery();
-    $('gallery').scrollIntoView({ behavior: calm ? 'auto' : 'smooth' });
+    show('mobs');
   }
 
   // ---------- Item gallery ----------
@@ -2231,7 +2268,7 @@
   function openAlmanac() {
     if (running) pause();
     drawAlmanac();
-    $('almanac').scrollIntoView({ behavior: calm ? 'auto' : 'smooth' });
+    show('items');
   }
   $('itemBtn').addEventListener('click', openAlmanac);
 
@@ -2406,7 +2443,8 @@
   $('guide').innerHTML = GUIDE.map(([id, name, text]) => `<li><img src="${Art.badge(id).toDataURL()}" alt=""><span><b>${name}</b> ${text}</span></li>`).join('');
 
   $('bagBtn').addEventListener('click', openGear);
-  $('runBtn').addEventListener('click', () => { if (running) pause(); $('runs').scrollIntoView({ behavior: calm ? 'auto' : 'smooth' }); });
+  $('mapBtn').addEventListener('click', () => { if (running) pause(); show('map'); });
+  $('bookBtn').addEventListener('click', openAlmanac);
   $('mobBtn').addEventListener('click', openGallery);
 
   // What happens to a friend: you see it, but it doesn't shake your screen or tell you things that are only theirs.
@@ -2432,7 +2470,7 @@
       else if (e.type === 'floor' || e.type === 'event') { running = false; $('cover').hidden = true; keys.clear(); holding.clear(); }
     }
     game.events.length = 0;
-    if (opened) { banner(`${DATA.areas[opened].name} is open`, `${Settings.has('pause') ? `Press ${Settings.first('pause')}` : 'Pause'}, then pick it under the game`); note1.life = 5; opened = null; }
+    if (opened) { banner(`${DATA.areas[opened].name} is open`, `${Settings.has('pause') ? `Press ${Settings.first('pause')}` : 'Pause'}, then pick it under the game`); show('map', false); note1.life = 5; opened = null; }
     if (save) writeStore();
   }
 
@@ -2519,7 +2557,8 @@
     $('keepNow').innerHTML = `<b>This device:</b> ${describe(now.main && peek(now.main), runOf(now.run))}${works ? '' : ' <b>This browser isn’t keeping saves, so download a file before you close the page.</b>'}`;
     $('undo').hidden = !readKey(UNDO);
   }
-  $('keepBtn').addEventListener('click', () => { if (running) pause(); drawKeep(); $('keep').scrollIntoView({ behavior: calm ? 'auto' : 'smooth' }); });
+  $('moreBtn').addEventListener('click', () => { if (running) pause(); drawKeep(); show('more'); });
+  show(asked ? 'map' : 'bag', false); // A friend's challenge link opens on the challenge
   $('saveFile').addEventListener('click', async () => {
     if (running) pause();
     const d = new Date(), two = n => String(n).padStart(2, '0');
@@ -2626,5 +2665,5 @@
   }
   requestAnimationFrame(frame);
 
-  const admin = AdminPanel({ get game() { return game; }, load(save) { game = Rules.create(save, Date.now() >>> 0); TreeMaker.install(game.custom); chosen = null; maker.fresh(); }, save: writeStore, pause: () => running && pause(), events: handleEvents, rename: name => { setName(name); showName(); $('naming').hidden = true; } });
+  const admin = AdminPanel({ get game() { return game; }, show, load(save) { game = Rules.create(save, Date.now() >>> 0); TreeMaker.install(game.custom); chosen = null; maker.fresh(); }, save: writeStore, pause: () => running && pause(), events: handleEvents, rename: name => { setName(name); showName(); $('naming').hidden = true; } });
 }

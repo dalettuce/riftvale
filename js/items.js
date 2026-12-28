@@ -84,6 +84,9 @@ globalThis.Items = (() => {
   const inUse = (g, id) => g.slots.includes(id) || PARTS.some(p => g.armour[p] === id);
   const equipped = g => [...g.slots.map(id => find(g, id)).filter(Boolean), ...wearing(g)];
   const bag = g => g.items.filter(i => !inUse(g, i.id));
+  const bagSize = g => DATA.loot.bag + (g.blessings?.bag || 0) * DATA.blessings.bag.each;
+  // How far this player's items can go. Bringing your own gear to co-op sets everyone to the same level, so nothing holds the loot back there.
+  const topLevel = g => g.run?.coop === 'gear' ? DATA.peakLevel : Math.min(DATA.peakLevel, DATA.maxLevel + (g.blessings?.peak || 0) * DATA.blessings.peak.each);
 
   // How many steps of its branch each set item in use has open. Worked out once a turn by light.
   const LIT = new WeakMap();
@@ -189,7 +192,7 @@ globalThis.Items = (() => {
   }
 
   const mobLevel = g => (g.run?.coop === 'gear' ? g.run.base + Math.min(g.wave, 10) - 1 + Math.floor(Math.max(0, g.wave - 10) / 2) : g.run ? DATA.run.level(g.wave) : DATA.areas[g.area].level + g.wave - 1) + (g.pact ? 4 : 0) + (g.boon?.effect.level || 0);
-  const dropLevel = (g, rand) => Math.min(DATA.maxLevel, 9 + Math.floor(mobLevel(g) * 0.9) + Math.floor(rand() * 3));
+  const dropLevel = (g, rand) => Math.min(topLevel(g), 9 + Math.floor(mobLevel(g) * 0.9) + Math.floor(rand() * 3));
   // Armour comes in many kinds, so each one turns up half as often. Otherwise it would crowd everything else out.
   // Aura items only come from playing together, so nothing else ever rolls one.
   const ORDINARY = Object.keys(DATA.types).filter(t => !DATA.types[t].aura);
@@ -202,7 +205,7 @@ globalThis.Items = (() => {
   function dropFrom(g, foe, rarity, rand) {
     const k = DATA.mobs[foe.kind], types = Object.keys(k.gear), fresh = types.filter(t => !g.found.includes(t));
     const kind = fresh.length && rand() < DATA.loot.fresh ? fresh[roll(fresh.map(t => k.gear[t]), rand)] : types[roll(Object.values(k.gear), rand)];
-    const it = make(g.nextItem++, kind, rarity, foe.boss ? Math.min(DATA.maxLevel, 10 + Math.floor(foe.level * 0.9)) : dropLevel(g, rand) + (foe.monarch ? 1 : 0), rand);
+    const it = make(g.nextItem++, kind, rarity, Math.min(topLevel(g), foe.boss ? 10 + Math.floor(foe.level * 0.9) : dropLevel(g, rand) + (foe.monarch ? 1 : 0)), rand);
     if (k.hammerTree && it.type === 'hammer') it.trees = [{ id: k.hammerTree, done: 0 }, ...it.trees.filter(t => t.id !== k.hammerTree)].slice(0, it.trees.length);
     return it;
   }
@@ -210,6 +213,12 @@ globalThis.Items = (() => {
   // The first few ordinary drops are fixed, so everyone gets a taste of each kind of item.
   const FIRST = [['hammer', 0], ['chest', 0], ['staff', 0], ['bow', 1]];
   function loot(g, rand, foe) {
+    const it = found(g, rand, foe);
+    // Everyone in co-op meets the same mobs, but nobody finds better things than they could at home.
+    if (it && it.rarity > (g.homeTier ?? it.rarity)) return Object.assign(make(it.id, it.type, g.homeTier, it.level, rand), { trees: it.trees.slice(0, DATA.rarities[g.homeTier].trees) });
+    return it;
+  }
+  function found(g, rand, foe) {
     const tier = DATA.tiers[foe.tier];
     if (foe.monarch) return dropFrom(g, foe, foe.tier, rand);
     if (g.looted < FIRST.length) return g.dry >= g.looted ? make(g.nextItem++, ...FIRST[g.looted], 10, rand) : null;
@@ -229,9 +238,9 @@ globalThis.Items = (() => {
     if (!g.found.includes(it.type)) g.found.push(it.type);
     // The first piece for a part of the body goes straight on.
     if (isArmour(it) && !find(g, g.armour[type(it).part])) { g.items.push(it); g.armour[type(it).part] = it.id; return true; }
-    if (isArmour(it)) { if (bag(g).length >= DATA.loot.bag) return false; g.items.push(it); return true; }
+    if (isArmour(it)) { if (bag(g).length >= bagSize(g)) return false; g.items.push(it); return true; }
     const empty = g.slots.indexOf(null);
-    if (empty < 0 && bag(g).length >= DATA.loot.bag) return false;
+    if (empty < 0 && bag(g).length >= bagSize(g)) return false;
     g.items.push(it);
     if (empty >= 0) g.slots[empty] = it.id;
     return true;
@@ -253,9 +262,9 @@ globalThis.Items = (() => {
   }
 
   function unequip(g, slot) {
-    if (slot in g.armour) { if (!g.armour[slot] || bag(g).length >= DATA.loot.bag) return false; g.armour[slot] = null; return true; }
+    if (slot in g.armour) { if (!g.armour[slot] || bag(g).length >= bagSize(g)) return false; g.armour[slot] = null; return true; }
     const id = g.slots[slot];
-    if (id == null || bag(g).length >= DATA.loot.bag || !g.slots.some((i, n) => n !== slot && isWeapon(find(g, i)))) return false;
+    if (id == null || bag(g).length >= bagSize(g) || !g.slots.some((i, n) => n !== slot && isWeapon(find(g, i)))) return false;
     g.slots[slot] = null;
     if (g.held === slot) g.held = g.slots.findIndex(i => isWeapon(find(g, i)));
     return true;
@@ -276,7 +285,7 @@ globalThis.Items = (() => {
   // A free, fully unlocked common item for trying out a homemade tree. It is worth nothing when broken down.
   function practice(g, treeId) {
     const typeId = Object.keys(DATA.types).find(t => DATA.types[t].trees.includes(treeId));
-    if (!typeId || bag(g).length >= DATA.loot.bag) return null;
+    if (!typeId || bag(g).length >= bagSize(g)) return null;
     const it = make(g.nextItem++, typeId, 0, Math.max(10, dropLevel(g, () => 0)), () => 0.5);
     Object.assign(it, { practice: true, trees: [{ id: treeId, done: 5 }] });
     g.items.push(it);
@@ -289,7 +298,7 @@ globalThis.Items = (() => {
   function outgrown(g) {
     const low = {};
     for (const it of equipped(g)) low[kin(it)] = Math.min(low[kin(it)] ?? Infinity, score(it));
-    return bag(g).filter(it => !it.keep && !it.practice && !it.loan && score(it) < (low[kin(it)] ?? 0) && !it.trees.some(t => t.done));
+    return bag(g).filter(it => !it.keep && !it.tag && !it.practice && !it.loan && score(it) < (low[kin(it)] ?? 0) && !it.trees.some(t => t.done));
   }
   // Breaks down everything outgrown. Anything spared is kept safe from now on.
   function clearOut(g, spared = []) {
@@ -299,6 +308,16 @@ globalThis.Items = (() => {
     return go.length;
   }
   function keep(g, id) { const it = find(g, id); if (!it) return false; it.keep = !it.keep; return true; }
+  // Colour labels, numbered from 1. Picking the same one again takes it off. Labelled gear is never called outgrown.
+  function tag(g, id, n) {
+    const it = find(g, id);
+    if (!it || !DATA.tags[n - 1]) return false;
+    if (it.tag === n) delete it.tag; else it.tag = n;
+    return true;
+  }
+  const tagName = (g, n) => g.tags?.[n - 1] || DATA.tags[n - 1].name;
+  const cleanTag = text => typeof text === 'string' ? text.replace(/[\p{C}<>]/gu, '').replace(/\s+/g, ' ').trimStart().slice(0, 16) : '';
+  const nameTag = (g, n, text) => { g.tags = DATA.tags.map((t, i) => i === n - 1 ? cleanTag(text).trim() : g.tags?.[i] || ''); };
 
   function buy(g, id, treeIndex) {
     const it = find(g, id), t = it && it.trees[treeIndex], cost = t && DATA.costs[t.done];
@@ -339,10 +358,10 @@ globalThis.Items = (() => {
     return true;
   }
 
-  const levelLimit = it => Math.min(DATA.maxLevel, it.born + DATA.growth);
+  const levelLimit = (g, it) => Math.min(topLevel(g), it.born + DATA.growth);
   function levelUp(g, id) {
     const it = find(g, id), cost = it && DATA.levelCost(it.level);
-    if (!it || it.practice || it.level >= levelLimit(it) || it.xp < cost.xp || !pay(g, cost.leaves)) return false;
+    if (!it || it.practice || it.level >= levelLimit(g, it) || it.xp < cost.xp || !pay(g, cost.leaves)) return false;
     it.xp -= cost.xp;
     it.level++;
     resize(it);
@@ -381,7 +400,7 @@ globalThis.Items = (() => {
   function auraPrize(g, rand, floors = DATA.coop.least, from = Object.keys(DATA.types).filter(t => DATA.types[t].aura)) {
     const type = from[roll(from.map(t => g.items.some(i => i.type === t) ? 1 : 3), rand)];
     const best = equipped(g).map(it => it.level).sort((a, b) => b - a).slice(0, 4), level = Math.round(best.reduce((a, b) => a + b, 0) / Math.max(1, best.length)) + Math.floor(rand() * 4) - 1;
-    const it = make(g.nextItem++, type, rand() < auraLuck(floors) ? 4 : 3, Math.max(5, Math.min(DATA.maxLevel, level)), rand);
+    const it = make(g.nextItem++, type, rand() < auraLuck(floors) ? 4 : 3, Math.max(5, Math.min(topLevel(g), level)), rand);
     if (floors > DATA.coop.least) { it.floors = floors; resize(it); }
     return it;
   }
@@ -395,7 +414,7 @@ globalThis.Items = (() => {
   const bestPrize = (g, list) => [...list].sort((a, b) => b.rarity - a.rarity || g.items.some(i => i.type === a.type) - g.items.some(i => i.type === b.type) || score(b) - score(a))[0];
   function openCache(g, rand, kind = 'any') {
     const cache = DATA.caches[kind];
-    if (!cache || !g.slots.includes(null) && bag(g).length >= DATA.loot.bag) return null;
+    if (!cache || !g.slots.includes(null) && bag(g).length >= bagSize(g)) return null;
     if (cache.xp) { const from = payer(g); if (!from || from.xp < cache.xp) return null; from.xp -= cache.xp; }
     else if (!pay(g, cache.cost)) return null;
     const fits = cache.cls && ORDINARY.filter(t => cache.cls.includes(DATA.types[t].cls));
@@ -425,10 +444,11 @@ globalThis.Items = (() => {
   // Rebuilds an item from saved data, dropping anything that isn't valid.
   function readItem(raw, id) {
     if (!raw || !Object.hasOwn(DATA.types, raw.type)) return null;
-    const it = { id, type: raw.type, rarity: num(raw.rarity, 4), level: Math.max(1, num(raw.level, DATA.maxLevel)),
+    const it = { id, type: raw.type, rarity: num(raw.rarity, 4), level: Math.max(1, num(raw.level, DATA.peakLevel)),
       xp: num(raw.xp), hits: num(raw.hits), shots: num(raw.shots), casts: num(raw.casts), kills: num(raw.kills), wear: num(raw.wear), trees: [], quirks: [], stats: {} };
     it.born = Math.min(it.level, num(raw.born) || it.level);
     if (raw.practice) it.practice = true;
+    if (num(raw.tag, DATA.tags.length)) it.tag = num(raw.tag, DATA.tags.length);
     if (type(it).aura && num(raw.floors)) it.floors = num(raw.floors, DATA.coop.longest);
     // Artefacts used to have sharpness and sturdiness, so those points move to the stats that replaced them.
     const was = raw.stats || {}, old = { thrift: was.sharpness, quickness: was.sturdiness }, mine = statsOf(it.type);
@@ -486,6 +506,6 @@ globalThis.Items = (() => {
     return it;
   }
 
-  return { purse, gain, prizes, bestPrize, light, shine, auraLuck, teamAid, auraStep, setElement, auraPower, auraPrize, payer, spent, nextTree, fillSlots, powerKey, study, readSeen, listSeen, addSeen, sample, stage, seeded, offers, choose, tale, setLevel, statsOf, signature, powerOf, sig, outgrown, clearOut, keep, mobLevel, isWeapon, isArmour, wearing, equipped, inUse, aid, shares, guards, protection, maxMana, maxStamina, heir, kin, raise, dropLevel, slotCount, openSlots, unequip, practice, lessons, levelLimit, fromOldArtefact, plain, isEthereal, quirk, roll, bestTier, STATS, score, type, label, wearLimit, worn, make, starter, find, held, bag, upgrades, bonus,
+  return { bagSize, topLevel, tag, tagName, cleanTag, nameTag, purse, gain, prizes, bestPrize, light, shine, auraLuck, teamAid, auraStep, setElement, auraPower, auraPrize, payer, spent, nextTree, fillSlots, powerKey, study, readSeen, listSeen, addSeen, sample, stage, seeded, offers, choose, tale, setLevel, statsOf, signature, powerOf, sig, outgrown, clearOut, keep, mobLevel, isWeapon, isArmour, wearing, equipped, inUse, aid, shares, guards, protection, maxMana, maxStamina, heir, kin, raise, dropLevel, slotCount, openSlots, unequip, practice, lessons, levelLimit, fromOldArtefact, plain, isEthereal, quirk, roll, bestTier, STATS, score, type, label, wearLimit, worn, make, starter, find, held, bag, upgrades, bonus,
     loot, take, equip, breakDown, buy, canReroll, reroll, openTree, repair, levelUp, ascend, reforge, openCache, bless, blessing, maxHealth, readItem, num };
 })();
