@@ -15,36 +15,38 @@
   let game = Rules.create(readStore(), Date.now() >>> 0);
   const inCoop = () => !!game.run?.coop;
   let running = false, resetArmed = false;
+  const esc = s => s.replace(/[&<>"]/g, c => `&#${c.charCodeAt(0)};`);
 
   // ---------- Input ----------
   const keys = new Set(), mouse = { x: W / 2, y: H / 2 }, stick = { x: 0, y: 0 };
   let casting = null, usingMouse = false;
   let attack = false, dash = false, aimMouse = false;
   const holding = new Set(); // Whatever is holding attack down: keys, the mouse or the touch button
-  const MOVE = { KeyW: [0, -1], ArrowUp: [0, -1], KeyS: [0, 1], ArrowDown: [0, 1], KeyA: [-1, 0], ArrowLeft: [-1, 0], KeyD: [1, 0], ArrowRight: [1, 0] };
 
+  // Which key does what is up to the player: see settings.js.
+  const MENUS = {
+    mute: () => { setMuted(!Settings.muted); say(game.player, Settings.muted ? 'Sound off' : 'Sound on', '#d6f2ea', 1.2); },
+    items: () => game.yard || openAlmanac(), bag: () => game.yard || openGear(), mobs: () => game.yard || openGallery(),
+    pause: () => coop.playing || (running ? pause() : start()), trial: () => inCoop() && openTrial()
+  };
   addEventListener('keydown', e => {
     if (/^(INPUT|SELECT)$/.test(e.target.tagName) || document.querySelector('dialog[open]') || e.ctrlKey || e.metaKey || e.altKey) return;
-    if (e.code === 'KeyM' && !e.repeat) { muted = !muted; return; }
-    if (game.yard && /^Key[IGL]$/.test(e.code)) return;
-    if (e.code === 'KeyL' && !e.repeat) { openAlmanac(); return; }
-    if (e.code === 'KeyI' && !e.repeat) { openGear(); return; }
-    if (e.code === 'KeyG' && !e.repeat) { openGallery(); return; }
-    if (e.code === 'KeyP' && !e.repeat && !coop.playing) { running ? pause() : start(); return; }
-    if (e.code === 'KeyT' && !e.repeat && inCoop()) { openTrial(); return; }
+    // Choices always go by number, whatever the numbers do in a fight.
     if (/^(Digit|Numpad)[1-9]$/.test(e.code) && !$('choices').hidden && (game.event || game.run?.choose || coop.end && !coop.end.got)) { if (!e.repeat) choose(e.code.at(-1) - 1); return; }
+    const act = Settings.action(e.code), what = Settings.ACTIONS[act];
+    if (!act || !running && e.code === 'Space' && e.target.closest('button,a,summary')) return;
+    if (what.menu) { e.preventDefault(); if (!e.repeat) MENUS[act](); return; }
     if (!running) return;
-    if (MOVE[e.code]) keys.add(e.code);
-    if (!e.repeat) {
-      if (e.code === 'KeyJ' || e.code === 'Space') { attack = true; holding.add(e.code); aimMouse = usingMouse = false; }
-      if (e.code === 'KeyK' || e.key === 'Shift') dash = true;
-      if (e.code === 'KeyE') buyNext();
-      if (/^(Digit|Numpad)[1-7]$/.test(e.code)) useSlot(e.code.at(-1) - 1);
-      if (e.code === 'KeyQ') cycle(1);
-    }
-    if (MOVE[e.code] || e.code === 'Space') e.preventDefault();
+    e.preventDefault();
+    if (what.move) keys.add(Settings.clean(e.code));
+    if (e.repeat) return;
+    if (act === 'attack') { attack = true; holding.add(Settings.clean(e.code)); aimMouse = usingMouse = false; }
+    if (act === 'dodge') dash = true;
+    if (act === 'upgrade') buyNext();
+    if (act === 'swap') cycle(1);
+    if (what.slot !== undefined) useSlot(what.slot);
   });
-  addEventListener('keyup', e => { keys.delete(e.code); holding.delete(e.code); });
+  addEventListener('keyup', e => { const code = Settings.clean(e.code); keys.delete(code); holding.delete(code); });
   for (const end of ['pointerup', 'pointercancel']) addEventListener(end, e => holding.delete(e.pointerId));
   addEventListener('blur', () => running && pause());
   document.addEventListener('visibilitychange', () => document.hidden && running && pause());
@@ -95,7 +97,7 @@
 
   function readInput() {
     let x = stick.x, y = stick.y;
-    for (const k of keys) { x += MOVE[k][0]; y += MOVE[k][1]; }
+    for (const k of keys) { const way = Settings.ACTIONS[Settings.action(k)]?.move; if (way) { x += way[0]; y += way[1]; } }
     const input = { x, y, attack, dash, hold: holding.size > 0, aim: null };
     if (aimMouse) input.aim = Math.atan2(mouse.y + cam.y - game.player.y, mouse.x + cam.x - game.player.x);
     if (casting !== null) { input.cast = casting; input.castAim = usingMouse ? Math.atan2(mouse.y + cam.y - game.player.y, mouse.x + cam.x - game.player.x) : null; }
@@ -104,9 +106,12 @@
   }
 
   // ---------- Sound ----------
-  let audio = null, muted = false;
+  let audio = null;
+  // Browsers only allow sound after a press or a click, so everything that starts the game calls this.
+  const wakeSound = () => { try { audio ??= new AudioContext(); audio.resume(); } catch {} };
   function tone(from, to, time, type = 'square', vol = 0.05) {
-    if (!audio || muted) return;
+    vol *= Settings.loudness;
+    if (!audio || vol < 0.0002) return;
     const o = audio.createOscillator(), g = audio.createGain(), t = audio.currentTime;
     o.type = type;
     o.frequency.setValueAtTime(from, t);
@@ -1667,13 +1672,13 @@
     const hud = [game.area, game.arena, game.run?.lives, it.id, it.xp, it.hits % 10, k.ammo ? Rules.ammo(game, it) : k.tempo ? p.tempo : 0, game.items.map(o => [o.id, o.rarity, o.loan, o.trees.map(t => t.id + !!t.done + DATA.trees[t.id].element)]), Items.purse(game), game.wave, Items.maxHealth(game), game.pact?.left, game.boon?.id, game.boon?.waves, game.slots, it.trees.map(t => t.done), Items.worn(it)].join();
     if (hud !== lastHud) {
       lastHud = hud;
-      $('xp').innerHTML = `${it.xp} XP${affordable(it) >= 0 ? ' <i>(E to upgrade)</i>' : ''}`;
+      $('xp').innerHTML = `${it.xp} XP${affordable(it) >= 0 ? (Settings.has('upgrade') ? ` <i>(${Settings.show('upgrade')} to upgrade)</i>` : ' <i>(upgrade ready)</i>') : ''}`;
       $('leaves').textContent = leavesText(Items.purse(game));
       $('wave').innerHTML = game.yard ? 'Training yard' : game.run ? `${'♥'.repeat(game.run.lives)}<s>${'♥'.repeat(Math.max(0, (game.run.coop ? game.run.most : DATA.run.lives) - game.run.lives))}</s> floor ${game.wave}${game.run.coop ? ` of ${game.run.floors}` : ''}` : `<i>${game.arena ? DATA.bosses[game.arena].name : `${DATA.areas[game.area].name.replace('The ', '')}, `}</i>${game.arena ? '' : `wave ${game.wave}`}`;
       $('count').textContent = Items.worn(it) ? 'Worn out' : k.ammo ? `${k.unit} ${Rules.ammo(game, it)}/${Rules.ammoMax(game, it)}` : k.tempo ? `${k.tempo.unit} ${p.tempo}/${Rules.tempoMax(it)}` : it.trees.some(t => t.id === 'stormcaller' && t.done) ? `Hit ${it.hits % 10}/10` : '';
       const deal = (id, n, text) => `<span title="${text}"><img src="${Art.badge(id).toDataURL()}" alt="${text}">${n}</span>`;
       $('deals').innerHTML = (game.pact ? deal('charge', game.pact.left, `The Red Bargain: ${game.pact.left} hard waves to go`) : '') + (game.boon ? (b => deal(b.badge, game.boon.waves, `${b.name}: ${b.text}. Waves left: ${game.boon.waves}`))(DATA.boons[game.boon.id]) : '');
-      $('bar').innerHTML = game.slots.map((id, i) => { const o = Items.find(game, id); return `<button data-slot="${i}" class="${i === game.held ? 'on' : ''}${o && !Items.isWeapon(o) ? ' magic' : ''}" ${o ? `style="--r:${tint(o)}" aria-label="Slot ${i + 1}: ${Items.label(o)}, ${o.trees.map(t => DATA.trees[t.id].name).join(', ')}"` : `disabled aria-label="Slot ${i + 1}: empty"`}>${o ? `${Items.isWeapon(o) ? '' : '<i></i>'}<img src="${iconUrl(o)}" alt="">${symbols(o)}${o.loan ? `<q class="loanTag">${o.loan}</q>` : ''}` : ''}<small>${i + 1}</small></button>`; }).join('');
+      $('bar').innerHTML = game.slots.map((id, i) => { const o = Items.find(game, id); return `<button data-slot="${i}" class="${i === game.held ? 'on' : ''}${o && !Items.isWeapon(o) ? ' magic' : ''}" ${o ? `style="--r:${tint(o)}" aria-label="Slot ${i + 1}: ${Items.label(o)}, ${o.trees.map(t => DATA.trees[t.id].name).join(', ')}"` : `disabled aria-label="Slot ${i + 1}: empty"`}>${o ? `${Items.isWeapon(o) ? '' : '<i></i>'}<img src="${iconUrl(o)}" alt="">${symbols(o)}${o.loan ? `<q class="loanTag">${o.loan}</q>` : ''}` : ''}<small>${esc(Settings.first(`slot${i + 1}`))}</small></button>`; }).join('');
     }
     refreshBars();
     const ui = JSON.stringify([game.items, game.slots, game.armour, game.look, game.event, game.held, Items.purse(game), game.blessings, game.boosts, game.restock, inCoop() && [fighting(), !!coop.end, coop.end?.times, !!coop.end?.got], chosen, sure, game.custom, game.area, game.arena, game.stars, game.run && [game.run.lives, game.run.choose, game.run.over], game.wave, game.progress]);
@@ -1685,7 +1690,7 @@
     const bag = Items.bag(game).sort((a, b) => !!b.keep - !!a.keep || Items.score(b) - Items.score(a)), old = Items.outgrown(game).length;
     // Only as many rows as there are items, plus one, so the page stays short.
     const shown = Math.min(DATA.loot.bag, Math.max(24, Math.ceil((bag.length + 1) / 4) * 4));
-    $('slots').innerHTML = game.slots.map((id, i) => tile(Items.find(game, id), 'pick', id, `<kbd>${i + 1}</kbd>`)).join('');
+    $('slots').innerHTML = game.slots.map((id, i) => tile(Items.find(game, id), 'pick', id, Settings.has(`slot${i + 1}`) ? `<kbd>${esc(Settings.first(`slot${i + 1}`))}</kbd>` : '')).join('');
     $('worn').innerHTML = Object.entries(DATA.parts).map(([part, name]) => { const it = Items.find(game, game.armour[part]); return it ? tile(it, 'pick', it.id) : `<button class="tile" disabled aria-label="${name}: nothing worn">${name}</button>`; }).join('');
     $('guardNote').textContent = Items.wearing(game).length ? `Stops ${stops(Items.protection(game))}` : 'Mobs drop it';
     $('bag').innerHTML = Array.from({ length: shown }, (_, i) => tile(bag[i], 'pick', bag[i]?.id, bag[i]?.keep ? '<s aria-label="Kept">★</s>' : '')).join('');
@@ -2310,6 +2315,74 @@
     showChest(it);
   }
   $('learnBtn').addEventListener('click', learn);
+
+  // ---------- Settings ----------
+  let awaited = null; // The place that is listening for a key, as an action and a number
+  const setMuted = off => { Settings.muted = off; if (!off) wakeSound(); drawSound(); };
+  function drawSound() {
+    $('loud').value = Settings.volume; $('loud').style.setProperty('--at', `${Settings.volume}%`);
+    $('loudNow').textContent = Settings.muted ? 'Off' : `${Settings.volume}%`;
+    $('loud').setAttribute('aria-valuetext', $('loudNow').textContent);
+    $('quiet').textContent = Settings.muted ? 'Turn sound on' : 'Turn sound off';
+  }
+  function drawKeys() {
+    const groups = [...new Set(Object.values(Settings.ACTIONS).map(a => a.group))];
+    $('keyList').innerHTML = groups.map(group => `<section><h3>${group}</h3>${Object.entries(Settings.ACTIONS).filter(([, a]) => a.group === group).map(([id, a]) => `<div><span>${a.name}</span>${Settings.keysOf(id).map((code, i) => {
+      const on = awaited?.id === id && awaited.place === i, name = code ? esc(Settings.label(code)) : '';
+      return `<button data-bind="${id}" data-place="${i}" class="${on ? 'on' : code ? '' : 'none'}" aria-label="${a.name}, ${i ? 'second' : 'first'} key: ${on ? 'press a key now' : name || 'none'}">${on ? 'Press a key' : name || '+'}</button>`;
+    }).join('')}</div>`).join('')}</section>`).join('');
+    $('keyReset').disabled = !Settings.changed();
+  }
+  const keySay = text => { $('keyNote').textContent = text; };
+  const KEYHELP = 'Pick a box, then press the key you want. Delete empties a box.';
+  // Everything on the page that names a key
+  function nameKeys() {
+    const s = Settings, one = (id, text) => s.has(id) ? `${s.show(id)} ${text}` : '', list = all => all.filter(Boolean), join = all => all.length > 1 ? `${all.slice(0, -1).join(', ')} and ${all.at(-1)}` : all[0] || '';
+    const slots = [1, 2, 3, 4, 5, 6, 7].map(n => s.first(`slot${n}`) && `<kbd>${esc(s.first(`slot${n}`))}</kbd>`).filter(Boolean), menus = join(list([one('upgrade', 'to buy an upgrade'), one('bag', 'for your bag'), one('mobs', 'for the mob gallery'), one('items', 'for the item gallery'), one('trial', 'for trial leaves with friends'), one('pause', 'to pause'), one('mute', 'to turn the sound off')]));
+    $('controls').innerHTML = `${join(list([s.walk(0), s.walk(1)])) || 'Nothing is set'} to move. Click${s.has('attack') ? `, or ${s.show('attack')},` : ''} to attack. Right-click${s.has('dodge') ? `, or ${s.show('dodge')},` : ''} to dodge. ${slots.join(' ')} ${slots.length ? 'to use a slot' : 'Click a slot to use it'}: weapons come to hand, artefacts and pets go off at once. The scroll wheel${s.has('swap') ? ` or ${s.show('swap')}` : ''} swaps weapon.${menus ? ` Then there’s ${menus}.` : ''}`;
+    $('trialBtn').innerHTML = `Trial leaves ${s.show('trial').split(' or ')[0]}`;
+    lastUi = lastHud = '';
+    if (game.lesson) drawCoach();
+  }
+  function openSettings() {
+    if (running) pause();
+    letGo(); awaited = null; keySay(KEYHELP); drawSound(); drawKeys();
+    $('keyBox').open = !matchMedia('(pointer:coarse)').matches; // Without a keyboard the list is only in the way
+    if (!$('settings').open) $('settings').showModal();
+    $('settingsList').scrollTop = 0;
+  }
+  function listen(what) {
+    awaited = what; drawKeys();
+    if (what) keySay(`Press the new key for “${Settings.ACTIONS[what.id].name}”. Escape keeps the old one, and Delete leaves it empty.`);
+  }
+  const boxOf = ({ id, place }) => $('keyList').querySelector(`[data-bind="${id}"][data-place="${place}"]`);
+  // Listens before anything else does, so the key being chosen doesn't also do its old job.
+  addEventListener('keydown', e => {
+    if (!awaited) return;
+    e.preventDefault(); e.stopImmediatePropagation();
+    if (e.repeat) return;
+    const at = awaited, { id, place } = at, name = Settings.ACTIONS[id].name, empty = e.code === 'Delete' || e.code === 'Backspace';
+    if (e.code === 'Escape') { listen(null); keySay(KEYHELP); boxOf(at).focus(); return; }
+    const also = Settings.bind(id, place, empty ? '' : e.code);
+    if (also === false) { keySay(`That key is needed for something else. Try another for “${name}”.`); return; }
+    listen(null); nameKeys(); boxOf(at).focus();
+    const rest = also && Settings.keysOf(also).filter(Boolean).map(Settings.label).join(' or ');
+    keySay(empty ? `That box for “${name}” is empty now.` : `${Settings.label(Settings.clean(e.code))} is now “${name}”.${also ? ` “${Settings.ACTIONS[also].name}” had it, and ${rest ? `now uses ${rest}` : 'has no key any more'}.` : ''}`);
+  }, true);
+  $('keyList').addEventListener('click', e => { const b = e.target.closest('[data-bind]'); if (!b) return; const what = { id: b.dataset.bind, place: +b.dataset.place }; listen(what); boxOf(what).focus(); });
+  $('settings').addEventListener('pointerdown', e => { if (awaited && !e.target.closest('[data-bind]')) { listen(null); keySay(KEYHELP); } });
+  $('settings').addEventListener('cancel', e => { if (awaited) e.preventDefault(); });
+  $('settings').addEventListener('close', () => { awaited = null; });
+  $('settings').addEventListener('click', e => { if (e.target === $('settings') || e.target.closest('[data-shut]')) $('settings').close(); });
+  $('keyReset').addEventListener('click', () => { Settings.reset(); awaited = null; drawKeys(); nameKeys(); keySay('Every key is back to how it started.'); });
+  let chimed = 0;
+  $('loud').addEventListener('input', () => {
+    Settings.volume = +$('loud').value; Settings.muted = false; wakeSound(); drawSound();
+    if (performance.now() - chimed > 130) { chimed = performance.now(); tone(520, 780, 0.12, 'triangle', 0.06); }
+  });
+  $('quiet').addEventListener('click', () => { setMuted(!Settings.muted); tone(520, 780, 0.12, 'triangle', 0.06); });
+  for (const id of ['setBtn', 'coverSet', 'infoSet']) $(id).addEventListener('click', openSettings);
+  nameKeys();
   $('learn').addEventListener('click', learn);
   // Damage over the last four seconds, or since the first hit if that was sooner
   function measure() {
@@ -2359,7 +2432,7 @@
       else if (e.type === 'floor' || e.type === 'event') { running = false; $('cover').hidden = true; keys.clear(); holding.clear(); }
     }
     game.events.length = 0;
-    if (opened) { banner(`${DATA.areas[opened].name} is open`, 'Press P, then pick it under the game'); note1.life = 5; opened = null; }
+    if (opened) { banner(`${DATA.areas[opened].name} is open`, `${Settings.has('pause') ? `Press ${Settings.first('pause')}` : 'Pause'}, then pick it under the game`); note1.life = 5; opened = null; }
     if (save) writeStore();
   }
 
@@ -2372,13 +2445,13 @@
   $('coverText').textContent = game.kills ? `${DATA.areas[game.area].name}, wave ${game.wave}` : 'Fight your way down, and find out where they’re all coming from';
   function start() {
     if (titled) leaveTitle();
-    if (coop.playing) { running = true; chosen = null; $('cover').hidden = true; $('stage').scrollIntoView({ block: 'nearest' }); try { audio ??= new AudioContext(); audio.resume(); } catch {} refresh(); return; }
+    if (coop.playing) { running = true; chosen = null; $('cover').hidden = true; $('stage').scrollIntoView({ block: 'nearest' }); wakeSound(); refresh(); return; }
     if (game.event || game.run?.choose || game.run?.over) { $('cover').hidden = true; refresh(); return; }
     running = true;
     chosen = null;
     $('stage').scrollIntoView({ block: 'nearest' });
     $('cover').hidden = true;
-    try { audio ??= new AudioContext(); audio.resume(); } catch {}
+    wakeSound();
     $('play').blur();
   }
   const letGo = () => { keys.clear(); holding.clear(); dropStick(); attack = dash = false; casting = null; };

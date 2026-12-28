@@ -12,15 +12,15 @@ globalThis.Lessons = (() => {
   const fetch = g => { g.player.x = Math.min(g.player.x, 290); };
 
   const STEPS = [
-    { title: 'Find your feet', need: 3, text: t => `${t ? 'Drag the stick' : 'Use <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> or the arrow keys'} to walk. Step into each circle of light.`,
+    { title: 'Find your feet', need: 3, text: t => `${t ? 'Drag the stick' : `Use ${[Settings.walk(0), Settings.walk(1)].filter(Boolean).join(' or ')}`} to walk. Step into each circle of light.`,
       spot: g => SPOTS[g.lesson.got], count: g => near(g.player, SPOTS[g.lesson.got] || { x: -99, y: 0 }, 14) ? 1 : 0 },
-    { title: 'Swing your sword', need: 6, text: t => `${t ? 'Tap <b>Attack</b>' : 'Click, or press <kbd>J</kbd> or <kbd>Space</kbd>,'} next to a straw dummy. Every third swing in a row is a combo, and hits hardest.`,
+    { title: 'Swing your sword', need: 6, text: t => `${t ? 'Tap <b>Attack</b>' : Settings.has('attack') ? `Click, or press ${Settings.show('attack')},` : 'Click'} next to a straw dummy. Every third swing in a row is a combo, and hits hardest.`,
       count: (g, ev) => seen(ev, 'damage') },
-    { title: 'Dodge', need: 3, text: t => `The dummies throw straw now. ${t ? 'Tap <b>Dodge</b>' : 'Press <kbd>Shift</kbd> or <kbd>K</kbd>, or right-click,'} while you move, and nothing can hit you. Swings and dodges use the blue bar, your <b>stamina</b>. Pause for a moment and it refills.`,
+    { title: 'Dodge', need: 3, text: t => `The dummies throw straw now. ${t ? 'Tap <b>Dodge</b>' : Settings.has('dodge') ? `Press ${Settings.show('dodge')}, or right-click,` : 'Right-click'} while you move, and nothing can hit you. Swings and dodges use the blue bar, your <b>stamina</b>. Pause for a moment and it refills.`,
       enter: g => { g.yard.spar = true; }, count: (g, ev) => seen(ev, 'dash') },
-    { title: 'Fight from far away', need: 4, text: t => `You have a bow. ${t ? 'Tap its slot' : 'Press <kbd>2</kbd>, or scroll,'} to hold it, step back and shoot. Arrows hit harder the further they fly, and they grow back by themselves.`,
+    { title: 'Fight from far away', need: 4, text: t => `You have a bow. ${t ? 'Tap its slot' : Settings.has('slot2') ? `Press ${Settings.show('slot2')}, or scroll,` : 'Click its slot, or scroll,'} to hold it, step back and shoot. Arrows hit harder the further they fly, and they grow back by themselves.`,
       enter: g => { g.yard.spar = false; give(g, 'bow', 1); fetch(g); }, count: (g, ev) => Items.held(g).type === 'bow' ? seen(ev, 'damage') : 0 },
-    { title: 'Artefacts and mana', need: 2, text: t => `This is Quickroot. ${t ? 'Tap its slot' : 'Press <kbd>3</kbd>'} near the dummies to hold them still. Artefacts go off at once and use the purple bar, your <b>mana</b>. It refills slowly, and faster if you keep hitting things.`,
+    { title: 'Artefacts and mana', need: 2, text: t => `This is Quickroot. ${t ? 'Tap its slot' : Settings.has('slot3') ? `Press ${Settings.show('slot3')}` : 'Click its slot'} near the dummies to hold them still. Artefacts go off at once and use the purple bar, your <b>mana</b>. It refills slowly, and faster if you keep hitting things.`,
       enter: g => { give(g, 'quickroot', 2); g.player.mana = Items.maxMana(g); }, count: (g, ev) => seen(ev, 'cast') },
     { title: 'Put on some armour', need: 1, text: () => 'Someone has left a chestpiece in the circle. Walk over it to pick it up. The first piece you find goes on by itself, and armour never takes up a slot.',
       spot: () => ({ x: 230, y: 250 }), enter: g => { g.drops.push({ x: 230, y: 250, t: 0, item: Items.make(g.nextItem++, 'chest', 1, 5, () => 0.5) }); }, count: g => g.armour.body ? 1 : 0 },
@@ -29,7 +29,7 @@ globalThis.Lessons = (() => {
     { title: 'Fire and water', need: 2, text: t => 'Step into the lava at the bottom right, just for a moment. You’ll keep burning after you leave it. Then put yourself out: wade into the water at the top left, or dodge a few times.',
       enter: g => { g.yard.spar = false; g.player.hp = Items.maxHealth(g); }, spot: g => g.lesson.got ? { x: 232, y: 160 } : { x: 432, y: 284 },
       count: g => g.lesson.got ? (g.player.burning > 0 ? 0 : 1) : g.player.burning > 0 ? 1 : 0 },
-    { title: 'Grow your sword', need: 1, button: 'Unlock it', text: t => `Beaten mobs give XP to the weapon in your hand, and your sword has enough for its first upgrade. ${t ? 'Tap <b>Unlock it</b>' : 'Press <kbd>E</kbd>'}. Every item has up to three skill trees, and you’ll find them all in your bag.`,
+    { title: 'Grow your sword', need: 1, button: 'Unlock it', text: t => `Beaten mobs give XP to the weapon in your hand, and your sword has enough for its first upgrade. ${t || !Settings.has('upgrade') ? `${t ? 'Tap' : 'Click'} <b>Unlock it</b>` : `Press ${Settings.show('upgrade')}`}. Every item has up to three skill trees, and you’ll find them all in your bag.`,
       enter: g => { const it = g.items[0]; g.held = 0; it.xp = Math.max(it.xp, DATA.costs[0]); }, count: g => g.items[0].trees.some(t => t.done) ? 1 : 0 },
     { title: 'Food and leaves', need: 4, text: () => 'Mobs drop food when you’re hurt, and leaves whenever they fall. Pick up everything in the circle. Leaves buy lasting gifts and caches in the <b>Leaf shop</b>.',
       spot: () => ({ x: 230, y: 245 }), enter: g => {
