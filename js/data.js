@@ -103,10 +103,11 @@ globalThis.DATA = {
   // Stone leaves that grow in co-op dungeons instead of Yggdrasil's. The rest of it is in trial.js.
   trial: { more: 2, windfall: 30 },
 
-  // The roguelite mode: one item, five lives, and a choice of three rewards after every wave.
+  // The roguelite mode: one item, five lives, and a choice of six rewards after every wave.
   run: {
     lives: 5, bossHp: 0.75, level: floor => 1 + Math.floor((floor - 1) * 1.5), slots: [3, 6, 10, 14],
     stages: [['deepspine', 5], ['odrun', 1], ['stillwinter', 5], ['choir', 5], ['kilnlands', 5], ['steppe', 5], ['glass', 5]],
+    others: 20, // Leaves for six other rewards, and 20 more each time on the same floor
     perks: {
       heart: { badge: 'guard', name: 'Thick bark', text: '+20 maximum health for the rest of the run' },
       whet: { badge: 'might', name: 'Whetstone', text: 'The weapon in your hand gains 4 levels' },

@@ -8,19 +8,11 @@ globalThis.BossArt = (() => {
     return Math.hypot(u - a - x * t, v - b - y * t) < w + (e - w) * t;
   };
   const pick = (l, n, cols, step) => cols[Math.max(0, Math.min(cols.length - 1, Math.floor((l + (n - 0.5) * step * 0.8) / step + cols.length / 2)))];
-  // Like paint() in art.js, but it works each pixel out only once, because these are big.
+  const plots = {};
   function paint(key, w, h, at, look) {
-    key += look;
-    if (cache[key]) return cache[key];
-    const c = Object.assign(document.createElement('canvas'), { width: w, height: h }), x = c.getContext('2d'), grid = [];
-    for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) grid.push(i && j && i < w - 1 && j < h - 1 ? at(i - w / 2 + 0.5, j - h / 2 + 0.5, noise(i + 9, j + 9)) : null);
-    for (let j = 1; j < h - 1; j++) for (let i = 1; i < w - 1; i++) {
-      const o = j * w + i, col = grid[o] || (grid[o + 1] || grid[o - 1] || grid[o + w] || grid[o - w] ? INK : null);
-      if (!col) continue;
-      x.fillStyle = look === 'flash' ? '#ffffff' : look === 'cold' && noise(i, j) > 0.6 ? '#d6f1ff' : look === 'wet' && noise(i, j) > 0.86 ? '#8fe3ec' : col;
-      x.fillRect(i, j, 1, 1);
-    }
-    return cache[key] = c;
+    if (cache[key + look]) return cache[key + look];
+    const dots = plots[key] ||= Art.plot(w, h, (i, j) => i && j && i < w - 1 && j < h - 1 ? at(i - w / 2 + 0.5, j - h / 2 + 0.5, noise(i + 9, j + 9)) : null);
+    return cache[key + look] = Art.print(Object.assign(document.createElement('canvas'), { width: w, height: h }), dots, look, false, 0.86, 0.6);
   }
 
   // pose: hold, breath, strike or hurt. beat: 0 to 3, one stroke of its wings.

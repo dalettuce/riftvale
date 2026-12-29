@@ -2,7 +2,7 @@
 // The leader's device runs the whole fight. Everyone else sends what they press and draws what comes back.
 // Devices talk to each other directly. A public PeerJS server only introduces them. Loads before main.js, which hands over what this needs.
 globalThis.CoopRoom = ({ $, now, use, banner, start, stop, mainSave, bankInto, myName, iconUrl, sound, moved, press }) => {
-  const VERSION = 9, PENDING = 'pixelrifts-prize', PREFIX = 'riftvale-coop-', LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789', SAY = 1 / 20, HEAR = 1 / 30, LOST = 20000;
+  const VERSION = 10, PENDING = 'pixelrifts-prize', PREFIX = 'riftvale-coop-', LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789', SAY = 1 / 20, HEAR = 1 / 30, LOST = 20000;
   const SECURE = globalThis.isSecureContext !== false && globalThis.top === globalThis.self && 'RTCPeerConnection' in globalThis;
   let peer = null, room = null, note = '', busy = false, home = null;
   // room: { code, lead, seat, mode, players: [{ seat, name, look, level, here }], links: Map(seat → link), team, mirror, playing, haul, banked, end }. end: { offers, trial, times, won } is the choice of reward, made on your own device
@@ -86,7 +86,7 @@ globalThis.CoopRoom = ({ $, now, use, banner, start, stop, mainSave, bankInto, m
       if (m.t === 'save' && !room.playing) { const at = room.players.findIndex(p => p.seat === l.seat); try { room.players[at] = player(l.seat, m); } catch {} tellRoom(); }
       if (m.t === 'in' && room.playing) { const got = Sync.readInput(m), was = l.input || {}; l.input = { ...got, attack: got.attack || was.attack, dash: got.dash || was.dash, cast: got.cast ?? was.cast ?? null, castAim: got.cast !== null ? got.castAim : was.castAim ?? null, aim: got.aim ?? (was.attack ? was.aim : null) }; }
       if (m.t === 'do' && room.playing) obey(l.seat, m);
-      if (m.t === 'again' && room.playing) { l.sent = null; l.packer = Sync.packer(); }
+      if (m.t === 'again' && room.playing) l.sent = null;
       if (m.t === 'bye') { l.open = false; goodbye(l.seat); }
     }
     conn.on('open', () => { l.at = performance.now(); });
@@ -107,13 +107,13 @@ globalThis.CoopRoom = ({ $, now, use, banner, start, stop, mainSave, bankInto, m
     const team = Party.start(players, { mode: room.mode, seed, floors: room.floors });
     // Seats have gaps when somebody left the room, so number the team the same way as the links.
     team.forEach((m, i) => { m.seat = players[i].seat; });
-    Object.assign(room, { playing: true, team, owed: 0, wait: 0, banked: false, end: null });
-    for (const l of room.links.values()) Object.assign(l, { packer: Sync.packer(), sent: null, queue: [], input: null, at: performance.now() });
+    Object.assign(room, { playing: true, packer: Sync.packer(), team, owed: 0, wait: 0, banked: false, end: null });
+    for (const l of room.links.values()) Object.assign(l, { sent: null, queue: [], input: null, at: performance.now() });
     tell({ t: 'go', mode: room.mode });
     enter(team[0]);
   }
   // Things other players do in their bags, carried out here. Only these, and only on their own gear.
-  const ACTS = new Set(['useKit', 'equip', 'unequip', 'swap', 'keep', 'choose', 'buy', 'reroll', 'openTree', 'repair', 'levelUp', 'feed', 'hunt', 'ascend', 'reforge', 'breakDown', 'gift', 'borrow', 'restock', 'browse']);
+  const ACTS = new Set(['useKit', 'equip', 'unequip', 'swap', 'keep', 'choose', 'others', 'buy', 'reroll', 'openTree', 'repair', 'levelUp', 'feed', 'hunt', 'ascend', 'reforge', 'breakDown', 'gift', 'borrow', 'restock', 'browse']);
   const AT_HOME = new Set(['buy', 'reroll', 'openTree', 'repair', 'levelUp', 'feed', 'ascend', 'reforge', 'breakDown', 'clearOut', 'bless', 'openCache']);
   function obey(seat, { name, args }) {
     const g = room.team.find(m => m.seat === seat);
@@ -218,10 +218,11 @@ globalThis.CoopRoom = ({ $, now, use, banner, start, stop, mainSave, bankInto, m
     if (room.wait > 0) return;
     room.wait = SAY;
     const g = room.team[0], over = g.run.over, at = performance.now();
+    let all = null;
     for (const [seat, l] of [...room.links]) {
       if (at - l.at > LOST) { goodbye(seat); continue; }
       if (l.full() && !over) continue;
-      const v = l.packer.view(g.team, seat), d = Sync.diff(l.sent, v), ev = l.packer.events(l.queue.slice(-150));
+      const v = room.packer.view(g.team, seat, all ||= room.packer.together(g.team)), d = Sync.diff(l.sent, v), ev = room.packer.events(l.queue.slice(-150));
       l.sent = v; l.queue = [];
       l.send({ t: 'now', d, ev, k: l.input?.seq || 0 });
     }

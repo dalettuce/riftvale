@@ -109,7 +109,8 @@ globalThis.HeroArt = ({ AURA, canvas, blend, TINT, REGAL, INK }) => {
   const page = () => new Array(W * H);
   const dot = (buf, x, y, col) => { if (col && x > 0 && y > 0 && x < W - 1 && y < H - 1) buf[Math.round(y) * W + Math.round(x)] = col; };
   function stamp(buf, cells, dy) {
-    const at = (x, y) => cells.get(`${x},${y}`);
+    const grid = new Array(48 * 48), at = (x, y) => x < -16 || x > 31 || y < -16 || y > 31 ? undefined : grid[(y + 16) * 48 + x + 16];
+    for (const [k, col] of cells) { const [x, y] = k.split(','); if (x >= -16 && x < 32 && y >= -16 && y < 32) grid[(+y + 16) * 48 + +x + 16] = col; }
     for (let v = -9; v < 25; v++) for (let u = -13; u < 14; u++) {
       const x3 = u < 0 ? 17 - Math.floor(2.4 * (-1 - u)) : 18 + Math.floor(2.4 * u), y3 = Math.floor(2.4 * v), x = Math.floor(x3 / 3), y = Math.floor(y3 / 3), e = at(x, y);
       const b = at(x, y - 1), d = at(x - 1, y), f = at(x + 1, y), h = at(x, y + 1); let col = e;

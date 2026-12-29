@@ -4,7 +4,7 @@ DATA.coop = {
   most: 4, least: 10, level: 99, pack: 80, longest: 999, stay: 5, lives: 3, help: 2, // Seconds a friend has to stand beside you
   modes: {
     gear: { name: 'Own gear', text: 'Everyone brings their own gear, and all of it counts as level 99, so nobody falls behind. Loot comes home at your own level, and you keep the XP.' },
-    rogue: { name: 'Roguelite', text: 'Everyone starts with a plain sword and picks a reward after each floor. Nothing you bring counts, and only the prize comes home.' }
+    rogue: { name: 'Roguelite', text: 'Everyone starts with a plain sword and picks one of six rewards after each floor. Nothing you bring counts, and only the prize comes home.' }
   }
 };
 // One more life for every ten floors past the first ten
@@ -34,7 +34,7 @@ globalThis.Party = (() => {
     const m = { seat };
     for (const key of OWN) if (key !== 'seat' && kit[key] !== undefined) m[key] = kit[key];
     link(m, world, SHARED);
-    m.run = link({ hp: 0, choose: false }, world.run, ['code', 'seed', 'lives', 'time', 'over', 'won', 'coop', 'base', 'lift', 'floors', 'most', 'tampered']);
+    m.run = link({ hp: 0, choose: false, fresh: 0 }, world.run, ['code', 'seed', 'lives', 'time', 'over', 'won', 'coop', 'base', 'lift', 'floors', 'most', 'tampered']);
     return m;
   }
 

@@ -7,7 +7,7 @@ globalThis.Art = (() => {
     return ((n ^ (n >>> 16)) >>> 0) / 4294967296;
   };
 
-  const cache = {};
+  const cache = {}, plots = {};
 
   let dressUp = null; // Made on first use, once the colours below exist
   const heroArt = () => dressUp ||= HeroArt({ AURA, canvas, blend, TINT, REGAL, INK }), hero = (...how) => heroArt()(...how);
@@ -18,7 +18,7 @@ globalThis.Art = (() => {
   function tortoise(face, heat, pace, look, bare = false, big = 1, tuck = 0) {
     big = Math.round(big * 20) / 20;
     const dir = ((Math.round(face / (Math.PI / 8)) % 16) + 16) % 16;
-    const key = `t${dir}${heat}${pace}${look}${bare}${big}${tuck}`;
+    const pose = `t${dir}${heat}${pace % 4}${look === 'young'}${bare}${big}${tuck}`, key = pose + look;
     if (cache[key]) return cache[key];
     const small = look === 'young', size = small ? 0.5 : big, n = big > 1 ? Math.ceil(23 * big) * 2 : 46, c = canvas(n, n);
     const a = dir * Math.PI / 8, cos = Math.cos(a), sin = Math.sin(a), stride = [1.9, 0, -1.9, 0][pace % 4], head = 12.4 - tuck * 2.2;
@@ -47,21 +47,30 @@ globalThis.Art = (() => {
       if (inside(u, v, -12, stride * 0.7, 3.6, 1.5)) return u < -13.6 ? lava[0] : '#c9763f';
       return null;
     };
-    return cache[key] = paint(c, at, look);
+    return cache[key] = print(c, plots[pose] ||= plot(n, n, at), look);
   }
 
-  // Fills a canvas from a colour function, then adds an outline and any status tint.
-  function paint(c, at, look) {
-    const x = c.getContext('2d');
-    for (let j = 1; j < c.height - 1; j++) for (let i = 1; i < c.width - 1; i++) {
-      let col = at(i, j);
-      if (!col && (at(i + 1, j) || at(i - 1, j) || at(i, j + 1) || at(i, j - 1))) col = '#1b1524';
-      if (!col) continue;
-      x.fillStyle = look === 'flash' ? '#ffffff' : look === 'wet' && noise(i, j) > 0.84 ? '#8fe3ec' : look === 'cold' && noise(i, j) > 0.55 ? '#d6f1ff' : col;
-      x.fillRect(i, j, 1, 1);
+  // Works out every pixel once: the colours, plus an outline round them. Sprites are made in the middle of a fight, so this has to be quick.
+  const DARK = '#1b1524', INKS = new Map();
+  // A colour as one number, the way a canvas keeps it in memory
+  const inkOf = col => { let n = INKS.get(col); if (n === undefined) { const h = col.length === 4 ? col.replace(/[0-9a-f]/gi, d => d + d) : col; INKS.set(col, n = (255 << 24 | parseInt(h.slice(5, 7), 16) << 16 | parseInt(h.slice(3, 5), 16) << 8 | parseInt(h.slice(1, 3), 16)) >>> 0); } return n; };
+  function plot(w, h, at) {
+    const raw = new Uint32Array(w * h), out = new Uint32Array(w * h), dark = inkOf(DARK);
+    for (let j = 0, k = 0; j < h; j++) for (let i = 0; i < w; i++, k++) { const col = at(i, j); if (col) raw[k] = inkOf(col); }
+    for (let j = 1; j < h - 1; j++) for (let i = 1; i < w - 1; i++) { const k = j * w + i; out[k] = raw[k] || (raw[k + 1] || raw[k - 1] || raw[k + w] || raw[k - w] ? dark : 0); }
+    return out;
+  }
+  // Puts a plot on a canvas, mirrored if it should be, with any status tint
+  function print(c, dots, look, flip = false, damp = 0.84, icy = 0.55) {
+    const w = c.width, h = c.height, x = c.getContext('2d'), image = x.createImageData(w, h), to = new Uint32Array(image.data.buffer), [white, wet, cold] = ['#ffffff', '#8fe3ec', '#d6f1ff'].map(inkOf);
+    for (let j = 0, k = 0; j < h; j++) for (let i = 0; i < w; i++, k++) {
+      const col = dots[flip ? k + w - 1 - 2 * i : k];
+      if (col) to[k] = look === 'flash' ? white : look === 'wet' && noise(i, j) > damp ? wet : look === 'cold' && noise(i, j) > icy ? cold : col;
     }
+    x.putImageData(image, 0, 0);
     return c;
   }
+  const paint = (c, at, look) => print(c, plot(c.width, c.height, at), look);
 
   const oval = (u, v, cu, cv, ru, rv) => ((u - cu) / ru) ** 2 + ((v - cv) / rv) ** 2 < 1;
   const INK = '#1b1524';
@@ -126,10 +135,12 @@ globalThis.Art = (() => {
     s = { ...STILL, ...s };
     if (kind === 'wickling') big *= 0.84; // Imps are small
     big = Math.round(big * 20) / 20;
-    const key = `c${kind}${flip}${s.lit}${s.walk}${s.breath}${s.wind}${s.hit}${s.down}${s.dive}${s.air}${s.charge}${s.broken}${s.look}${s.pose === 'windup'}${look}${big}`;
+    const pose = `c${kind}${s.lit}${s.walk}${s.breath}${s.wind}${s.hit}${s.down}${s.dive}${s.air}${s.charge}${s.broken}${s.look}${s.pose === 'windup'}/${big}`, key = `${pose}${flip}${look}`;
     if (cache[key]) return cache[key];
     const n = Math.ceil((ROOMY[kind] || 23) * Math.max(1, big) * (big > 1 ? 1.03 : 1)) * 2;
-    return cache[key] = paint(canvas(n, n), (i, j) => CREATURE[kind]((i + 0.5 - n / 2) / big * (flip ? -1 : 1), (j + 0.5 - n / 2) / big, s), look);
+    // Facing the other way, flashing, wet and cold are all the same drawing.
+    const dots = plots[pose] ||= plot(n, n, (i, j) => CREATURE[kind]((i + 0.5 - n / 2) / big, (j + 0.5 - n / 2) / big, s));
+    return cache[key] = print(canvas(n, n), dots, look, flip);
   }
   const ROOMY = { skywyrm: 25, magpie: 24, tollkeeper: 24, cog: 25, drone: 25, jelly: 25 };
 
@@ -770,5 +781,5 @@ globalThis.Art = (() => {
     return cache[key] = c;
   }
 
-  return { setBadge, shadowOf, badge, badgeTint, food, artefact, TINT, symbol, hero, pet, tortoise, creature, odrun, boulder, room, noise, icon };
+  return { plot, print, setBadge, shadowOf, badge, badgeTint, food, artefact, TINT, symbol, hero, pet, tortoise, creature, odrun, boulder, room, noise, icon };
 })();

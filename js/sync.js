@@ -29,21 +29,25 @@ globalThis.Sync = (() => {
     }
     const list = all => Object.fromEntries((all || []).map(o => [idOf(o), pack(o, 0, true)]));
     const pick = (from, keys) => { const out = {}; for (const k of keys) { const p = pack(from[k]); if (p !== undefined) out[k] = p; } return out; };
-    // Everything one player needs to draw the fight. They see all of their own bag, and only what the others are using.
-    function view(team, seat) {
+    // Everything the players need to draw the fight. What they all see is packed once, for everybody.
+    function together(team) {
       const g = team[0];
       owner = new Map(team.flatMap(m => m.items.map(it => [it, `${m.seat}:${it.id}`])));
-      const out = { w: pick(g, WORLD), run: pick(g.run, RUN), e: Object.fromEntries(g.enemies.map(e => [e.id, pack(e, 0, true)])), m: {}, more: g.queue ? g.queue.length : -1 };
-      for (const k of LISTS) out[k] = list(g[k]);
+      const all = { w: pick(g, WORLD), run: pick(g.run, RUN), e: Object.fromEntries(g.enemies.map(e => [e.id, pack(e, 0, true)])), m: {}, more: g.queue ? g.queue.length : -1 };
+      for (const k of LISTS) all[k] = list(g[k]);
       for (const m of team) {
-        const own = m.seat === seat, it = own ? m.items : Items.equipped(m), kit = pick(m, KIT);
-        const mine = { kit, hp: m.run.hp, choose: m.run.choose, p: pack(m.player), i: Object.fromEntries(it.map(o => [o.id, pack(o, 0, true)])) };
-        for (const k of MINE) if (k !== 'drops' || own) mine[k] = list(m[k]);
-        out.m[m.seat] = mine;
+        const mine = all.m[m.seat] = { kit: pick(m, KIT), hp: m.run.hp, choose: m.run.choose, fresh: m.run.fresh || 0, p: pack(m.player), i: Object.fromEntries(Items.equipped(m).map(o => [o.id, pack(o, 0, true)])) };
+        for (const k of MINE) if (k !== 'drops') mine[k] = list(m[k]);
       }
-      return out;
+      return all;
     }
-    return { view, events: all => all.map(e => pack(e)) };
+    // One player's share of it. They see all of their own bag and drops, and only what the others are using.
+    function view(team, seat, all = together(team)) {
+      const m = team.find(o => o.seat === seat), mine = all.m[seat];
+      if (!m) return all;
+      return { ...all, m: { ...all.m, [seat]: { ...mine, i: Object.fromEntries(m.items.map(o => [o.id, mine.i[o.id] || pack(o, 0, true)])), drops: list(m.drops) } } };
+    }
+    return { together, view, events: all => all.map(e => pack(e)) };
   }
 
   // Only what is different. Undefined means nothing is.
@@ -107,7 +111,7 @@ globalThis.Sync = (() => {
       for (const [n, m] of Object.entries(raw.m)) {
         const g = member(n);
         for (const [k, v] of Object.entries(m.kit)) g[k] = open(v);
-        g.run.hp = m.hp; g.run.choose = m.choose;
+        g.run.hp = m.hp; g.run.choose = m.choose; g.run.fresh = m.fresh;
         const p = get(`p${n}`); fill(p, m.p, true); g.player = p;
         for (const k of MINE) g[k] = all(`${n}${k}`, m[k]);
       }

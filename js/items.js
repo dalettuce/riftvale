@@ -169,17 +169,24 @@ globalThis.Items = (() => {
   }
   // Everyone who plays the same challenge code is offered the same rewards.
   const seeded = (seed, floor) => { let n = (Math.imul(seed ^ (floor * 7919), 2654435761) ^ 1013904223) >>> 0; return () => ((n = (Math.imul(n, 1664525) + 1013904223) >>> 0) >>> 8) / 16777216; };
+  // Six rewards after every floor: a weapon, a piece of armour, an artefact, one of anything, and two boosts.
   function offers(g) {
-    const floor = g.wave - 1, rand = seeded(g.run.seed + (g.seat || 0) * 977, floor), boss = !!stage(floor, g).boss, out = [], used = [];
-    const types = ORDINARY, weapons = types.filter(t => DATA.types[t].cls === 'weapon');
-    const perks = Object.keys(DATA.run.perks), items = floor % 3 || boss ? 2 : 1;
-    while (out.length < items) {
-      const pool = out.length ? types : weapons, type = anyType(rand, pool);
-      const rarity = Math.min(4, Math.floor(rand() * 1.7 + floor / 8) + (boss ? 1 : 0)), it = make(0, type, rarity, Math.min(DATA.maxLevel, 11 + Math.floor(DATA.run.level(floor) * 0.9)), rand);
-      if (!used.includes(type)) { used.push(type); out.push({ item: it }); }
+    const floor = g.wave - 1, rand = seeded(g.run.seed + (g.seat || 0) * 977 + (g.run.fresh || 0) * 104729, floor), boss = !!stage(floor, g).boss, out = [], used = [];
+    const perks = Object.keys(DATA.run.perks), level = Math.min(DATA.maxLevel, 11 + Math.floor(DATA.run.level(floor) * 0.9));
+    for (const cls of ['weapon', 'armour', 'artefact', '']) {
+      const type = anyType(rand, ORDINARY.filter(t => !used.includes(t) && (!cls || DATA.types[t].cls === cls)));
+      used.push(type); out.push({ item: make(0, type, Math.min(4, Math.floor(rand() * 1.7 + floor / 8) + (boss ? 1 : 0)), level, rand) });
     }
-    while (out.length < 3) { const perk = perks[Math.floor(rand() * perks.length)]; if (!used.includes(perk)) { used.push(perk); out.push({ perk }); } }
+    while (out.length < 6) { const perk = perks[Math.floor(rand() * perks.length)]; if (!used.includes(perk)) { used.push(perk); out.push({ perk }); } }
     return out;
+  }
+  // Leaves buy six others, for more each time until the next floor
+  const othersCost = g => DATA.run.others * ((g.run?.fresh || 0) + 1);
+  function others(g) {
+    const cost = othersCost(g);
+    if (!g.run?.choose || g.run.over || g.leaves < cost) return false;
+    g.leaves -= cost; g.run.fresh = (g.run.fresh || 0) + 1;
+    return true;
   }
   function choose(g, n) {
     const o = g.run?.choose && offers(g)[n];
@@ -191,7 +198,7 @@ globalThis.Items = (() => {
     if (o.perk === 'insight') for (let i = 0; i < 2; i++) { const t = nextTree(it); if (t) t.done++; }
     if (o.perk === 'leaves') gain(g, g.run.coop ? DATA.trial.windfall : 60);
     if (o.perk === 'quick' || o.perk === 'sap') g.blessings[o.perk] = Math.min(DATA.blessings[o.perk].max, g.blessings[o.perk] + 1);
-    g.run.choose = false;
+    g.run.choose = false; g.run.fresh = 0;
     return true;
   }
 
@@ -595,6 +602,6 @@ globalThis.Items = (() => {
     return it;
   }
 
-  return { huntable, hunt, edible, meals, eater, feed, knows, formOf, legacyOdds, freshKits, kitName, nameKit, kitsWith, useKit, saveKits, readKits, bagSize, topLevel, tag, tagName, cleanTag, nameTag, purse, gain, prizes, bestPrize, light, shine, auraLuck, teamAid, auraStep, setElement, auraPower, auraPrize, payer, spent, nextTree, fillSlots, powerKey, study, readSeen, listSeen, addSeen, sample, stage, seeded, offers, choose, tale, setLevel, statsOf, signature, powerOf, sig, outgrown, clearOut, keep, mobLevel, isWeapon, isArmour, wearing, equipped, inUse, aid, shares, guards, protection, maxMana, maxStamina, heir, kin, raise, dropLevel, slotCount, openSlots, unequip, practice, lessons, levelLimit, fromOldArtefact, plain, isEthereal, quirk, roll, bestTier, STATS, score, type, label, wearLimit, worn, make, starter, find, held, bag, upgrades, bonus,
+  return { huntable, hunt, edible, meals, eater, feed, knows, formOf, legacyOdds, freshKits, kitName, nameKit, kitsWith, useKit, saveKits, readKits, bagSize, topLevel, tag, tagName, cleanTag, nameTag, purse, gain, prizes, bestPrize, light, shine, auraLuck, teamAid, auraStep, setElement, auraPower, auraPrize, payer, spent, nextTree, fillSlots, powerKey, study, readSeen, listSeen, addSeen, sample, stage, seeded, offers, others, othersCost, choose, tale, setLevel, statsOf, signature, powerOf, sig, outgrown, clearOut, keep, mobLevel, isWeapon, isArmour, wearing, equipped, inUse, aid, shares, guards, protection, maxMana, maxStamina, heir, kin, raise, dropLevel, slotCount, openSlots, unequip, practice, lessons, levelLimit, fromOldArtefact, plain, isEthereal, quirk, roll, bestTier, STATS, score, type, label, wearLimit, worn, make, starter, find, held, bag, upgrades, bonus,
     loot, take, equip, breakDown, buy, canReroll, reroll, openTree, repair, levelUp, ascend, reforge, openCache, bless, blessing, maxHealth, readItem, num };
 })();

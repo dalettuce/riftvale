@@ -2457,7 +2457,7 @@ globalThis.Rules = (() => {
     for (const c of code) seed = Math.imul(seed ^ c.charCodeAt(0), 16777619) >>> 0;
     TreeMaker.install([]);
     const g = create(null, seed);
-    g.run = { code, seed, lives: DATA.run.lives, time: 0, hp: 0, choose: false, over: false };
+    g.run = { code, seed, lives: DATA.run.lives, time: 0, hp: 0, choose: false, fresh: 0, over: false };
     return g;
   }
 
@@ -2595,7 +2595,7 @@ globalThis.Rules = (() => {
     const found = Object.keys(DATA.types).filter(t => (Array.isArray(raw.found) && raw.found.includes(t)) || (Array.isArray(raw.items) && raw.items.some(i => i && i.type === t)));
     const stars = Object.fromEntries(Object.keys(DATA.stars).filter(s => raw.stars && raw.stars[s]).map(s => [s, true]));
     const r = raw.run && typeof raw.run === 'object' ? raw.run : null;
-    const run = r && { code: cleanCode(r.code), seed: n(r.seed, 4294967295), lives: Math.min(DATA.run.lives, n(r.lives)), time: Number.isFinite(r.time) ? Math.max(0, r.time) : 0, hp: n(r.hp, 2000), choose: !!r.choose, over: !!r.over || !n(r.lives), tampered: !!r.tampered };
+    const run = r && { code: cleanCode(r.code), seed: n(r.seed, 4294967295), lives: Math.min(DATA.run.lives, n(r.lives)), time: Number.isFinite(r.time) ? Math.max(0, r.time) : 0, hp: n(r.hp, 2000), choose: !!r.choose, fresh: n(r.fresh, 99), over: !!r.over || !n(r.lives), tampered: !!r.tampered };
     const more = { name: typeof raw.name === 'string' ? cleanName(raw.name).trim() : '', hunt: Items.huntable(raw.hunt) ? raw.hunt : '', stars, seen: Items.readSeen(raw.seen), tags: DATA.tags.map((_, i) => Items.cleanTag(Array.isArray(raw.tags) ? raw.tags[i] : '').trim()), look: readLook(raw.look), calm: n(raw.calm, 99), quiet: n(raw.quiet, 99), lastBoss: typeof raw.lastBoss === 'string' && Object.hasOwn(DATA.bosses, raw.lastBoss) ? raw.lastBoss : undefined, lastLeaf: n(raw.lastLeaf, 8), ...(!raw.run && typeof raw.omen === 'string' && Object.hasOwn(DATA.bosses, raw.omen) && { omen: raw.omen }), ...(raw.taught && { taught: true }), ...Events.read(raw, n), ...(run && { run }), beaten, area, wave: progress[area].wave, progress, custom: raw.run ? [] : unique, found,
       blessings: Object.fromEntries(Object.entries(DATA.blessings).map(([k, v]) => [k, n(b[k], v.max)])) };
     if (run) { more.wave = Math.max(1, n(raw.wave, 999)); more.area = Items.stage(more.wave).area; }

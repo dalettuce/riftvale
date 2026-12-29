@@ -1041,9 +1041,21 @@
   }
 
   function label(text, x, y, size, col, align = 'center', font = '"Atkinson Hyperlegible", sans-serif') {
+    text = String(text).replace(/f(?=[fil])/g, 'f\u200c'); // The pixel font joins “fl” into something that reads as an A
+    const key = `${text}|${size}|${col}|${align}|${font}`, was = signs.get(key);
+    if (was?.img) { pen.drawImage(was.img, Math.round(x - was.x), Math.round(y - was.y)); return; }
+    write(pen, text, x, y, size, col, align, font);
+    // Outlined writing is slow to draw, so anything that stays the same is kept as a picture from its second frame on.
+    if (!was) { if (signs.size > 250) signs.clear(); signs.set(key, {}); return; }
+    const wide = Math.ceil(pen.measureText(text).width + size), img = Object.assign(document.createElement('canvas'), { width: wide, height: Math.ceil(size * 1.9) }), at = align === 'center' ? wide / 2 : align === 'right' || align === 'end' ? wide - size / 2 : size / 2;
+    write(img.getContext('2d'), text, at, size * 1.3, size, col, align, font);
+    Object.assign(was, { img, x: at, y: size * 1.3 });
+  }
+  const signs = new Map();
+  document.fonts?.addEventListener?.('loadingdone', () => signs.clear());
+  function write(pen, text, x, y, size, col, align, font) {
     pen.font = `700 ${size}px ${font}`; pen.textAlign = align;
     pen.lineWidth = size / 4; pen.strokeStyle = '#10181f'; pen.lineJoin = 'round';
-    text = String(text).replace(/f(?=[fil])/g, 'f\u200c'); // The pixel font joins “fl” into something that reads as an A
     pen.strokeText(text, x, y); pen.fillStyle = col; pen.fillText(text, x, y);
   }
   // Remembers how full each bar was, so a blow can shake it and leave a pale strip where the health used to be.
@@ -1773,7 +1785,14 @@
     }
   }
 
-  function refresh() {
+  // Every frame asks for this. In a fight it only brings the bars up to date each time, the line above the fight ten times a second and the bag twice.
+  // Whenever you've just pressed something, or something is waiting for you, it all shows at once.
+  let hudAt = 0, bagAt = 0, pressed = -9999;
+  document.addEventListener('click', e => { if (e.target.closest?.('button,dialog,select,summary')) pressed = performance.now(); }, true);
+  function refresh(soon) {
+    const now = performance.now(), asked = game.event || game.run?.choose || game.run?.over || coop.end || now - pressed < 1000 || document.querySelector('dialog[open]'), busy = soon === true && !asked && $('choices').hidden && (running || coop.playing);
+    if (busy && now - hudAt < 100) { refreshBars(); return; }
+    hudAt = now;
     Items.light(game);
     const p = game.player, it = Items.held(game), k = Items.type(it);
     const hud = [game.area, game.arena, game.run?.lives, it.id, it.xp, it.hits % 10, k.ammo ? Rules.ammo(game, it) : k.tempo ? p.tempo : 0, game.items.map(o => [o.id, o.rarity, o.loan, o.trees.map(t => t.id + !!t.done + DATA.trees[t.id].element)]), Items.purse(game), game.wave, Items.maxHealth(game), game.pact?.left, game.boon?.id, game.boon?.waves, game.slots, it.trees.map(t => t.done), Items.worn(it)].join();
@@ -1788,7 +1807,9 @@
       $('bar').innerHTML = game.slots.map((id, i) => { const o = Items.find(game, id); return `<button data-slot="${i}" class="${i === game.held ? 'on' : ''}${o && !Items.isWeapon(o) ? ' magic' : ''}" ${o ? `style="--r:${tint(o)}" aria-label="Slot ${i + 1}: ${Items.label(o)}, ${o.trees.map(t => DATA.trees[t.id].name).join(', ')}"` : `disabled aria-label="Slot ${i + 1}: empty"`}>${o ? `${Items.isWeapon(o) ? '' : '<i></i>'}<img src="${iconUrl(o)}" alt="">${symbols(o)}${o.loan ? `<q class="loanTag">${o.loan}</q>` : ''}` : ''}<small>${esc(Settings.first(`slot${i + 1}`))}</small></button>`; }).join('');
     }
     refreshBars();
-    const ui = JSON.stringify([game.items, game.slots, game.armour, game.look, game.event, game.held, Items.purse(game), game.blessings, game.boosts, game.restock, inCoop() && [fighting(), !!coop.end, coop.end?.times, !!coop.end?.got], chosen, sure, game.custom, game.hunt, game.area, game.arena, game.stars, game.tags, game.kits, naming, sorting, game.run && [game.run.lives, game.run.choose, game.run.over], game.wave, game.progress]);
+    if (busy && now - bagAt < 500) return;
+    bagAt = now;
+    const ui = JSON.stringify([game.items, game.slots, game.armour, game.look, game.event, game.held, Items.purse(game), game.blessings, game.boosts, game.restock, inCoop() && [fighting(), !!coop.end, coop.end?.times, !!coop.end?.got], chosen, sure, game.custom, game.hunt, game.area, game.arena, game.stars, game.tags, game.kits, naming, sorting, game.run && [game.run.lives, game.run.choose, game.run.fresh, game.run.over], game.wave, game.progress]);
     if (ui === lastUi) return;
     lastUi = ui;
     if (game.yard) { drawYard(); return; }
@@ -2042,7 +2063,7 @@
     const all = readKey(BEST) || {}, saved = readKey(RUN), going = !game.run && saved?.run && !saved.run.over;
     const best = all.top ? `<p>Your best: <b>floor ${all.top.floor}</b>, ${all.top.kills} mobs in ${clock(all.top.time)}, on code ${all.top.code}.</p>` : '';
     if (game.run) return `<p>You’re on <b>floor ${game.wave}</b> of challenge <b>${game.run.code}</b> with ${game.run.lives} ${game.run.lives === 1 ? 'life' : 'lives'} left.${game.run.tampered ? ' Admin commands were used, so this run won’t count.' : ''}</p><div class="acts"><button data-run="share">Copy the challenge</button><button data-run="leave">Back to your main game</button>${sure === 'quit' ? '<button data-run="end">Really give up?</button>' : '<button data-run="quit">Give up this run</button>'}</div><p role="status">${runNote}</p>`;
-    return `<p>Start again with one sword and five lives. Pick a reward after every floor, and see how far you get. Your main game stays as it is.</p>${best}
+    return `<p>Start again with one sword and five lives. Pick one of six rewards after every floor, and see how far you get. Your main game stays as it is.</p>${best}
       <div class="acts">${going ? `<button data-run="resume">Carry on with ${Rules.cleanCode(saved.run.code)}, floor ${+saved.wave || 1}</button>` : ''}<input id="runCode" aria-label="Challenge code" placeholder="A friend’s code, or any word" maxlength="12" autocomplete="off" spellcheck="false" value="${asked}"><button data-run="go">${going ? 'Start a new run instead' : 'Start a run'}</button></div><p role="status">${runNote || 'Everyone with the same code gets the same waves and the same rewards.'}</p>`;
   }
   async function share(where) {
@@ -2106,11 +2127,11 @@
       return;
     }
     const next = Items.stage(game.wave, game);
-    box.innerHTML = `<h2>Floor ${game.wave - 1} cleared. Pick one</h2><div class="picks">${Items.offers(game).map((o, i) => {
+    box.innerHTML = `<h2>Floor ${game.wave - 1} cleared. Pick one</h2><div class="picks six">${Items.offers(game).map((o, i) => {
       if (o.perk) return `<button data-pick="${i}" style="--r:#a9e36b"><kbd>${i + 1}</kbd><img src="${Art.badge(DATA.run.perks[o.perk].badge).toDataURL()}" alt=""><b>${DATA.run.perks[o.perk].name}</b><span>${o.perk === 'leaves' && r.coop ? `${DATA.trial.windfall} trial leaves to spend in this dungeon` : DATA.run.perks[o.perk].text}</span></button>`;
       const k = Items.type(o.item), own = Items.signature(o.item);
       return `<button data-pick="${i}" style="--r:${tint(o.item)}"><kbd>${i + 1}</kbd><img src="${iconUrl(o.item)}" alt=""><b>${Items.label(o.item)}</b><em>Level ${o.item.level}, ${o.item.trees.map(t => DATA.trees[t.id].name).join(', ')}</em><span>${own ? `${own.name}: ${own.text}` : k.text}</span></button>`;
-    }).join('')}</div><p>Next: ${next.boss ? DATA.bosses[next.boss].name : DATA.areas[next.area].name}</p>`;
+    }).join('')}</div><div class="acts"><button data-others="1" ${game.leaves < Items.othersCost(game) ? 'disabled' : ''}>Show me six others for ${leavesText(Items.othersCost(game))}</button></div><p>You have ${leavesText(game.leaves)}. Next: ${next.boss ? DATA.bosses[next.boss].name : DATA.areas[next.area].name}</p>`;
   }
   function takePrize(n) { if (tooSoon() || !coop.pickPrize(n)) return; SOUND.pactWon(); shownAt = performance.now(); lastUi = ''; refresh(); }
   function choose(n) {
@@ -2128,6 +2149,7 @@
     if (!b) return;
     if (b.dataset.prize) { takePrize(+b.dataset.prize); return; }
     if (b.dataset.again) { if (!tooSoon() && coop.rerollPrizes()) { shownAt = performance.now(); SOUND.slot({}); lastUi = ''; refresh(); } return; }
+    if (b.dataset.others) { if (!tooSoon() && Items.others(game)) { shownAt = performance.now(); SOUND.slot({}); writeStore(); lastUi = ''; refresh(); } return; }
     if (b.dataset.team) { if (tooSoon()) return; coop[b.dataset.team](); return; }
     if (b.dataset.leave) { if (tooSoon()) return; Events.leave(game); writeStore(); refresh(); start(); return; }
     if (b.dataset.pick) { choose(+b.dataset.pick); return; }
@@ -2708,7 +2730,7 @@
     $, iconUrl, now: () => game, use: g => swapTo(g), start, press: letGo,
     banner: (a, b) => { banner(a, b); note1.life = 3.5; }, sound: id => SOUND[id]?.({}),
     // The clock while the leader's tab is hidden, and nothing to do when it isn't
-    moved: dt => { if (dt) { coop.frame(dt, readInput, STEP); handleEvents(dt); } },
+    moved: dt => { if (dt) { coop.frame(dt, readInput, stride(dt)); handleEvents(dt); } },
     stop: () => { running = false; $('choices').hidden = true; swapTo(Rules.create(readStore(), Date.now() >>> 0)); pause(); },
     mainSave: () => game.run || game.yard ? readKey(KEY) || Rules.toSave(Rules.create(null, 1)) : Rules.toSave(game),
     myName: () => game.name || '',
@@ -2724,22 +2746,25 @@
   $('teamBtn').addEventListener('click', () => { if (running) pause(); if (game.run && !coop.playing) use(mainGame()); coop.open(); });
 
   // ---------- Loop ----------
-  const STEP = 1 / 120;
+  // A device that can't keep up takes steps twice as long, which halves the work and looks the same at that speed.
+  let pace = 1 / 60;
+  const STEP = 1 / 120, stride = dt => { pace += (dt - pace) * 0.05; return pace > 1 / 45 ? STEP * 2 : STEP; };
   let last = 0, owed = 0, named = game.name;
   function frame(now) {
     const dt = Math.min(0.05, (now - last) / 1000 || 0);
     last = now;
-    if (coop.playing) { coop.frame(dt, readInput, STEP); handleEvents(dt); }
+    if (coop.playing) { coop.frame(dt, readInput, stride(dt)); handleEvents(dt); }
     else if (running) {
+      const step = stride(dt);
       owed += dt;
-      while (owed >= STEP) { Rules.step(game, readInput(), STEP); owed -= STEP; }
+      while (owed >= step) { Rules.step(game, readInput(), step); owed -= step; }
       handleEvents(dt);
       if (game.yard && !game.lesson) measure();
     }
     if (game.name !== named) { named = game.name; admin.check(); }
     if (titled && (running || coop.playing || game.yard)) leaveTitle();
     if (titled) title(now / 1000); else draw(now / 1000, running ? dt : 0.001);
-    refresh();
+    refresh(true);
     if ($('trial').open) drawGrove(now / 1000);
     if (!running && !game.yard && !coop.playing) { drawGallery(); drawAlmanac(); drawMirror(now / 1000); drawGrove(now / 1000); }
     requestAnimationFrame(frame);
