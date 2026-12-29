@@ -14,14 +14,16 @@ globalThis.Items = (() => {
   // Which co-op set a kind of item belongs to, if any
   const setElement = typeId => DATA.sets[DATA.types[typeId].set]?.element;
   // Ethereals are named after their first skill tree.
-  const label = it => { const t = DATA.trees[it.trees[0].id]; return isEthereal(it) ? type(it).ethereal || t.ethereal || `${t.name} ${type(it).name}` : plain(it); };
+  // Artefacts have three each, shared between their starting trees. The ones people had before that keep the one they came with.
+  const formOf = it => !it.classic && DATA.forms[it.type] && DATA.powers[it.trees[0]?.id] || null;
+  const label = it => { const t = DATA.trees[it.trees[0].id]; return isEthereal(it) ? formOf(it)?.ethereal || type(it).ethereal || t.ethereal || `${t.name} ${type(it).name}` : plain(it); };
   // The line of flavour on an item's card. Ethereals have their own.
-  const tale = it => (isEthereal(it) && (DATA.tales.ethereals[it.trees[0].id] || DATA.tales.ethereals[it.type])) || DATA.tales.items[it.type];
+  const tale = it => (isEthereal(it) && (formOf(it)?.tale || DATA.tales.ethereals[it.trees[0].id] || DATA.tales.ethereals[it.type])) || DATA.tales.items[it.type];
   const isWeapon = it => !!it && type(it).cls === 'weapon';
   const isArmour = it => !!it && type(it).cls === 'armour';
   // The boost only ethereals have. It stops working when the item is worn out, like its trees.
   // It comes from the first skill tree, so the same item can have six. Homemade trees fall back on the item's own signature.
-  const powerOf = it => !type(it).aura && DATA.powers[it.trees[0]?.id] || (DATA.signatures[it.type] ? { ...DATA.signatures[it.type], is: it.type } : DATA.powers[type(it).trees[0]]);
+  const powerOf = it => !type(it).aura && !it.classic && DATA.powers[it.trees[0]?.id] || (DATA.signatures[it.type] ? { ...DATA.signatures[it.type], is: it.type } : DATA.powers[type(it).trees[0]]);
   const signature = it => it && isEthereal(it) ? powerOf(it) : null;
   const sig = (it, is) => { const own = it && !worn(it) && signature(it); return own && own.is === is ? own : null; };
   // Armour only wears when you take a blow, so it needs far fewer points to last.
@@ -464,8 +466,9 @@ globalThis.Items = (() => {
     return legacyShare(kind) * (DATA.caches[kind].rarity === top ? 1 : bestTier(g) >= top ? DATA.rarities[top].weight / all : 0);
   }
   // Caches start an item with a tree that none of your others of its kind start with, for as long as there are any left.
-  function freshStart(g, typeId, rand) {
-    const k = DATA.types[typeId], all = k.lead ? k.trees.slice(0, k.lead) : k.trees, free = all.filter(id => !g.items.some(it => it.type === typeId && it.trees[0]?.id === id)), from = free.length ? free : all;
+  // Ethereals go by power first, because some starting trees share one.
+  function freshStart(g, typeId, rand, rarity) {
+    const k = DATA.types[typeId], every = k.lead ? k.trees.slice(0, k.lead) : k.trees, mine = g.items.filter(it => it.type === typeId && isEthereal(it)).map(it => powerKey(typeId, it.trees[0].id, it.classic)), unmet = rarity === DATA.rarities.length - 1 ? every.filter(id => !mine.includes(powerKey(typeId, id))) : [], all = unmet.length ? unmet : every, free = all.filter(id => !g.items.some(it => it.type === typeId && it.trees[0]?.id === id)), from = free.length ? free : all;
     return from[Math.floor(rand() * from.length)];
   }
   function openCache(g, rand, kind = 'any') {
@@ -475,7 +478,7 @@ globalThis.Items = (() => {
     else if (!pay(g, cache.cost)) return null;
     const fits = inCache(kind), rarity = cache.rarity ?? cacheRarity(g, rand), lucky = rarity === DATA.rarities.length - 1 && rand() < legacyShare(kind);
     const what = lucky ? DATA.legacy.type : cache.cls ? fits[Math.floor(rand() * fits.length)] : anyType(rand);
-    const it = make(g.nextItem++, what, rarity, dropLevel(g, rand), rand, freshStart(g, what, rand));
+    const it = make(g.nextItem++, what, rarity, dropLevel(g, rand), rand, freshStart(g, what, rand, rarity));
     take(g, it);
     return it;
   }
@@ -505,6 +508,7 @@ globalThis.Items = (() => {
       xp: num(raw.xp), hits: num(raw.hits), shots: num(raw.shots), casts: num(raw.casts), kills: num(raw.kills), wear: num(raw.wear), trees: [], quirks: [], stats: {} };
     it.born = Math.min(it.level, num(raw.born) || it.level);
     if (raw.practice) it.practice = true;
+    if (raw.classic && DATA.forms[it.type] && isEthereal(it)) it.classic = true;
     if (num(raw.tag, DATA.tags.length)) it.tag = num(raw.tag, DATA.tags.length);
     if (type(it).aura && num(raw.floors)) it.floors = num(raw.floors, DATA.coop.longest);
     // Artefacts used to have sharpness and sturdiness, so those points move to the stats that replaced them.
@@ -539,13 +543,13 @@ globalThis.Items = (() => {
   }
 
   // ---------- What the item gallery knows ----------
-  // Trees are written down as type:tree and ethereal powers as type!tree. Artefacts have one power each, whatever their trees.
+  // Trees are written down as type:tree and ethereal powers as type!tree. Artefacts have three powers, each known by its first starting tree (see forms.js).
   // A tree's number is one more than the most upgrades ever unlocked on it, and a save keeps that as type:tree.3.
-  const powerKey = (typeId, treeId) => `${typeId}!${DATA.powers[treeId] ? treeId : '*'}`;
+  const powerKey = (typeId, treeId, classic) => `${typeId}!${DATA.powers[treeId] && !classic ? DATA.powers[treeId].lead || treeId : '*'}`;
   function study(g) {
     for (const it of g.items) if (!it.practice) {
       for (const t of it.trees) { const key = `${it.type}:${t.id}`; g.seen[key] = Math.max(g.seen[key] || 0, t.done + 1); }
-      if (isEthereal(it)) g.seen[powerKey(it.type, it.trees[0].id)] = 1;
+      if (isEthereal(it)) g.seen[powerKey(it.type, it.trees[0].id, it.classic)] = 1;
     }
   }
   const listSeen = seen => Object.entries(seen).map(([k, n]) => n > 1 ? `${k}.${n - 1}` : k);
@@ -563,6 +567,6 @@ globalThis.Items = (() => {
     return it;
   }
 
-  return { legacyOdds, freshKits, kitName, nameKit, kitsWith, useKit, saveKits, readKits, bagSize, topLevel, tag, tagName, cleanTag, nameTag, purse, gain, prizes, bestPrize, light, shine, auraLuck, teamAid, auraStep, setElement, auraPower, auraPrize, payer, spent, nextTree, fillSlots, powerKey, study, readSeen, listSeen, addSeen, sample, stage, seeded, offers, choose, tale, setLevel, statsOf, signature, powerOf, sig, outgrown, clearOut, keep, mobLevel, isWeapon, isArmour, wearing, equipped, inUse, aid, shares, guards, protection, maxMana, maxStamina, heir, kin, raise, dropLevel, slotCount, openSlots, unequip, practice, lessons, levelLimit, fromOldArtefact, plain, isEthereal, quirk, roll, bestTier, STATS, score, type, label, wearLimit, worn, make, starter, find, held, bag, upgrades, bonus,
+  return { formOf, legacyOdds, freshKits, kitName, nameKit, kitsWith, useKit, saveKits, readKits, bagSize, topLevel, tag, tagName, cleanTag, nameTag, purse, gain, prizes, bestPrize, light, shine, auraLuck, teamAid, auraStep, setElement, auraPower, auraPrize, payer, spent, nextTree, fillSlots, powerKey, study, readSeen, listSeen, addSeen, sample, stage, seeded, offers, choose, tale, setLevel, statsOf, signature, powerOf, sig, outgrown, clearOut, keep, mobLevel, isWeapon, isArmour, wearing, equipped, inUse, aid, shares, guards, protection, maxMana, maxStamina, heir, kin, raise, dropLevel, slotCount, openSlots, unequip, practice, lessons, levelLimit, fromOldArtefact, plain, isEthereal, quirk, roll, bestTier, STATS, score, type, label, wearLimit, worn, make, starter, find, held, bag, upgrades, bonus,
     loot, take, equip, breakDown, buy, canReroll, reroll, openTree, repair, levelUp, ascend, reforge, openCache, bless, blessing, maxHealth, readItem, num };
 })();

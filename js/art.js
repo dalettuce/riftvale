@@ -731,7 +731,7 @@ globalThis.Art = (() => {
 
   // Weapon metal takes the colour of the item's rarity.
   function icon(it) {
-    const { type, rarity } = it, own = Items.isEthereal(it) && it.trees[0].id, key = `i${type}${rarity}${own}${own ? DATA.trees[own].element : ''}`;
+    const { type, rarity } = it, own = Items.isEthereal(it) && (it.classic ? DATA.types[type].trees[0] : it.trees[0].id), key = `i${type}${rarity}${own}${own ? DATA.trees[own].element : ''}`;
     if (cache[key]) return cache[key];
     const col = DATA.rarities[rarity].colour, big = canvas(24, 24);
     if (own && ETHEREAL[own]) return cache[key] = paint(big, (i, j) => NEW.HELD[own] ? ETHEREAL[own]((i - j) * 0.78 + 2.4, (i + j - 23) * 0.78) : ETHEREAL[own]((i - j) * 0.7071, (i + j - 23) * 0.7071), '');

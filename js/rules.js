@@ -546,6 +546,8 @@ globalThis.Rules = (() => {
   const reachable = e => e.hp > 0 && e.state !== 'emerge' && !e.air;
   const nearby = (g, r) => { const p = g.player; return g.enemies.filter(e => e.hp > 0 && e.state !== 'emerge' && dist(e, p) < r + e.r).sort((x, y) => dist(x, p) - dist(y, p)); };
 
+  // A switch on an ethereal artefact's power: see forms.js
+  const extra = (item, key) => !Items.worn(item) && Items.signature(item)?.[key];
   function cast(g, slot, aim) {
     const p = g.player, item = Items.find(g, g.slots[slot]);
     if (!item || Items.isWeapon(item) || p.dead > 0 || p.cool[item.id] > 0) return false;
@@ -647,7 +649,7 @@ globalThis.Rules = (() => {
     });
     if (id === 'cards') {
       const n = a.count + bonus(item, 'count');
-      for (let i = 0; i < n; i++) shoot(g, item, angle + (i - (n - 1) / 2) * 0.13, { kind: 'card', speed: 330, life: a.range / 330, power, pierce: 0, bounces: 0, back: false });
+      for (const turn of extra(item, 'behind') ? [0, Math.PI] : [0]) for (let i = 0; i < n; i++) shoot(g, item, angle + turn + (i - (n - 1) / 2) * 0.13, { kind: 'card', speed: 330, life: a.range / 330, power, pierce: extra(item, 'through') || 0, bounces: 0, back: false });
     }
     if (id === 'hourglass') { const off = near[0] && aim == null ? Math.min(90, dist(near[0], p)) : aim == null ? 0 : 70; stay('hour', { x: p.x + Math.cos(angle) * off, y: p.y + Math.sin(angle) * off, stop: !!own }); }
     if (id === 'smoke') stay('smoke', { might: 0.3 + bonus(item, 'ambush') });
@@ -657,7 +659,7 @@ globalThis.Rules = (() => {
       const n = own?.copies || 1;
       for (let i = 0; i < n; i++) { const w = angle + (n > 1 ? (i ? 1.2 : -1.2) : 0), x = p.x + Math.cos(w) * 18, y = p.y + Math.sin(w) * 18, free = !blocked(x, y, 5); stay('decoy', { ...fake(free ? x : p.x, free ? y : p.y), r: a.radius, hits: a.hits + bonus(item, 'hits'), power, face: p.face }); }
     }
-    if (id === 'chalice') for (const [m, q] of folk) { q.thirst = { t: time, power: a.thirst * (1 + bonus(item, 'castPower')) }; if (own) q.hp = Math.min(Items.maxHealth(m), q.hp + effectPower(item, own.gulp)); emit(m, 'heal', { x: q.x, y: q.y }); }
+    if (id === 'chalice') for (const [m, q] of folk) { q.thirst = { t: time, power: a.thirst * (1 + bonus(item, 'castPower')) * (m.player === p && extra(item, 'thirsty') || 1) }; if (own) q.hp = Math.min(Items.maxHealth(m), q.hp + effectPower(item, own.gulp)); emit(m, 'heal', { x: q.x, y: q.y }); }
     if (id === 'angelhymn') for (const [m, q] of folk) { q.hp = Math.min(Items.maxHealth(m), q.hp + effectPower(item, mend)); q.burning = q.poisoned = q.slow = 0; emit(m, 'heal', { x: q.x, y: q.y }); }
     if (id === 'angelfeather') {
       for (const m of team(g)) if (m.player.dead > 0 && m !== g) getUp(m, 0.5);
@@ -1019,7 +1021,7 @@ globalThis.Rules = (() => {
           if (near.length) for (let i = 0; i < f.count; i++) { const e = near[i % near.length], off = i < near.length ? 0 : 22; g.meteors.push({ x: e.x + (random(g) - 0.5) * off, y: e.y + (random(g) - 0.5) * off, t: 0.45 + i * 0.12, total: 0.45 + i * 0.12, r: f.radius, power: f.power, item, col: COLOURS[element], below: f.below }); }
           break; }
         case 'spirits': for (let i = 0; i < f.count && g.shots.filter(s => s.kind === 'spirit').length < 14; i++) g.shots.push({ x: spot.x, y: spot.y, angle: random(g) * 6.28, item, hit: new Set(), kind: 'spirit', col: COLOURS[element], speed: 170, life: 6, power: f.power, hits: f.hits, give: f.status && { status: f.status, time: f.time, power: f.dot }, pierce: 0, bounces: 0 }); break;
-        case 'turret': g.storms.push({ x: p.x, y: p.y, life: f.life, zap: 0.2, power: f.power, item, seed: true, look: f.flower ? 'flower' : 'ballista', col: COLOURS[element] });
+        case 'turret': g.storms.push({ x: p.x, y: p.y, life: f.life, zap: 0.2, power: f.power, item, seed: true, look: f.look || (f.flower ? 'flower' : 'ballista'), col: COLOURS[element] });
           if (g.storms.filter(o => o.seed).length > 4) g.storms.splice(g.storms.findIndex(o => o.seed), 1);
           break;
         case 'link': for (const e of g.enemies) if (e.hp > 0 && e.state !== 'emerge' && dist(e, foe) < 75) { e.linked = f.time; e.linkCol = COLOURS[element]; } break;
@@ -1718,6 +1720,8 @@ globalThis.Rules = (() => {
     if (s.kind === 'ball' || s.kind === 'aura') ballBoom(g, s, 1);
     if (s.kind === 'comet') explode(g, s.item, s, s.burst, s.r);
     const deal = s.kind === 'card' && !s.back && sig(s.item, 'cards');
+    // A card that stopped in an enemy comes out the other side first, so that it cuts through it on the way back.
+    if (deal && s.hit.size) { s.x += Math.cos(s.angle) * 16; s.y += Math.sin(s.angle) * 16; }
     if (deal) { s.back = true; s.life = 1.2; s.power *= deal.back; s.hit.clear(); s.pierce = 99; }
     // A boomerang turns round at the end of its throw, and can be thrown again once it's caught.
     if (s.kind === 'boomerang') { if (!s.back) { s.back = true; s.life = 1.6; s.hit.clear(); } else g.player.quiver[s.item.id] = Math.min(ammoMax(g, s.item), ammo(g, s.item) + 1); }
@@ -2532,7 +2536,7 @@ globalThis.Rules = (() => {
   const cleanName = text => [...String(text ?? '').normalize('NFC').replace(/[^\p{L}\p{M}\p{N} ._'-]/gu, '').replace(/ +/g, ' ').trimStart()].slice(0, 16).join('');
 
   const toSave = g => ({
-    version: 2, name: g.name || undefined, lastBoss: g.lastBoss, stars: g.stars, run: g.run || undefined, area: g.area, wave: g.wave, progress: { ...g.progress, [g.area]: { ...g.progress[g.area], wave: g.wave } }, found: [...g.found], seen: Items.listSeen(g.seen), tags: g.tags?.some(Boolean) ? g.tags : undefined, kits: Items.saveKits(g), custom: g.custom, beaten: g.beaten, blessings: { ...g.blessings }, leaves: g.leaves, kills: g.kills, looted: g.looted, dry: g.dry, held: g.held,
+    version: 2, forms: 1, name: g.name || undefined, lastBoss: g.lastBoss, stars: g.stars, run: g.run || undefined, area: g.area, wave: g.wave, progress: { ...g.progress, [g.area]: { ...g.progress[g.area], wave: g.wave } }, found: [...g.found], seen: Items.listSeen(g.seen), tags: g.tags?.some(Boolean) ? g.tags : undefined, kits: Items.saveKits(g), custom: g.custom, beaten: g.beaten, blessings: { ...g.blessings }, leaves: g.leaves, kills: g.kills, looted: g.looted, dry: g.dry, held: g.held,
     armour: Object.fromEntries(Object.entries(g.armour).filter(([, id]) => id).map(([part, id]) => [part, g.items.findIndex(i => i.id === id)])), look: g.look, calm: g.calm, met: g.met, pact: g.pact || undefined, boon: g.boon ? { id: g.boon.id, waves: g.boon.waves } : undefined, duel: g.duel || undefined, omen: g.omen || undefined, quiet: g.quiet || undefined, lastLeaf: g.lastLeaf || undefined, taught: g.taught || undefined,
     guest: g.guest ? { id: g.guest.id, seed: g.guest.seed } : undefined,
     slots: g.slots.map(id => g.items.findIndex(i => i.id === id)), items: g.items.map(({ id, ...it }) => it)
@@ -2578,7 +2582,7 @@ globalThis.Rules = (() => {
       return { ...more, armour: {}, items: [sword], slots: Array.from({ length: Items.slotCount(more) }, (_, i) => i ? null : 1), held: 0, leaves: n(raw.leaves), kills: n(raw.kills), looted: 0, dry: 0, nextItem: 2 };
     }
     if (raw.version !== 2 || !Array.isArray(raw.items) || !Array.isArray(raw.slots)) return null;
-    const items = raw.items.slice(0, Items.bagSize(more) + 11).map((it, i) => Items.readItem(it, i + 1));
+    const items = raw.items.slice(0, Items.bagSize(more) + 11).map((it, i) => Items.readItem(!raw.forms && it?.rarity === DATA.rarities.length - 1 ? { ...it, classic: true } : it, i + 1)); // Ethereal artefacts from before there were three of each stay as they were
     const size = Items.slotCount(more);
     const slots = Array.from({ length: size }, (_, i) => { const at = raw.slots[i]; return Number.isInteger(at) && items[at] && !Items.isArmour(items[at]) && raw.slots.indexOf(at) === i ? at + 1 : null; });
     const armour = {};

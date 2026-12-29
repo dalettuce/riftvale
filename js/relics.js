@@ -252,7 +252,7 @@ globalThis.Grow = (() => {
     starmap: { name: 'Every Last Star', text: 'Any star that lands throws out four splinters', ups: [{ trigger: 'onBoom', effect: { type: 'shards', power: 9, count: 4 }, condition: { once: true }, element: 'Mind' }] },
     hourglass: { name: 'Standstill', text: 'Monarchs and shots stop dead in it, and it follows you about', speed: 70 },
     smoke: { name: 'Nobody Here', text: 'The smoke follows you, and kills inside it add 1 s to it', speed: 95, more: 1 },
-    cards: { name: 'Come Back Here', text: 'The cards fly back to you at the end, hitting everything again', back: 0.7 },
+    cards: { name: 'Come Back Here', text: 'The cards fly back to you at the end, hitting everything again', back: 0.5 },
     decoy: { name: 'Two of a Kind', text: 'It leaves two copies, one on each side of you', copies: 2 },
     spring: { name: 'Never Runs Dry', text: 'It follows you, and washes away fire, poison and slowness', speed: 75 },
     chalice: { name: 'One for the Road', text: 'It also heals everyone in the team by 15 straight away', gulp: 15 }

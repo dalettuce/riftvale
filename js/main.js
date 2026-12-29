@@ -408,6 +408,8 @@
       box('#1b1524', s.x - 2, s.y - 8, 4, 15); box('#5f9149', s.x - 1, s.y - 8, 2, 14); box('#5f9149', s.x + 1, s.y - 1, 4, 2);
       for (let i = 0; i < 6; i++) { const a = i * Math.PI / 3 + t * 0.8, x = s.x + Math.cos(a) * 6, y = s.y - 13 + Math.sin(a) * 6; box('#1b1524', x - 3, y - 3, 6, 6); box(s.col, x - 2, y - 2, 4, 4); }
       box('#fff6c9', s.x - 3, s.y - 16, 6, 6); box('#ffb03f', s.x - 1, s.y - 14, 2, 2);
+    } else if (s.look === 'fire') {
+      for (let i = 0; i < 9; i++) { const k = calm ? 0.4 : (t * 1.6 + i * 0.37) % 1, w = 5 * (1 - k); box(['#fff0b0', '#ffd23f', '#ff8f3d', '#e8472a'][Math.floor(k * 4)], s.x + Math.sin(i * 2.4 + t * 3) * 4 * (1 - k * 0.6) - w / 2, s.y - 12 - k * 16, w, w); }
     } else {
       const foe = game.enemies.filter(e => e.hp > 0).sort((a, b) => Rules.dist(a, s) - Rules.dist(b, s))[0], a = foe ? Math.atan2(foe.y - s.y, foe.x - s.x) : 0, c = Math.cos(a), n = Math.sin(a);
       box('#1b1524', s.x - 6, s.y - 1, 12, 8); box('#8a5638', s.x - 5, s.y, 3, 6); box('#8a5638', s.x + 2, s.y, 3, 6);
@@ -1456,7 +1458,7 @@
   let sure = null, chosen = null, lastUi = '', lastHud = '';
   const picked = () => Items.find(game, chosen) || Items.held(game);
   const icons = {};
-  const iconUrl = it => icons[it.type + it.rarity + (Items.isEthereal(it) ? it.trees[0].id + DATA.trees[it.trees[0].id].element : '')] ||= (DATA.types[it.type].aura ? Art.setBadge(Art.icon(it), DATA.types[it.type].set) : Art.icon(it)).toDataURL();
+  const iconUrl = it => icons[it.type + it.rarity + (Items.isEthereal(it) ? (it.classic ? 'c' : '') + it.trees[0].id + DATA.trees[it.trees[0].id].element : '')] ||= (DATA.types[it.type].aura ? Art.setBadge(Art.icon(it), DATA.types[it.type].set) : Art.icon(it)).toDataURL();
   const elementUrl = el => icons[`el${el}`] ||= Art.symbol(el).toDataURL();
   const symbolUrl = id => elementUrl(DATA.trees[id].element);
   const thumbs = {};
@@ -1601,7 +1603,7 @@
     const k = Items.type(it), at = game.slots.indexOf(it.id), weapon = Items.isWeapon(it), wear = Items.isArmour(it), on = wear && game.armour[k.part] === it.id, rival = weapon ? Items.held(game) : wear ? Items.find(game, game.armour[k.part]) || it : game.slots.map(id => Items.find(game, id)).find(o => o && o !== it && o.type === it.type) || it, left = Math.max(0, Items.wearLimit(it) - it.wear);
     const most = Items.score(it) * DATA.statCap, own = Items.signature(it);
     // Artefacts show what a cast really costs, where a lower number is better.
-    const byTree = !k.aura && !!DATA.powers[it.trees[0].id], first = DATA.trees[it.trees[0].id].name;
+    const form = Items.powerOf(it), byTree = !k.aura && !!DATA.powers[it.trees[0].id] && !it.classic || !!DATA.forms[it.type] && !it.classic, start = form.trees || (DATA.forms[it.type] ? k.trees.slice(0, k.lead).filter(id => !DATA.powers[id]) : [it.trees[0].id]), first = start.map(id => DATA.trees[id].name).join(' or ');
     const real = { thrift: o => +Rules.castCost(o, game).toFixed(1), quickness: o => +Rules.castWait(game, o).toFixed(1) }, unit = { thrift: '', quickness: ' s' };
     const stats = Items.statsOf(it.type).map(s => {
       if (s === 'protection') return guardRow(it, rival);
@@ -1612,7 +1614,7 @@
     const up = DATA.levelCost(it.level), next = DATA.rarities[it.rarity + 1];
     return `<div id="card" style="--r:${tint(it)}"><img src="${iconUrl(it)}" alt=""><div><h2>${Items.label(it)}</h2><p>${k.only ? 'One of a kind. ' : Items.isEthereal(it) ? `${Items.plain(it)}. ` : ''}Gear score ${Items.score(it)}, level ${it.level}. ${it.xp} XP to spend.</p>${it.loan ? `<p class="loan"><b>Borrowed.</b> It goes back in ${it.loan} ${it.loan === 1 ? 'floor' : 'floors'}.</p>` : ''}<p class="tale">${Items.tale(it)}</p><p>${k.text}. ${weapon ? `After a swap: ${k.swap[0].toLowerCase() + k.swap.slice(1)}` : wear ? `${k.outfit ? `Part of the ${DATA.outfits[k.outfit].name} outfit. ` : ''}Armour has places of its own, so it never takes up a slot` : k.cls === 'artefact' ? 'Levelling it up makes it cheaper and quicker to cast' : `${Math.round(Rules.castCost(it, game))} mana, ready again in ${Rules.castWait(game, it).toFixed(1)} s`}.</p>${it.practice ? '<p>A practice item with your own tree. It is worth nothing when broken down.</p>' : ''}</div></div>
       ${labelHtml(it)}
-      ${own ? `<p id="signature"><b>${own.name}</b> ${own.text}. ${k.only ? 'There’s nothing else like it' : byTree ? `Only an ethereal that starts with ${first} can do this` : 'Only ethereals can do this'}.</p>` : it.practice ? '' : `<p class="soft">${byTree ? `As an ethereal that starts with ${first}` : 'As an ethereal'}: ${(q => q[0].toLowerCase() + q.slice(1))(Items.powerOf(it).text)}.</p>`}
+      ${own ? `<p id="signature"><b>${own.name}</b> ${own.text}. ${k.only ? 'There’s nothing else like it' : byTree ? `Only an ethereal that starts with ${first} can do this` : it.classic ? 'It’s from before artefacts had more than one ethereal, so it keeps this power whatever its trees' : 'Only ethereals can do this'}.</p>` : it.practice ? '' : `<p class="soft">${byTree ? `As an ethereal that starts with ${first}` : 'As an ethereal'}: ${(q => q[0].toLowerCase() + q.slice(1))(Items.powerOf(it).text)}.</p>`}
       ${k.aura ? auraHtml(it) : ''}${it.quirks.length ? `<ul id="quirks">${it.quirks.map(q => `<li><b>${DATA.quirks[q].name}</b> ${DATA.quirks[q].text}</li>`).join('')}</ul><p class="soft">This quirk works while ${wear ? 'you’re wearing it' : 'the item is in any slot'}.</p>` : ''}
       ${kitNote(it)}<ul id="stats">${stats}</ul>${wear ? `<p class="soft">Protection is how much of every blow this piece stops, and vitality adds health. ${on ? `Everything you’re wearing stops ${stops(Items.protection(game))} together` : `Everything you’re wearing stops ${stops(Items.protection(game))} now, and ${stops(wearingIt(it))} with this on`}.</p>` : ''}${it !== rival ? `<p class="soft">Differences are against ${weapon ? 'the weapon in your hand' : wear ? `what you’re wearing, ${Items.label(rival)}` : `your ${Items.label(rival)}`}.</p>` : ''}
       ${wear ? `<div class="acts"><button data-act="${on ? 'unequip' : 'equip'}" data-v="${k.part}">${on ? 'Take it off' : 'Wear it'}</button></div>` : `<div class="acts"><span>${at < 0 ? 'Equip in slot' : 'Move to slot'}</span>${game.slots.map((_, i) => at === i ? '' : `<button data-act="equip" data-v="${i}" aria-label="${at < 0 ? 'Equip in' : 'Move to'} slot ${i + 1}">${i + 1}</button>`).join('')}${at >= 0 ? `<button data-act="unequip" data-v="${at}">Put in bag</button>` : ''}</div>`}
@@ -2249,7 +2251,7 @@
   const GROUP = typeId => Object.keys(DATA.types).filter(t => DATA.types[t].cls === typeId);
   let leafed = 'sword', lastAlmanac = '';
   const owned = t => game.found.includes(t) || Object.keys(game.seen).some(k => k.startsWith(`${t}:`));
-  const powersOf = t => { if (DATA.types[t].aura) return ['*']; const own = DATA.types[t].trees.slice(0, DATA.types[t].lead).filter(id => DATA.powers[id]); return own.length ? own : ['*']; };
+  const powersOf = t => { if (DATA.types[t].aura) return ['*']; if (DATA.forms[t]) return ['*', ...DATA.forms[t]]; const own = DATA.types[t].trees.slice(0, DATA.types[t].lead).filter(id => DATA.powers[id]); return own.length ? own : ['*']; };
   const knownTrees = t => DATA.types[t].trees.filter(id => game.seen[`${t}:${id}`]), knownPowers = t => powersOf(t).filter(id => game.seen[`${t}!${id}`]);
   const plainIcon = t => iconUrl({ type: t, rarity: 0, trees: [] });
   const ethereal = (t, power) => Items.sample(0, t, 20, null, power);
