@@ -679,6 +679,13 @@ globalThis.Art = (() => {
     recharge: ['#ff8f3d', '..xxxxx..|.xx...xx.|xx.....xx|xx.......|xx....x..|xx...xxx.|.xx.xxxxx|..x...x..|......x..'],
     flare: ['#ffb03f', '....x....|...xxx...|...xwx...|....x....|.x.....x.|xxx...xxx|xwx...xwx|.x.....x.|.........'],
     lantern: ['#ffb03f', '...xxx...|....x....|..xxxxx..|.xxwwwxx.|.xwwwwwx.|.xwwwwwx.|.xxwwwxx.|..xxxxx..|...xxx...'],
+    // What the bosses carry
+    charm_cragheart: ['#c9bfae', '....x....|..xxxxx..|.xxwxxxx.|.xwxx.xx.|xxxx.xxxx|xxx.xxxxx|xxxx.xxxx|.xxxxxxx.|..xxxxx..'],
+    charm_dragonfire: ['#ff8f3d', '.....x...|....xx...|...xxx.x.|.x.xxxxx.|xxxxwxxxx|xxxwwxxxx|xxwwwwxxx|.xxwwwxx.|..xxxxx..'],
+    charm_titanbone: ['#f4ead2', '.xx...xx.|xxxx.xxxx|xxxxxxxxx|.xxxxxxx.|...xxx...|.xxxxxxx.|xxxxxxxxx|xxxx.xxxx|.xx...xx.'],
+    charm_riftglass: ['#c08cf5', '....x....|...xwx...|..xwwxx..|.xwwxxxx.|xwwxxxxxx|.xxxxxxx.|..xxxxx..|...xxx...|....x....'],
+    charm_heartsap: ['#a9e36b', '....x....|....x....|...xxx...|..xxxxx..|.xxwxxxx.|.xwwxxxx.|.xwxxxxx.|..xxxxx..|...xxx...'],
+    charm_stillhour: ['#7fdcff', 'xxxxxxxxx|.x.....x.|.xwwwwwx.|..xwwwx..|...xwx...|..x.w.x..|.x..w..x.|.x.www.x.|xxxxxxxxx'],
     star: ['#7ff0d0', '....x....|....x....|...xxx...|..xxwxx..|xxxwwwxxx|..xxwxx..|...xxx...|....x....|....x....'],
     leap: ['#b7e04a', '...xxx...|.xx...xx.|x.......x|x.......x|x.......x|x.....xxx|x......x.|.........|xxx......'],
     bubbles: ['#b7e04a', '..xxx....|.x...x...|x.w...x..|x.....x.x|.x...x.x.|..xxx.x.x|.......x.|.xx......|.xx......'],

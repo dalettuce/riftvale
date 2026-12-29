@@ -12,8 +12,9 @@ globalThis.DATA = {
   },
   // Artefacts roll these instead. Points in the first two bring the real mana cost and cooldown down.
   artefactStats: { thrift: 'Mana cost', quickness: 'Cooldown', durability: 'Casts before it needs repair', effectiveness: 'Damage and duration' },
-  // Points needed to halve a cost, and how much every level-up takes off both.
-  thrift: { half: 300, level: 0.03 },
+  // Points take off at most this share, half of it by "half" points, and every level-up a little more.
+  // With trees and armour on top, savings past "easy" count for less and less, and never reach "easy" plus "rest".
+  thrift: { most: 0.4, half: 150, level: 0.01, easy: 0.35, rest: 0.15 },
   statCap: 0.45,
 
   // Every item has three tree slots. Its rarity says how many are open, and leaves open the rest. What lands in them is up to luck.
@@ -39,7 +40,7 @@ globalThis.DATA = {
     reach: { name: 'Wide canopy', text: 'Leaves drift to you from 30% further away', max: 3, cost: n => 25 + 15 * n, each: 0.3, aid: 'magnet' },
     last: { name: 'Last leaf', text: 'A blow that would fell you leaves you standing instead, once every 8 waves', max: 1, cost: () => 250, each: 8 },
     // These two take a number instead of a row of pips. The bag can grow for ever.
-    bag: { name: 'Hollow trunk', text: '4 more spaces in your bag', max: Infinity, cost: n => 40 + 10 * n, each: 4 },
+    bag: { name: 'Hollow trunk', text: '4 more spaces in your bag', max: Infinity, cost: n => 20 + 4 * n, each: 4 },
     peak: { name: 'World’s crown', text: 'Items can reach 1 level higher', max: 155, cost: n => 60 + 5 * n, each: 1 }
   },
   // Colours for sorting your gear. Players can name them.
@@ -90,13 +91,18 @@ globalThis.DATA = {
   lava: { player: 6, mobs: 0.045 }, // Health a second, and share of a mob's health a second
 
   // Boss fights. Each has a hall of its own, and the boss is as strong as the gear you bring.
+  hall: { l: 96, r: 544, t: 64, b: 368 }, // Every hall is this big, wall to wall
   bosses: {
     odrun: { name: 'Odrun, Mountain Guardian', text: 'He holds up the roof of the world. Hurting him brings some of it down', needs: { area: 'deepspine', wave: 10 }, minLevel: 12, tier: 3, star: 'cragheart',
       // He turns up by himself between waves. The chance grows with every wave since he last came, and there's no turning him away.
       omen: { level: 10, quiet: 5, each: 0.1, most: 0.6, warning: 6 },
-      x: 320, y: 140, start: { x: 320, y: 270 }, hp: 1000, damage: 18, stone: 0.55, cracked: 1.6, rockHit: 0.05, hitsToStagger: 2, stagger: 3.4, rocks: 7,
+      x: 320, y: 116, start: { x: 320, y: 326 }, hp: 1000, damage: 18, stone: 0.55, cracked: 1.6, rockHit: 0.05, hitsToStagger: 2, stagger: 3.4, rocks: 7,
       lines: ['Not yet.', 'A little longer.', 'Long enough.'] }
   },
+  // The better your gear, the more health a boss brings and the harder it hits. Between phases it rouses itself, and nothing gets through for a moment.
+  bossMight: { hp: 1, more: 2.2, damage: 0.9, tough: 0.65, from: 0.45, rouse: 1.5, gates: [0.66, 0.33], burst: 0.05 },
+  // What a boss leaves behind, on top of its charm. The first time you beat one, the best piece is always ethereal.
+  bossLoot: { ethereal: 0.3, epic: 0.4, level: 3, leaves: 20 },
   // Lodestars, one from each boss. They work all the time.
   stars: { cragheart: { name: 'Cragheart', text: 'The first blow of every wave does nothing to you' } },
 

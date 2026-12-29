@@ -93,7 +93,7 @@ Object.assign(DATA, {
       trees: ['deepwinter', 'stormheart', 'catalyst', 'zephyr', 'nightshade', 'umbral'], quirks: ['quickened', 'resonant', 'otterblood'], ethereal: 'World’s Breath' },
     lens: { name: 'withering lens', cls: 'artefact', text: 'A beam that makes enemies take 25% more damage for 6 s, and stops golems catching', mana: 28, wait: 3, time: 6, range: 180,
       trees: ['catalyst', 'echo', 'wellspring', 'umbral', 'nightshade', 'sunfire'], quirks: ['quickened', 'brimming', 'kingbreaker'], ethereal: 'Void’s Eye' },
-    bell: { name: 'void bell', cls: 'artefact', text: 'Drags enemies into one spot, ready for a big swing', mana: 40, wait: 6, time: 1.5, power: 5, range: 115,
+    bell: { name: 'void bell', cls: 'artefact', text: 'Drags nearby enemies together, ready for a big swing. They brace against another ring for a few seconds', mana: 50, wait: 12, time: 1.5, power: 5, range: 78, pull: 70,
       trees: ['stormheart', 'echo', 'bulwark', 'umbral', 'quakeheart', 'zephyr'], quirks: ['quickened', 'resonant', 'brimming'], ethereal: 'Silent Toll' }
   },
 

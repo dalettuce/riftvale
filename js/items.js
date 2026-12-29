@@ -225,21 +225,24 @@ globalThis.Items = (() => {
   function dropFrom(g, foe, rarity, rand) {
     const k = DATA.mobs[foe.kind], types = Object.keys(k.gear), fresh = types.filter(t => !g.found.includes(t));
     const from = fresh.length && rand() < DATA.loot.fresh ? fresh : types, kind = sought(g, from, from.map(t => k.gear[t]), rand);
-    const it = make(g.nextItem++, kind, rarity, Math.min(topLevel(g), foe.boss ? 10 + Math.floor(foe.level * 0.9) : dropLevel(g, rand) + (foe.monarch ? 1 : 0)), rand);
+    const it = make(g.nextItem++, kind, rarity, Math.min(topLevel(g), foe.boss ? 10 + Math.floor(foe.level * 0.9) + DATA.bossLoot.level : dropLevel(g, rand) + (foe.monarch ? 1 : 0)), rand);
     if (k.hammerTree && it.type === 'hammer') it.trees = [{ id: k.hammerTree, done: 0 }, ...it.trees.filter(t => t.id !== k.hammerTree)].slice(0, it.trees.length);
     return it;
   }
 
   // The first few ordinary drops are fixed, so everyone gets a taste of each kind of item.
   const FIRST = [['hammer', 0], ['chest', 0], ['staff', 0], ['bow', 1]];
-  function loot(g, rand, foe) {
-    const it = found(g, rand, foe);
+  // The rest of what a boss leaves: one more that is always mythic, and one that is mythic or epic
+  const bossLoot = (g, rand, foe) => [3, rand() < DATA.bossLoot.epic ? 2 : 3].map(r => fitting(g, dropFrom(g, foe, r, rand), rand));
+  const loot = (g, rand, foe) => fitting(g, found(g, rand, foe), rand);
+  function fitting(g, it, rand) {
     // Everyone in co-op meets the same mobs, but nobody finds better things than they could at home.
     if (it && it.rarity > (g.homeTier ?? it.rarity)) return Object.assign(make(it.id, it.type, g.homeTier, it.level, rand), { trees: it.trees.slice(0, DATA.rarities[g.homeTier].trees) });
     return it;
   }
   function found(g, rand, foe) {
     const tier = DATA.tiers[foe.tier];
+    if (foe.boss) return dropFrom(g, foe, foe.first || rand() < DATA.bossLoot.ethereal ? 4 : 3, rand);
     if (foe.monarch) return dropFrom(g, foe, foe.tier, rand);
     if (g.looted < FIRST.length) return g.dry >= g.looted ? make(g.nextItem++, ...FIRST[g.looted], 10, rand) : null;
     if (rand() > tier.chance && g.dry < DATA.loot.pity) return null;
@@ -603,5 +606,5 @@ globalThis.Items = (() => {
   }
 
   return { huntable, hunt, edible, meals, eater, feed, knows, formOf, legacyOdds, freshKits, kitName, nameKit, kitsWith, useKit, saveKits, readKits, bagSize, topLevel, tag, tagName, cleanTag, nameTag, purse, gain, prizes, bestPrize, light, shine, auraLuck, teamAid, auraStep, setElement, auraPower, auraPrize, payer, spent, nextTree, fillSlots, powerKey, study, readSeen, listSeen, addSeen, sample, stage, seeded, offers, others, othersCost, choose, tale, setLevel, statsOf, signature, powerOf, sig, outgrown, clearOut, keep, mobLevel, isWeapon, isArmour, wearing, equipped, inUse, aid, shares, guards, protection, maxMana, maxStamina, heir, kin, raise, dropLevel, slotCount, openSlots, unequip, practice, lessons, levelLimit, fromOldArtefact, plain, isEthereal, quirk, roll, bestTier, STATS, score, type, label, wearLimit, worn, make, starter, find, held, bag, upgrades, bonus,
-    loot, take, equip, breakDown, buy, canReroll, reroll, openTree, repair, levelUp, ascend, reforge, openCache, bless, blessing, maxHealth, readItem, num };
+    loot, bossLoot, take, equip, breakDown, buy, canReroll, reroll, openTree, repair, levelUp, ascend, reforge, openCache, bless, blessing, maxHealth, readItem, num };
 })();

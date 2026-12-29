@@ -307,6 +307,7 @@
     boss: e => { shake = 9; banner(DATA.bosses[e.id].name, DATA.bosses[e.id].hint); note1.life = 4.5; },
     omen: e => { shake = 9; banner('The ground is shaking', `${DATA.bosses[e.id].name.split(/,? /)[0]} is coming, and there’s no way out of it`); note1.life = 5; },
     lastLeaf: e => { shake = 7; burst(e.x, e.y, ['#a9e36b', '#f7d86c', '#ffffff'], 40, 150); banner('Your last leaf holds', `It grows back in ${DATA.blessings.last.each} waves`); },
+    rouse: e => { shake = 12; SOUND.roar(); burst(e.x, e.y, ['#fff6c9', '#ffb03f', '#ff5c5c'], 50, 190); for (let i = 0; i < 4; i++) scene.mark('sound', e.x, e.y - 10, 50 + i * 30, 0.6, { t: -i * 0.07, col: '#ffe9a0' }); },
     roar: e => { shake = Math.max(shake, 9); for (let i = 0; i < 3; i++) scene.mark('sound', e.x, e.y - 14, 34 + i * 22, 0.5, { t: -i * 0.08, col: '#ffb03f' }); },
     feather: e => { rings.push({ x: e.x, y: e.y - 4, r: 24, t: 0, col: '#fff6c9' }); scene.toss(e.x, e.y - 18, 9, ['#ffffff', '#fff6c9', '#ffe27a'], { up: 30, float: true, speed: 26 }); },
     torn: e => scene.toss(e.x, e.y - 8, 7, ['#f4ead2', '#ffffff', '#d8c9a4'], { up: 50, float: true, speed: 40 }),
@@ -318,7 +319,8 @@
       const star = DATA.stars[DATA.bosses[e.id].star];
       shake = 12; burst(e.x, e.y, ['#f7d86c', '#fff6c9', '#8ba59a'], 80, 200);
       speech = { x: e.x, y: e.y + 62, text: DATA.bosses[e.id].lines[2], life: 4 };
-      if (e.first) { banner(`You have the ${star.name}`, star.text); note1.life = 6; } else banner(`${DATA.bosses[e.id].name} rests`, 'Leave by the light');
+      charm = { id: DATA.bosses[e.id].star, x: game.player.x + Math.max(-110, Math.min(110, e.x - game.player.x)), y: Math.max(e.y, game.player.y - 50), t: 0, first: e.first };
+      if (e.first) { banner(`Boss charm: ${star.name}`, `${star.text}. It works from now on. See it under Bag`); note1.life = 7; } else banner(`${DATA.bosses[e.id].name} rests`, 'You already have its charm. Leave by the light');
     },
     down: e => { shake = Math.max(shake, 6); burst(e.x, e.y, ['#e8476f', '#ffffff', '#1b1524'], 26, 120); if (e.who === game.seat) banner('You’re down', 'A friend can stand next to you to get you up'); else banner(`${nameOf(e.who)} is down`, 'Stand next to them to get them up'); },
     getUp: e => { for (const r of [18, 30]) rings.push({ x: e.x, y: e.y - 4, r, t: 0, col: '#a9e36b' }); burst(e.x, e.y, ['#a9e36b', '#ffffff'], 26, 100); },
@@ -421,9 +423,9 @@
   }
   const rooms = {}, roomOf = area => rooms[area] ||= Art.room(area), cam = { x: 0, y: 200 };
   const shade = document.createElement('canvas');
-  // Boss fights pull the camera back, so the whole hall fits.
+  // Boss fights pull the camera back, so you can see more of the hall.
   function frameView() {
-    const wide = game.arena ? 400 : 320;
+    const wide = game.arena ? 480 : 320;
     if (view.width !== wide || !shade.painted) {
       if (view.width !== wide) { view.width = W = wide; view.height = H = wide * 0.625; cam.x = game.player.x - W / 2; cam.y = game.player.y - H / 2; }
       paintShade();
@@ -889,11 +891,34 @@
     : e.kind === 'toad' && e.state === 'charge' ? Math.round(Math.sin(Math.max(0, 1 - e.t / DATA.mobs.toad.hop) * Math.PI) * 26)
     : e.kind === 'twin' ? 9 * e.size : e.kind === 'wickling' ? Math.round(Math.abs(Math.sin(e.walk / 7)) * 4) : !e.air ? 0
     : e.state === 'windup' && e.t < 0 ? Math.round(24 * Math.max(0, 1 + e.t / DATA.mobs.skywyrm.dive)) : 24 + Math.round(Math.sin(t * 4 + e.id) * 2);
+  // A boss leaves its charm hanging in the air, and it drifts over to you.
+  let charm = null;
+  function drawCharm(t, dt) {
+    if (!charm) return;
+    charm.t += running ? dt : 0;
+    const p = game.player, k = charm.first ? Math.max(0, Math.min(1, (charm.t - 2.6) / 0.9)) : 0, ease = k * k;
+    if (k >= 1) { burst(p.x, p.y - 12, [Art.badgeTint(`charm_${charm.id}`), '#ffffff'], 30, 90); charm = null; return; }
+    const x = charm.x + (p.x - charm.x) * ease, y = charm.y - 24 - Math.sin(Math.min(1, charm.t * 2) * 1.57) * 22 + (calm ? 0 : Math.sin(t * 3) * 3) + (p.y - 12 - charm.y + 46) * ease, img = Art.badge(`charm_${charm.id}`), s = 34 * (1 - ease * 0.6);
+    ctx.globalAlpha = charm.first ? 0.3 : 0.15; ctx.fillStyle = Art.badgeTint(`charm_${charm.id}`); for (const r of [30, 20]) { ctx.beginPath(); ctx.arc(x, y, r * s / 34, 0, 7); ctx.fill(); }
+    ctx.globalAlpha = charm.first ? 1 : 0.6; ctx.drawImage(img, Math.round(x - s / 2), Math.round(y - s / 2), Math.round(s), Math.round(s)); ctx.globalAlpha = 1;
+  }
+  // The six charms, whether you have them yet or not
+  function charmsHtml() {
+    return Object.entries(DATA.bosses).sort((a, b) => a[1].omen.level - b[1].omen.level).map(([id, b]) => {
+      const s = DATA.stars[b.star], own = game.stars[b.star], who = b.name.split(',')[0];
+      return `<li class="${own ? '' : 'none'}" style="--r:${Art.badgeTint(`charm_${b.star}`)}"><img src="${Art.badge(`charm_${b.star}`).toDataURL()}" alt=""><div><b>${s.name}</b><span>${s.text}</span><em>${own ? `Won from ${who}` : `Beat ${who} to win it`}</em></div></li>`;
+    }).join('');
+  }
   // Bosses who aren't always on the floor cast a shadow of where they'll come down.
   function drawBoss(e, t, look) {
+    if (e.rouse > 0 && !e.away) { ctx.fillStyle = '#ffe9a0'; ctx.strokeStyle = '#fff6c9'; ctx.lineWidth = 2; ctx.globalAlpha = 0.16; ctx.beginPath(); ctx.arc(e.x, e.y - 12, 62, 0, 7); ctx.fill(); ctx.globalAlpha = 0.8; ctx.stroke(); ctx.globalAlpha = 1; }
     if (e.kind !== 'odrun') { BOSS[e.kind](e, t, look); if (e.state === 'stunned' && !calm) dizzy(e, t); return; }
     const mood = e.state === 'stunned' ? 'hurt' : e.armed > 0 ? 'strike' : 'hold', img = Art.odrun(mood, e.phase, look);
     const shiver = e.state === 'windup' ? Math.round(Math.sin(t * 60) * 1.5) : e.state === 'stunned' ? 0 : Math.round(Math.sin(t * 1.6));
+    if (e.act === 'leap' && e.away) {
+      const up = Math.sin(Math.max(0, Math.min(1, e.t / 0.9)) * Math.PI) * 190, k = 1 - e.t / 0.9, x = e.x + (e.sx - e.x) * k, y = e.y + (e.sy - e.y) * k;
+      shadow(x, y + 34, 52 - up * 0.12); ctx.drawImage(img, Math.round(x - 66), Math.round(y - 74 - up)); return;
+    }
     shadow(e.x, e.y + 34, 52);
     ctx.drawImage(img, Math.round(e.x - 66 + (e.state === 'windup' ? shiver : 0)), Math.round(e.y - 74 + (e.state === 'windup' ? 0 : shiver)));
     if (e.state === 'windup') { ctx.strokeStyle = '#ff5c5c'; ctx.lineWidth = 2; ctx.globalAlpha = 0.8; ctx.beginPath(); ctx.arc(e.x, e.y, 20 + (1 - Math.max(0, e.t) / DATA.mobs.odrun.windup) * 26, 0, 7); ctx.stroke(); ctx.globalAlpha = 1; }
@@ -918,9 +943,16 @@
       if (e.away) {
         // Up, a circling shadow, and then down hard
         const gone = 1.9 - e.t, img = BossArt.pyraxis('strike', beat, look);
-        if (gone < 0.6) { shadow(320, 150, 60 - gone * 40); stamp(img, 320, 120 - gone * 420); }
+        if (e.act === 'raid') {
+          // Flying low along the strip it's about to burn
+          if (running) e.fly = e.passing === e.pass ? (e.fly ?? 9) + 0.016 : 0; e.passing = e.pass;
+          const x = e.way > 0 ? DATA.hall.l - 60 + e.fly * 620 : DATA.hall.r + 60 - e.fly * 620;
+          if (e.pass && e.fly > 0 && e.fly < 1) { shadow(x, e.sy + 20, 60); stamp(img, x, e.sy - 50); }
+          return;
+        }
+        if (gone < 0.6) { shadow(320, 126, 60 - gone * 40); stamp(img, 320, 96 - gone * 420); }
         else if (e.t < 0.32) { shadow(e.sx, e.sy + 20, 66); stamp(img, e.sx, e.sy - 14 - e.t * 760); }
-        else { const w = 44 + Math.sin(t * 9) * 3; ctx.globalAlpha = 0.4; ctx.fillStyle = '#1b1524'; const x = e.t < 0.75 ? e.sx : 320 + (e.sx - 320) * Math.min(1, (gone - 0.6) * 2), y = e.t < 0.75 ? e.sy : 150 + (e.sy - 150) * Math.min(1, (gone - 0.6) * 2); ctx.beginPath(); ctx.ellipse(x, y, w, 9, 0, 0, 7); ctx.fill(); ctx.beginPath(); ctx.ellipse(x, y, 12, 20, 0, 0, 7); ctx.fill(); ctx.globalAlpha = 1; }
+        else { const w = 44 + Math.sin(t * 9) * 3; ctx.globalAlpha = 0.4; ctx.fillStyle = '#1b1524'; const x = e.t < 0.75 ? e.sx : 320 + (e.sx - 320) * Math.min(1, (gone - 0.6) * 2), y = e.t < 0.75 ? e.sy : 126 + (e.sy - 126) * Math.min(1, (gone - 0.6) * 2); ctx.beginPath(); ctx.ellipse(x, y, w, 9, 0, 0, 7); ctx.fill(); ctx.beginPath(); ctx.ellipse(x, y, 12, 20, 0, 0, 7); ctx.fill(); ctx.globalAlpha = 1; }
         return;
       }
       const fire = e.state === 'charge' && e.breath != null, img = BossArt.pyraxis(e.state === 'stunned' ? 'hurt' : fire || e.act === 'breath' ? 'breath' : poseOf(e), beat, look);
@@ -928,11 +960,11 @@
       if (e.act === 'breath' && e.state === 'windup') {
         // Shows where the first flame will go, and lights up the throat
         for (const [r, col] of [[9, '#ff8f3d'], [6, '#ffe27a'], [3, '#ffffff']]) { ctx.fillStyle = col; ctx.beginPath(); ctx.arc(e.x, e.y + 2, r * (1.2 - e.t * 0.6), 0, 7); ctx.fill(); }
-        ctx.strokeStyle = '#ff5c5c'; ctx.globalAlpha = 0.6; ctx.lineWidth = 2; for (const side of [-0.65, 0.65]) { const w = e.aim + side; ctx.beginPath(); ctx.moveTo(e.x + Math.cos(w) * 20, e.y + 2 + Math.sin(w) * 20); ctx.lineTo(e.x + Math.cos(w) * 200, e.y + 2 + Math.sin(w) * 200); ctx.stroke(); } ctx.globalAlpha = 1;
+        ctx.strokeStyle = '#ff5c5c'; ctx.globalAlpha = 0.6; ctx.lineWidth = 2; for (const side of [-0.65, 0.65]) { const w = e.aim + side; ctx.beginPath(); ctx.moveTo(e.x + Math.cos(w) * 20, e.y + 2 + Math.sin(w) * 20); ctx.lineTo(e.x + Math.cos(w) * 290, e.y + 2 + Math.sin(w) * 290); ctx.stroke(); } ctx.globalAlpha = 1;
       }
-      if (fire) for (const [share, cols] of [[1, ['#c43a3a', '#e8543a', '#ff8f3d']], [0.62, ['#ff8f3d', '#ffb03f', '#ffe27a']], [0.28, ['#ffe27a', '#ffffff', '#ffffff']]]) for (let d = 6; d < 232 * (0.7 + share * 0.3); d += 6) {
+      if (fire) for (const [share, cols] of [[1, ['#c43a3a', '#e8543a', '#ff8f3d']], [0.62, ['#ff8f3d', '#ffb03f', '#ffe27a']], [0.28, ['#ffe27a', '#ffffff', '#ffffff']]]) for (let d = 6; d < 326 * (0.7 + share * 0.3); d += 6) {
         const tick = Math.floor(t * 24), n = Art.noise(Math.floor(d / 6), tick), w = (4 + d * 0.075) * share * (0.8 + n * 0.4), a = e.breath + (Art.noise(tick, Math.floor(d / 6)) - 0.5) * 0.16, x = e.x + Math.cos(a) * d, y = e.y + 2 + Math.sin(a) * d;
-        if (x < 180 || x > 460 || y > 300) break;
+        if (!Bosses.inside(x, y)) break;
         ctx.fillStyle = cols[d > 165 ? 0 : d > 80 ? 1 : 2]; ctx.beginPath(); ctx.arc(Math.round(x), Math.round(y), w, 0, 7); ctx.fill();
         if (n > 0.8 && share === 1) box('#ffb03f', x - Math.sin(a) * w * 1.3, y + Math.cos(a) * w * 1.3, 3, 3);
       }
@@ -941,14 +973,14 @@
       // Two feet at the far wall. One lifts before it stamps.
       const step = e.stomp || 0, foot = BossArt.foot();
       if (step && running) e.stomp = Math.max(0.01, step - 0.016);
-      for (const side of [-1, 1]) { const up = step > 0.02 && (step > 0.35 ? side < 0 : side > 0) ? Math.sin(Math.min(1, step / 0.7) * Math.PI) * 26 : 0; ctx.globalAlpha = 0.35; ctx.fillStyle = '#1b1524'; ctx.beginPath(); ctx.ellipse(320 + side * 62, 132, 50 - up * 0.5, 9, 0, 0, 7); ctx.fill(); ctx.globalAlpha = 1; stamp(foot, 320 + side * 62, 92 - up); }
+      for (const side of [-1, 1]) { const up = step > 0.02 && (step > 0.35 ? side < 0 : side > 0) ? Math.sin(Math.min(1, step / 0.7) * Math.PI) * 26 : 0; ctx.globalAlpha = 0.35; ctx.fillStyle = '#1b1524'; ctx.beginPath(); ctx.ellipse(320 + side * 62, 108, 50 - up * 0.5, 9, 0, 0, 7); ctx.fill(); ctx.globalAlpha = 1; stamp(foot, 320 + side * 62, 68 - up); }
       if (e.act === 'palm' && e.state === 'windup') {
         const k = Math.max(0, e.t / e.total), size = 1.25 - k * 0.5;
         ctx.globalAlpha = 0.45 - k * 0.25; ctx.fillStyle = '#1b1524'; ctx.beginPath(); ctx.ellipse(e.sx, e.sy, 46 * size, 34 * size, 0, 0, 7); ctx.fill(); for (let i = -1; i < 3; i++) { ctx.beginPath(); ctx.ellipse(e.sx - 8 + i * 17 * size, e.sy + 34 * size, 7 * size, 20 * size, 0, 0, 7); ctx.fill(); } ctx.globalAlpha = 1;
         if (e.t < 0.2) stamp(BossArt.hand('palm', e.phase, look), e.sx, e.sy - 6 - e.t * 1100);
       } else if (e.act === 'swat' && e.state === 'windup') {
         // Red across the whole hall, from the side the hand is coming from
-        const x = e.way > 0 ? 184 : 456, k = 1 - e.t / e.total; ctx.fillStyle = '#ff5c5c'; ctx.globalAlpha = 0.18; ctx.fillRect(176, e.sy - 28, 288, 56); ctx.globalAlpha = 0.32; ctx.fillRect(e.way > 0 ? 176 : 464 - 288 * k, e.sy - 28, 288 * k, 56); ctx.globalAlpha = 1;
+        const { l, r } = DATA.hall, wide = r - l, x = e.way > 0 ? l + 8 : r - 8, k = 1 - e.t / e.total; ctx.fillStyle = '#ff5c5c'; ctx.globalAlpha = 0.18; ctx.fillRect(l, e.sy - 28, wide, 56); ctx.globalAlpha = 0.32; ctx.fillRect(e.way > 0 ? l : r - wide * k, e.sy - 28, wide * k, 56); ctx.globalAlpha = 1;
         ctx.save(); ctx.translate(Math.round(x - e.way * (30 + k * 24)), Math.round(e.sy)); ctx.scale(e.way, 1); const img = BossArt.hand('swat', e.phase, look); ctx.drawImage(img, -img.width / 2, -img.height / 2 - 4); ctx.restore();
       } else if (!e.away) {
         if (e.down === 'swat' && e.state === 'rest' || e.state === 'charge') { shadow(e.x, e.y + 24, 60); ctx.save(); ctx.translate(Math.round(e.x), Math.round(e.y)); ctx.scale(e.way, 1); const img = BossArt.hand('swat', e.phase, look); ctx.drawImage(img, -img.width / 2, -img.height / 2 - 4); ctx.restore(); if (e.state === 'charge' && !calm) for (let i = 0; i < 6; i++) box('#ffffff', e.x - e.way * (50 + i * 14), e.y - 24 + Art.noise(i, Math.floor(t * 30)) * 48, 16, 2); }
@@ -1177,7 +1209,9 @@
   function draw(t, dt) {
     frameView();
     const p = game.player;
-    const tx = game.arena ? 320 - W / 2 : Math.max(0, Math.min(COLS * T - W, p.x - W / 2)), ty = game.arena ? 32 + Math.max(0, Math.min(44, p.y - 215 - (DATA.bosses[game.arena].late || 0))) : Math.max(0, Math.min(ROWS * T - H, p.y - H / 2));
+    // In a boss hall the view leans towards the boss, so both of you stay in sight.
+    const hall = DATA.hall, foe = game.arena && game.enemies.find(e => e.boss && !e.away), lean = (a, b) => foe ? a + Math.max(-115, Math.min(115, (b - a) * 0.5)) : a;
+    const tx = game.arena ? Math.max(hall.l - 32, Math.min(hall.r + 32 - W, lean(p.x, foe?.x) - W / 2)) : Math.max(0, Math.min(COLS * T - W, p.x - W / 2)), ty = game.arena ? Math.max(hall.t - 56, p.y + 74 - H, Math.min(hall.b + 32 - H, lean(p.y, foe?.y) - H * 0.55)) : Math.max(0, Math.min(ROWS * T - H, p.y - H / 2));
     cam.x += (tx - cam.x) * Math.min(1, dt * 7);
     cam.y += (ty - cam.y) * Math.min(1, dt * 7);
     shake = Math.max(0, shake - dt * 22);
@@ -1208,6 +1242,7 @@
       for (const [r, a] of [[22, 0.18], [15, 0.3], [8, 0.5]]) { ctx.globalAlpha = a; ctx.fillStyle = '#fff6c9'; ctx.beginPath(); ctx.ellipse(s.x, s.y, r + Math.sin(t * 3) * 1.5, r * 0.6, 0, 0, 7); ctx.fill(); }
       ctx.globalAlpha = 1;
     }
+    if (charm && !(game.arena && game.won)) charm = null;
     const goal = game.lesson && Lessons.spot(game);
     if (goal) for (const [size, a] of [[20, 0.2], [14, 0.32], [7, 0.55]]) { ctx.globalAlpha = a; ctx.fillStyle = '#fff6c9'; ctx.beginPath(); ctx.ellipse(goal.x, goal.y, size + (calm ? 0 : Math.sin(t * 4) * 1.5), size * 0.6, 0, 0, 7); ctx.fill(); ctx.globalAlpha = 1; }
     for (const w of game.waves) for (const [col, wide] of [[w.col || '#ff5c5c', 7], ['#ffd6a0', 2]]) { ctx.strokeStyle = col; ctx.lineWidth = wide; ctx.globalAlpha = 0.75; ctx.beginPath(); ctx.arc(w.x, w.y, w.r, 0, 7); ctx.stroke(); ctx.globalAlpha = 1; }
@@ -1401,6 +1436,7 @@
     }
 
     scene.over(running ? dt : 0);
+    drawCharm(t, dt);
     bits = bits.filter(b => (b.life -= dt) > 0);
     for (const b of bits) { b.x += b.vx * dt; b.y += b.vy * dt; b.vx *= 0.93; b.vy *= 0.93; box(b.col, b.x, b.y, b.life > 0.3 ? 2 : 1, b.life > 0.3 ? 2 : 1); }
     if (beam && (beam.life -= dt) > 0) for (const [col, w] of [['#b06be8', 14], ['#f0d6ff', 6]]) {
@@ -1498,7 +1534,7 @@
     const cards = Object.entries(DATA.bosses).sort((a, b) => a[1].omen.level - b[1].omen.level).map(([id, b]) => {
       const here = game.arena === id, coming = game.omen === id, due = Items.mobLevel(game) >= b.omen.level;
       const foot = here ? 'Fighting you now' : coming ? 'On the way' : due ? `Turns up between waves, at level ${Rules.bossLevel(game, id)} to suit your gear. There’s no turning it away` : `Comes looking for you once mobs reach level ${b.omen.level}`;
-      return `<div class="boss ${here || coming ? 'here' : due || game.stars[b.star] ? '' : 'shut'}"><img src="${bossUrl(id)}" alt=""><b>${b.name}</b><span>${b.text}. Holds the ${DATA.stars[b.star].name}: ${DATA.stars[b.star].text.toLowerCase()}.</span><em>${foot}</em></div>`;
+      return `<div class="boss ${here || coming ? 'here' : due || game.stars[b.star] ? '' : 'shut'}"><img src="${bossUrl(id)}" alt=""><b>${b.name}</b><span>${b.text}. ${game.stars[b.star] ? 'You have its charm' : 'Carries a charm'}, ${DATA.stars[b.star].name}: ${DATA.stars[b.star].text.toLowerCase()}.</span><em>${foot}</em></div>`;
     }).join('');
     return cards + Object.entries(DATA.areas).map(([id, a]) => {
       const open = Rules.isOpen(game, id), here = id === game.area && !game.arena, wave = id === game.area ? game.wave : game.progress[id].wave;
@@ -1829,6 +1865,7 @@
     const locked = DATA.slots.more[game.slots.length - DATA.slots.start], runSlot = DATA.run.slots[game.slots.length - DATA.slots.start];
     $('nextSlot').textContent = game.run?.coop === 'gear' ? '' : game.run ? (runSlot ? `Slot ${game.slots.length + 1} opens on floor ${runSlot}.` : '') : locked ? `Slot ${game.slots.length + 1} opens at wave ${locked.wave} in ${DATA.areas[locked.area].name}.` : '';
     $('purse').textContent = leavesText(Items.purse(game));
+    $('charms').innerHTML = charmsHtml(); $('charmCount').textContent = `${Object.keys(game.stars).length} of ${Object.keys(DATA.stars).length}. They always work`;
     drawShop(); drawTrial();
     $('visit').textContent = inCoop() ? 'Spend trial leaves' : 'Spend leaves at Yggdrasil';
     for (const id of ['areas', 'maker', 'treeBtn', 'reset', 'learnBtn']) if ($(id)) $(id).hidden = !!game.run;
