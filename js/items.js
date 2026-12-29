@@ -64,10 +64,11 @@ globalThis.Items = (() => {
     }
   }
 
-  function make(id, typeId, rarity, level, rand) {
+  function make(id, typeId, rarity, level, rand, first) {
     rarity = DATA.types[typeId].only ?? rarity; // Some things only come in one tier
     const it = { id, type: typeId, rarity, level, born: level, xp: 0, hits: 0, shots: 0, casts: 0, kills: 0, wear: 0, trees: [], quirks: [] };
     it.stats = rollStats(it.type, score(it), rand);
+    if (first) it.trees.push({ id: first, done: 0 });
     fillSlots(it, rand);
     addQuirks(it, rand);
     return it;
@@ -462,13 +463,19 @@ globalThis.Items = (() => {
     const top = DATA.rarities.length - 1, tiers = DATA.rarities.slice(1), all = tiers.reduce((n, r) => n + r.weight, 0);
     return legacyShare(kind) * (DATA.caches[kind].rarity === top ? 1 : bestTier(g) >= top ? DATA.rarities[top].weight / all : 0);
   }
+  // Caches start an item with a tree that none of your others of its kind start with, for as long as there are any left.
+  function freshStart(g, typeId, rand) {
+    const k = DATA.types[typeId], all = k.lead ? k.trees.slice(0, k.lead) : k.trees, free = all.filter(id => !g.items.some(it => it.type === typeId && it.trees[0]?.id === id)), from = free.length ? free : all;
+    return from[Math.floor(rand() * from.length)];
+  }
   function openCache(g, rand, kind = 'any') {
     const cache = DATA.caches[kind];
     if (!cache || !g.slots.includes(null) && bag(g).length >= bagSize(g)) return null;
     if (cache.xp) { const from = payer(g); if (!from || from.xp < cache.xp) return null; from.xp -= cache.xp; }
     else if (!pay(g, cache.cost)) return null;
     const fits = inCache(kind), rarity = cache.rarity ?? cacheRarity(g, rand), lucky = rarity === DATA.rarities.length - 1 && rand() < legacyShare(kind);
-    const it = make(g.nextItem++, lucky ? DATA.legacy.type : cache.cls ? fits[Math.floor(rand() * fits.length)] : anyType(rand), rarity, dropLevel(g, rand), rand);
+    const what = lucky ? DATA.legacy.type : cache.cls ? fits[Math.floor(rand() * fits.length)] : anyType(rand);
+    const it = make(g.nextItem++, what, rarity, dropLevel(g, rand), rand, freshStart(g, what, rand));
     take(g, it);
     return it;
   }
