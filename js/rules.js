@@ -296,10 +296,17 @@ globalThis.Rules = (() => {
     return from[g.nextId % from.length];
   }
 
+  // How much of their health the toughest mobs keep, from how close they are to the level of the best weapon you have out.
+  function fair(g, tier, level) {
+    const f = DATA.fair;
+    if (!f.most[tier] || g.run?.lift) return 1;
+    const best = Math.max(...team(g).flatMap(m => Items.equipped(m)).filter(Items.isWeapon).map(it => it.level));
+    return 1 - f.most[tier] * Math.min(1, Math.max(0, (level - best - f.from) / (f.full - f.from)));
+  }
   function spawn(g, { kind, tier, monarch }) {
     const rank = DATA.tiers[tier], k = DATA.mobs[kind], m = DATA.monarch, w = DATA.waves, a = random(g) * 6.28, rift = riftFor(g);
     const level = Math.max(1, Items.mobLevel(g) + Math.floor(random(g) * 3) - 1);
-    const hp = Math.round((monarch ? m.hp(k.hp) * rank.monarchHp : k.hp * rank.hp) * w.health(level) * lighter(g, level) * crowd(g, 0.5));
+    const hp = Math.round((monarch ? m.hp(k.hp) * rank.monarchHp : k.hp * rank.hp) * w.health(level) * lighter(g, level) * crowd(g, 0.5) * fair(g, tier, level));
     const e = {
       id: g.nextId++, kind, tier, level, monarch: !!monarch, trait: monarch ? pick(g, Object.keys(m.traits)) : null, name: monarch ? pick(g, m.names) : '',
       x: rift.x + Math.cos(a) * 12, y: rift.y + Math.sin(a) * 12, hp, maxHp: hp, r: Math.min(15, Math.round(k.radius * rank.size * (monarch ? 1.2 : 1))),
@@ -2552,7 +2559,7 @@ globalThis.Rules = (() => {
   const cleanName = text => [...String(text ?? '').normalize('NFC').replace(/[^\p{L}\p{M}\p{N} ._'-]/gu, '').replace(/ +/g, ' ').trimStart()].slice(0, 16).join('');
 
   const toSave = g => ({
-    version: 2, forms: 1, name: g.name || undefined, lastBoss: g.lastBoss, stars: g.stars, run: g.run || undefined, area: g.area, wave: g.wave, progress: { ...g.progress, [g.area]: { ...g.progress[g.area], wave: g.wave } }, found: [...g.found], seen: Items.listSeen(g.seen), tags: g.tags?.some(Boolean) ? g.tags : undefined, kits: Items.saveKits(g), custom: g.custom, beaten: g.beaten, blessings: { ...g.blessings }, leaves: g.leaves, kills: g.kills, looted: g.looted, dry: g.dry, held: g.held,
+    version: 2, forms: 1, name: g.name || undefined, lastBoss: g.lastBoss, hunt: g.hunt || undefined, stars: g.stars, run: g.run || undefined, area: g.area, wave: g.wave, progress: { ...g.progress, [g.area]: { ...g.progress[g.area], wave: g.wave } }, found: [...g.found], seen: Items.listSeen(g.seen), tags: g.tags?.some(Boolean) ? g.tags : undefined, kits: Items.saveKits(g), custom: g.custom, beaten: g.beaten, blessings: { ...g.blessings }, leaves: g.leaves, kills: g.kills, looted: g.looted, dry: g.dry, held: g.held,
     armour: Object.fromEntries(Object.entries(g.armour).filter(([, id]) => id).map(([part, id]) => [part, g.items.findIndex(i => i.id === id)])), look: g.look, calm: g.calm, met: g.met, pact: g.pact || undefined, boon: g.boon ? { id: g.boon.id, waves: g.boon.waves } : undefined, duel: g.duel || undefined, omen: g.omen || undefined, quiet: g.quiet || undefined, lastLeaf: g.lastLeaf || undefined, taught: g.taught || undefined,
     guest: g.guest ? { id: g.guest.id, seed: g.guest.seed } : undefined,
     slots: g.slots.map(id => g.items.findIndex(i => i.id === id)), items: g.items.map(({ id, ...it }) => it)
@@ -2589,7 +2596,7 @@ globalThis.Rules = (() => {
     const stars = Object.fromEntries(Object.keys(DATA.stars).filter(s => raw.stars && raw.stars[s]).map(s => [s, true]));
     const r = raw.run && typeof raw.run === 'object' ? raw.run : null;
     const run = r && { code: cleanCode(r.code), seed: n(r.seed, 4294967295), lives: Math.min(DATA.run.lives, n(r.lives)), time: Number.isFinite(r.time) ? Math.max(0, r.time) : 0, hp: n(r.hp, 2000), choose: !!r.choose, over: !!r.over || !n(r.lives), tampered: !!r.tampered };
-    const more = { name: typeof raw.name === 'string' ? cleanName(raw.name).trim() : '', stars, seen: Items.readSeen(raw.seen), tags: DATA.tags.map((_, i) => Items.cleanTag(Array.isArray(raw.tags) ? raw.tags[i] : '').trim()), look: readLook(raw.look), calm: n(raw.calm, 99), quiet: n(raw.quiet, 99), lastBoss: typeof raw.lastBoss === 'string' && Object.hasOwn(DATA.bosses, raw.lastBoss) ? raw.lastBoss : undefined, lastLeaf: n(raw.lastLeaf, 8), ...(!raw.run && typeof raw.omen === 'string' && Object.hasOwn(DATA.bosses, raw.omen) && { omen: raw.omen }), ...(raw.taught && { taught: true }), ...Events.read(raw, n), ...(run && { run }), beaten, area, wave: progress[area].wave, progress, custom: raw.run ? [] : unique, found,
+    const more = { name: typeof raw.name === 'string' ? cleanName(raw.name).trim() : '', hunt: Items.huntable(raw.hunt) ? raw.hunt : '', stars, seen: Items.readSeen(raw.seen), tags: DATA.tags.map((_, i) => Items.cleanTag(Array.isArray(raw.tags) ? raw.tags[i] : '').trim()), look: readLook(raw.look), calm: n(raw.calm, 99), quiet: n(raw.quiet, 99), lastBoss: typeof raw.lastBoss === 'string' && Object.hasOwn(DATA.bosses, raw.lastBoss) ? raw.lastBoss : undefined, lastLeaf: n(raw.lastLeaf, 8), ...(!raw.run && typeof raw.omen === 'string' && Object.hasOwn(DATA.bosses, raw.omen) && { omen: raw.omen }), ...(raw.taught && { taught: true }), ...Events.read(raw, n), ...(run && { run }), beaten, area, wave: progress[area].wave, progress, custom: raw.run ? [] : unique, found,
       blessings: Object.fromEntries(Object.entries(DATA.blessings).map(([k, v]) => [k, n(b[k], v.max)])) };
     if (run) { more.wave = Math.max(1, n(raw.wave, 999)); more.area = Items.stage(more.wave).area; }
     if (raw.version === 1) {

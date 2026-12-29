@@ -1598,6 +1598,14 @@
   });
   $('kits').addEventListener('focusout', e => { if (e.target.matches('input') && e.relatedTarget?.dataset.name !== '1') nameKit(e.target.value); });
   $('kits').addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.matches('input')) { e.preventDefault(); nameKit(e.target.value); } });
+  // Feeding takes a second click, because the other item is gone afterwards.
+  function feedHtml(it) {
+    const eater = Items.eater(game, it), meals = Items.meals(game, it), up = (o, food) => Math.min(Items.topLevel(game), food.level);
+    const ask = (key, text) => sure === key ? 'Really feed it? It’ll be gone' : text;
+    return (eater ? `<button data-act="give" data-v="${eater.id}">${ask(`${eater.id}<${it.id}`, `Feed it to your ${Items.isEthereal(eater) ? Items.label(eater) : Items.label(eater).toLowerCase()}, which goes from level ${eater.level} to ${up(eater, it)}`)}</button>` : '')
+      + meals.map(o => `<button data-act="eat" data-v="${o.id}">${ask(`${it.id}<${o.id}`, `Feed it your ${Items.isEthereal(o) ? `${Items.label(o)} (ethereal)` : Items.label(o).toLowerCase()} to reach level ${up(it, o)}`)}</button>`).join('')
+      + (Items.huntable(it.type) && !game.run ? `<button data-act="hunt" aria-pressed="${game.hunt === it.type}">${game.hunt === it.type ? 'Stop hunting for more' : 'Hunt for more of these'}</button>` : '');
+  }
   function cardHtml(it) {
     const grows = !it.loan && game.run?.coop !== 'gear'; // Upgrades wait until you're home, and borrowed gear goes back
     const k = Items.type(it), at = game.slots.indexOf(it.id), weapon = Items.isWeapon(it), wear = Items.isArmour(it), on = wear && game.armour[k.part] === it.id, rival = weapon ? Items.held(game) : wear ? Items.find(game, game.armour[k.part]) || it : game.slots.map(id => Items.find(game, id)).find(o => o && o !== it && o.type === it.type) || it, left = Math.max(0, Items.wearLimit(it) - it.wear);
@@ -1624,8 +1632,10 @@
         ${next && !it.practice ? `<button data-act="ascend" ${Items.purse(game) < DATA.leafCost.ascend[it.rarity] ? 'disabled' : ''}>Raise to ${next.name.toLowerCase()} for ${DATA.leafCost.ascend[it.rarity]} leaves</button>` : ''}
         <button data-act="reforge" ${Items.purse(game) < DATA.leafCost.reforge ? 'disabled' : ''}>Reroll stats for ${DATA.leafCost.reforge} leaves</button>
         <button data-act="repair" ${!it.wear || Items.purse(game) < DATA.leafCost.repair ? 'disabled' : ''}>Repair for ${DATA.leafCost.repair} leaves (${left ? `${left} hits left` : 'worn out'})</button>`}
+        ${grows && !it.loan ? feedHtml(it) : ''}
         ${it.loan ? '' : !Items.inUse(game, it.id) ? `<button data-act="keep" aria-pressed="${!!it.keep}">${it.keep ? 'Stop keeping it' : 'Keep it safe'}</button>${game.run?.coop === 'gear' ? '' : `<button data-act="scrap">${sure === it.id ? 'Really destroy it?' : it.practice ? 'Throw away' : `Break down for ${leavesText(DATA.rarities[it.rarity].scrap)}${Items.lessons(it) ? ` and ${Items.lessons(it)} XP for ${Items.heir(game, it) === Items.held(game) ? 'the weapon in hand' : 'what you’re wearing'}` : ''}`}</button>`}` : ''}
       </div>
+      ${grows && (Items.meals(game, it).length || Items.eater(game, it)) ? '<p class="soft">An item that’s fed keeps its trees, tier and quirks, and gets all of the other one’s XP.</p>' : ''}
       ${Items.worn(it) ? '<p class="warn">Worn out: its skill trees are off until you repair it.</p>' : ''}
       ${treesHtml(it)}`;
   }
@@ -1778,7 +1788,7 @@
       $('bar').innerHTML = game.slots.map((id, i) => { const o = Items.find(game, id); return `<button data-slot="${i}" class="${i === game.held ? 'on' : ''}${o && !Items.isWeapon(o) ? ' magic' : ''}" ${o ? `style="--r:${tint(o)}" aria-label="Slot ${i + 1}: ${Items.label(o)}, ${o.trees.map(t => DATA.trees[t.id].name).join(', ')}"` : `disabled aria-label="Slot ${i + 1}: empty"`}>${o ? `${Items.isWeapon(o) ? '' : '<i></i>'}<img src="${iconUrl(o)}" alt="">${symbols(o)}${o.loan ? `<q class="loanTag">${o.loan}</q>` : ''}` : ''}<small>${esc(Settings.first(`slot${i + 1}`))}</small></button>`; }).join('');
     }
     refreshBars();
-    const ui = JSON.stringify([game.items, game.slots, game.armour, game.look, game.event, game.held, Items.purse(game), game.blessings, game.boosts, game.restock, inCoop() && [fighting(), !!coop.end, coop.end?.times, !!coop.end?.got], chosen, sure, game.custom, game.area, game.arena, game.stars, game.tags, game.kits, naming, sorting, game.run && [game.run.lives, game.run.choose, game.run.over], game.wave, game.progress]);
+    const ui = JSON.stringify([game.items, game.slots, game.armour, game.look, game.event, game.held, Items.purse(game), game.blessings, game.boosts, game.restock, inCoop() && [fighting(), !!coop.end, coop.end?.times, !!coop.end?.got], chosen, sure, game.custom, game.hunt, game.area, game.arena, game.stars, game.tags, game.kits, naming, sorting, game.run && [game.run.lives, game.run.choose, game.run.over], game.wave, game.progress]);
     if (ui === lastUi) return;
     lastUi = ui;
     if (game.yard) { drawYard(); return; }
@@ -1790,7 +1800,7 @@
     $('slots').innerHTML = game.slots.map((id, i) => tile(Items.find(game, id), 'pick', id, Settings.has(`slot${i + 1}`) ? `<kbd>${esc(Settings.first(`slot${i + 1}`))}</kbd>` : '')).join('');
     $('worn').innerHTML = Object.entries(DATA.parts).map(([part, name]) => { const it = Items.find(game, game.armour[part]); return it ? tile(it, 'pick', it.id) : `<button class="tile" disabled aria-label="${name}: nothing worn">${name}</button>`; }).join('');
     $('guardNote').textContent = Items.wearing(game).length ? `Stops ${stops(Items.protection(game))}` : 'Mobs drop it';
-    $('bag').innerHTML = !shown ? '<p class="soft">Nothing here matches.</p>' : Array.from({ length: shown }, (_, i) => tile(bag[i], 'pick', bag[i]?.id, bag[i]?.keep ? '<s aria-label="Kept">★</s>' : '')).join('');
+    $('bag').innerHTML = !shown ? '<p class="soft">Nothing here matches.</p>' : Array.from({ length: shown }, (_, i) => tile(bag[i], 'pick', bag[i]?.id, bag[i]?.keep ? '<s aria-label="Kept">★</s>' : bag[i] && !(game.run?.coop === 'gear') && Items.eater(game, bag[i]) ? '<s class="food" aria-label="Can raise something you use">▲</s>' : '')).join('');
     $('clearOut').disabled = !old;
     $('clearOut').textContent = !old ? 'Nothing outgrown' : `Break down ${old} outgrown ${old === 1 ? 'item' : 'items'}…`;
     $('bagCount').textContent = `${all.length} of ${Items.bagSize(game)}`;
@@ -1937,6 +1947,7 @@
   });
   $('cache').addEventListener('close', () => { chest = null; refresh(); });
 
+  const feedTo = (id, food) => { const key = `${id}<${food}`; if (sure !== key) { sure = key; return false; } return Items.feed(game, id, food); };
   // Opening the bag stops the fight, so nobody gets hit while reading.
   $('gear').addEventListener('pointerdown', () => running && pause());
   $('gear').addEventListener('click', e => {
@@ -1945,7 +1956,7 @@
     if (running) pause();
     const v = b.dataset.v in DATA.parts ? b.dataset.v : +b.dataset.v;
     if (b.dataset.act === 'clear') { sure = null; spared.clear(); drawDoomed(); $('doomed').showModal(); return; }
-    if (b.dataset.act !== 'scrap') sure = null;
+    if (!['scrap', 'give', 'eat'].includes(b.dataset.act)) sure = null;
     const did = {
       pick: () => { chosen = v; return false; },
       equip: () => Items.equip(game, it.id, v),
@@ -1959,6 +1970,9 @@
       repair: () => Items.repair(game, it.id),
       level: () => Items.levelUp(game, it.id),
       ascend: () => Items.ascend(game, it.id, roll),
+      give: () => feedTo(v, it.id),
+      eat: () => feedTo(it.id, v),
+      hunt: () => Items.hunt(game, it.type),
       reforge: () => Items.reforge(game, it.id, roll),
       // Epic and better, or anything with upgrades, needs a second click
       scrap: () => {
@@ -1966,7 +1980,7 @@
         return Items.breakDown(game, it.id);
       }
     }[b.dataset.act]();
-    if (did) { chosen = Items.find(game, it.id) ? it.id : null; SOUND.buy(); writeStore(); }
+    if (did) { chosen = Items.find(game, it.id) ? it.id : b.dataset.act === 'give' ? v : null; if (b.dataset.act === 'give' || b.dataset.act === 'eat') sure = null; SOUND.buy(); writeStore(); }
     refresh();
   });
   $('sorting').addEventListener('change', e => { sorting[e.target.dataset.sort] = e.target.value; e.target.blur(); refresh(); $('sorting').querySelector(`[data-sort="${e.target.dataset.sort}"]`)?.focus({ preventScroll: true }); });
@@ -2283,12 +2297,13 @@
   function pageHtml(t) {
     const k = DATA.types[t], name = cap(k.name), drops = Object.entries(DATA.mobs).filter(([, m]) => m.gear[t]).map(([id, m]) => [COMMON.includes(id) && !met(id, 0) ? 'something you haven’t met' : m.name, m.gear[t] / Object.values(m.gear).reduce((a, b) => a + b)]).sort((a, b) => b[1] - a[1]).slice(0, 3);
     const from = [...new Set(drops.map(d => d[0]))].sort((a, b) => /^some/.test(a) - /^some/.test(b)), where = k.only ? '<p><b>Only comes out of caches</b> from the leaf shop, always as an ethereal, and twice as often as any other ethereal. Nothing drops it.</p>' : k.aura ? '<p><b>Won</b> by finishing a dungeon with friends, where you choose one of five rewards.</p>' : `<p><b>Dropped most by</b> ${from.length > 1 ? `${from.slice(0, -1).join(', ')} and ${from.at(-1)}` : from[0]}. Leaf caches can hold one too.</p>`;
-    if (!owned(t)) return `<div class="mobTop"><img src="${plainIcon(t)}" alt="" class="unmet"><div><h3>Not found yet</h3><p class="soft">Find one to fill in this page.</p></div></div>${where}`;
+    const chase = Items.huntable(t) && !game.run ? `<div class="acts"><button data-hunt="${t}" aria-pressed="${game.hunt === t}">${game.hunt === t ? 'Stop hunting this' : 'Hunt this'}</button><span>${game.hunt === t ? 'It turns up twice as often from mobs that carry it, and from caches.' : `Makes it turn up twice as often, from mobs that carry it and from caches.${game.hunt ? ' You can only hunt one thing at a time.' : ''}`}</span></div>` : '';
+    if (!owned(t)) return `<div class="mobTop"><img src="${plainIcon(t)}" alt="" class="unmet"><div><h3>Not found yet</h3><p class="soft">Find one to fill in this page.</p></div></div>${where}${chase}`;
     const level = Items.held(away || game).level, trees = knownTrees(t), powers = knownPowers(t), all = powersOf(t);
     return `<div class="mobTop"><img src="${plainIcon(t)}" alt=""><div><h3>${name}</h3><p class="soft">${DATA.tales.items[t]}</p></div></div>
       <p>${k.text}.</p>${k.swap ? `<p><b>After a swap</b> ${k.swap}.</p>` : ''}
       <dl>${factsOf(t).map(([a, b]) => `<div><dt>${a}</dt><dd>${b}</dd></div>`).join('')}</dl>${outfitOf(t)}
-      <div class="acts"><button data-try="${t}">Try it in the training yard</button></div>
+      <div class="acts"><button data-try="${t}">Try it in the training yard</button></div>${chase}
       <h4>Tiers at level ${level}</h4><table><thead><tr><th>Tier</th><th>Gear score</th><th>Open tree slots</th><th>Quirks</th></tr></thead><tbody>${DATA.rarities.map((r, i) => k.only && i !== k.only ? '' : `<tr><td style="color:${r.colour}">${r.name}</td><td>${Items.score({ level, rarity: i })}</td><td>${r.trees}</td><td>${r.quirks || 'None'}${i === 4 ? ', plus a power' : ''}</td></tr>`).join('')}</tbody></table>
       <p><b>Possible quirks</b> ${k.quirks.map(q => `${DATA.quirks[q].name} (${DATA.quirks[q].text.toLowerCase()})`).join(', ')}.</p>${where}${k.aura ? `<h4>${DATA.aura.branches[t].about} branch</h4><div class="aura ${k.set}"><p>${DATA.sets[k.set].text}. Each step opens when you use that many ${DATA.sets[k.set].name} items at once.</p><ul>${stepsHtml(DATA.aura.branches[t], Items.inUse(game, game.items.find(o => o.type === t && Items.inUse(game, o.id))?.id) ? Items.auraStep(game, k.set) : 0, at => at)}</ul></div>` : ''}
       <h4>Ethereal powers <small>${powers.length} of ${all.length} found</small></h4>
@@ -2305,19 +2320,19 @@
   const unfolded = new Set(); // Trees left open while reading
   function drawAlmanac() {
     if (game.yard) return;
-    const now = JSON.stringify([game.found, game.seen, leafed, Items.held(game).level, game.custom.length, game.kills]);
+    const now = JSON.stringify([game.found, game.seen, leafed, Items.held(game).level, game.custom.length, game.kills, game.hunt]);
     if (now === lastAlmanac) return;
     lastAlmanac = now;
     const focus = document.activeElement?.closest('#shelves') && document.activeElement.dataset.type;
     const shelf = types => `<div>${types.map(t => {
       const own = owned(t), n = knownTrees(t).length + knownPowers(t).length, most = DATA.types[t].trees.length + powersOf(t).length;
-      return `<button data-type="${t}" class="${leafed === t ? 'on' : ''}" aria-pressed="${leafed === t}" aria-label="${own ? `${cap(DATA.types[t].name)}, ${n} of ${most} secrets found` : 'Not found yet'}"><img src="${plainIcon(t)}" alt="" class="${own ? '' : 'unmet'}">${own ? `<small>${n === most ? '★' : `${n}/${most}`}</small>` : ''}</button>`;
+      return `<button data-type="${t}" class="${leafed === t ? 'on' : ''} ${game.hunt === t ? 'hunted' : ''}" aria-pressed="${leafed === t}" aria-label="${game.hunt === t ? 'Hunting. ' : ''}${own ? `${cap(DATA.types[t].name)}, ${n} of ${most} secrets found` : 'Not found yet'}"><img src="${plainIcon(t)}" alt="" class="${own ? '' : 'unmet'}">${own ? `<small>${n === most ? '★' : `${n}/${most}`}</small>` : ''}</button>`;
     }).join('')}</div>`;
     // Armour stands outfit by outfit, then set by set.
     const racks = [...Object.values(DATA.outfits).map(o => [o.name, o.pieces]), ...Object.entries(DATA.sets).map(([id, set]) => [`${set.name} set`, GROUP('armour').filter(t => DATA.types[t].set === id)])];
     $('shelves').innerHTML = SHELVES.map(([name, cls]) => `<h3>${name}</h3>${cls === 'armour' ? racks.map(([rack, pieces]) => `<h4>${rack}</h4>${shelf(pieces)}`).join('') : shelf(GROUP(cls))}`).join('');
     const types = Object.keys(DATA.types);
-    $('itemCount').textContent = `${types.filter(owned).length} of ${types.length} kinds found, with ${types.reduce((n, t) => n + knownPowers(t).length, 0)} of ${types.reduce((n, t) => n + powersOf(t).length, 0)} ethereal powers`;
+    $('itemCount').textContent = `${types.filter(owned).length} of ${types.length} kinds found, with ${types.reduce((n, t) => n + knownPowers(t).length, 0)} of ${types.reduce((n, t) => n + powersOf(t).length, 0)} ethereal powers${game.hunt ? `. Hunting: ${owned(game.hunt) ? DATA.types[game.hunt].name : 'something new'}` : ''}`;
     $('itemPage').innerHTML = pageHtml(leafed);
     if (focus) $('shelves').querySelector(`[data-type="${focus}"]`)?.focus({ preventScroll: true });
   }
@@ -2329,7 +2344,8 @@
     if (innerWidth <= 800) $('itemPage').scrollIntoView({ behavior: calm ? 'auto' : 'smooth', block: 'start' });
   });
   $('itemPage').addEventListener('toggle', e => { const id = leafed + e.target.dataset.tree; if (e.target.open) unfolded.add(id); else unfolded.delete(id); }, true);
-  $('itemPage').addEventListener('click', e => { const b = e.target.closest('[data-try]'); if (b) enterYard({ type: b.dataset.try, tree: b.dataset.tree, power: b.dataset.power }); });
+  $('itemPage').addEventListener('click', e => { const h = e.target.closest('[data-hunt]'); if (h && Items.hunt(game, h.dataset.hunt)) { SOUND.buy(); writeStore(); lastUi = ''; refresh(); drawAlmanac(); $('itemPage').querySelector('[data-hunt]')?.focus({ preventScroll: true }); }
+    const b = e.target.closest('[data-try]'); if (b) enterYard({ type: b.dataset.try, tree: b.dataset.tree, power: b.dataset.power }); });
   function openAlmanac() {
     if (running) pause();
     drawAlmanac();

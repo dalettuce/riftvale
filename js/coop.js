@@ -113,8 +113,8 @@ globalThis.CoopRoom = ({ $, now, use, banner, start, stop, mainSave, bankInto, m
     enter(team[0]);
   }
   // Things other players do in their bags, carried out here. Only these, and only on their own gear.
-  const ACTS = new Set(['useKit', 'equip', 'unequip', 'swap', 'keep', 'choose', 'buy', 'reroll', 'openTree', 'repair', 'levelUp', 'ascend', 'reforge', 'breakDown', 'gift', 'borrow', 'restock', 'browse']);
-  const AT_HOME = new Set(['buy', 'reroll', 'openTree', 'repair', 'levelUp', 'ascend', 'reforge', 'breakDown', 'clearOut', 'bless', 'openCache']);
+  const ACTS = new Set(['useKit', 'equip', 'unequip', 'swap', 'keep', 'choose', 'buy', 'reroll', 'openTree', 'repair', 'levelUp', 'feed', 'hunt', 'ascend', 'reforge', 'breakDown', 'gift', 'borrow', 'restock', 'browse']);
+  const AT_HOME = new Set(['buy', 'reroll', 'openTree', 'repair', 'levelUp', 'feed', 'ascend', 'reforge', 'breakDown', 'clearOut', 'bless', 'openCache']);
   function obey(seat, { name, args }) {
     const g = room.team.find(m => m.seat === seat);
     if (!g || !ACTS.has(name) || !Array.isArray(args) || args.length > 4 || !args.every(a => a === null || Number.isFinite(a) || typeof a === 'string' && a.length < 24)) return;

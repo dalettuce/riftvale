@@ -204,11 +204,20 @@ globalThis.Items = (() => {
   const ARMOUR_SHARE = 6 / ORDINARY.filter(t => DATA.types[t].cls === 'armour').length;
   const anyType = (rand, from = ORDINARY) => from[roll(from.map(t => DATA.types[t].cls === 'armour' ? ARMOUR_SHARE : 1), rand)];
 
+  // Picks a type by weight. Whatever you're hunting is exactly twice as likely as usual.
+  const huntable = t => typeof t === 'string' && ORDINARY.includes(t);
+  function sought(g, from, weights, rand) {
+    const at = from.indexOf(g.hunt), p = at < 0 ? 0 : weights[at] / weights.reduce((a, b) => a + b, 0);
+    return p > 0 && p < 1 && rand() < p / (1 - p) ? g.hunt : from[roll(weights, rand)];
+  }
+  // Hunting the same thing again calls it off.
+  function hunt(g, t) { if (!huntable(t)) return false; g.hunt = g.hunt === t ? '' : t; return true; }
+
   // Rolls the item a mob drops. Species favour certain types, though half the time a type you've never owned comes first.
   // Monarchs always drop their own tier.
   function dropFrom(g, foe, rarity, rand) {
     const k = DATA.mobs[foe.kind], types = Object.keys(k.gear), fresh = types.filter(t => !g.found.includes(t));
-    const kind = fresh.length && rand() < DATA.loot.fresh ? fresh[roll(fresh.map(t => k.gear[t]), rand)] : types[roll(Object.values(k.gear), rand)];
+    const from = fresh.length && rand() < DATA.loot.fresh ? fresh : types, kind = sought(g, from, from.map(t => k.gear[t]), rand);
     const it = make(g.nextItem++, kind, rarity, Math.min(topLevel(g), foe.boss ? 10 + Math.floor(foe.level * 0.9) : dropLevel(g, rand) + (foe.monarch ? 1 : 0)), rand);
     if (k.hammerTree && it.type === 'hammer') it.trees = [{ id: k.hammerTree, done: 0 }, ...it.trees.filter(t => t.id !== k.hammerTree)].slice(0, it.trees.length);
     return it;
@@ -338,11 +347,11 @@ globalThis.Items = (() => {
 
   // Items are only compared with others that could take their place.
   const kin = it => type(it).part || type(it).cls;
-  // Everything in the bag that is weaker than all the equipped items of its kind, and that nobody has put any work into.
+  // Everything in the bag that is weaker than all the equipped items of its kind, that nobody has put any work into and that nothing you use could be fed.
   function outgrown(g) {
     const low = {};
     for (const it of equipped(g)) low[kin(it)] = Math.min(low[kin(it)] ?? Infinity, score(it));
-    return bag(g).filter(it => !it.keep && !it.tag && !kitsWith(g, it.id).length && !it.practice && !it.loan && score(it) < (low[kin(it)] ?? 0) && !it.trees.some(t => t.done));
+    return bag(g).filter(it => !it.keep && !it.tag && !kitsWith(g, it.id).length && !it.practice && !it.loan && score(it) < (low[kin(it)] ?? 0) && !it.trees.some(t => t.done) && !eater(g, it, false));
   }
   // Breaks down everything outgrown. Anything spared is kept safe from now on.
   function clearOut(g, spared = []) {
@@ -412,6 +421,25 @@ globalThis.Items = (() => {
     return true;
   }
 
+  // Feeding an item another of its kind that's a higher level brings it up to that level. It keeps its trees, tier and quirks,
+  // and gets all of the other one's experience. How far it had been levelled past its drop stays the same, so newer drops still have more room.
+  const FEEDS = 6;
+  const knows = it => it.xp + it.trees.reduce((n, t) => n + spent(t), 0);
+  const edible = (g, it, food) => !!it && !!food && it !== food && it.type === food.type && Math.min(topLevel(g), food.level) > it.level && !it.practice && !it.loan && !food.practice && !food.loan && !food.keep && !inUse(g, food.id) && !kitsWith(g, food.id).length;
+  const meals = (g, it) => g.items.filter(o => edible(g, it, o)).sort((a, b) => b.level - a.level || a.rarity - b.rarity).slice(0, FEEDS);
+  // The item you use that would gain from this one: the one in your hands or on your back, or in another loadout, or that you're keeping
+  const eater = (g, food, kept = true) => g.items.filter(o => (inUse(g, o.id) || kitsWith(g, o.id).length || kept && o.keep) && edible(g, o, food)).sort((a, b) => inUse(g, b.id) - inUse(g, a.id) || score(b) - score(a))[0] || null;
+  function feed(g, id, foodId) {
+    const it = find(g, id), food = find(g, foodId);
+    if (!edible(g, it, food)) return false;
+    const grown = Math.min(DATA.growth, it.level - it.born);
+    it.level = Math.min(topLevel(g), food.level); it.born = it.level - grown;
+    resize(it);
+    it.xp += knows(food);
+    g.items = g.items.filter(o => o !== food);
+    return true;
+  }
+
   function setLevel(it, level) { it.level = it.born = level; resize(it); }
 
   // Raises rarity. The item keeps its level, trees and upgrades.
@@ -477,7 +505,7 @@ globalThis.Items = (() => {
     if (cache.xp) { const from = payer(g); if (!from || from.xp < cache.xp) return null; from.xp -= cache.xp; }
     else if (!pay(g, cache.cost)) return null;
     const fits = inCache(kind), rarity = cache.rarity ?? cacheRarity(g, rand), lucky = rarity === DATA.rarities.length - 1 && rand() < legacyShare(kind);
-    const what = lucky ? DATA.legacy.type : cache.cls ? fits[Math.floor(rand() * fits.length)] : anyType(rand);
+    const what = lucky ? DATA.legacy.type : sought(g, fits, fits.map(t => cache.cls ? 1 : share(t)), rand);
     const it = make(g.nextItem++, what, rarity, dropLevel(g, rand), rand, freshStart(g, what, rand, rarity));
     take(g, it);
     return it;
@@ -567,6 +595,6 @@ globalThis.Items = (() => {
     return it;
   }
 
-  return { formOf, legacyOdds, freshKits, kitName, nameKit, kitsWith, useKit, saveKits, readKits, bagSize, topLevel, tag, tagName, cleanTag, nameTag, purse, gain, prizes, bestPrize, light, shine, auraLuck, teamAid, auraStep, setElement, auraPower, auraPrize, payer, spent, nextTree, fillSlots, powerKey, study, readSeen, listSeen, addSeen, sample, stage, seeded, offers, choose, tale, setLevel, statsOf, signature, powerOf, sig, outgrown, clearOut, keep, mobLevel, isWeapon, isArmour, wearing, equipped, inUse, aid, shares, guards, protection, maxMana, maxStamina, heir, kin, raise, dropLevel, slotCount, openSlots, unequip, practice, lessons, levelLimit, fromOldArtefact, plain, isEthereal, quirk, roll, bestTier, STATS, score, type, label, wearLimit, worn, make, starter, find, held, bag, upgrades, bonus,
+  return { huntable, hunt, edible, meals, eater, feed, knows, formOf, legacyOdds, freshKits, kitName, nameKit, kitsWith, useKit, saveKits, readKits, bagSize, topLevel, tag, tagName, cleanTag, nameTag, purse, gain, prizes, bestPrize, light, shine, auraLuck, teamAid, auraStep, setElement, auraPower, auraPrize, payer, spent, nextTree, fillSlots, powerKey, study, readSeen, listSeen, addSeen, sample, stage, seeded, offers, choose, tale, setLevel, statsOf, signature, powerOf, sig, outgrown, clearOut, keep, mobLevel, isWeapon, isArmour, wearing, equipped, inUse, aid, shares, guards, protection, maxMana, maxStamina, heir, kin, raise, dropLevel, slotCount, openSlots, unequip, practice, lessons, levelLimit, fromOldArtefact, plain, isEthereal, quirk, roll, bestTier, STATS, score, type, label, wearLimit, worn, make, starter, find, held, bag, upgrades, bonus,
     loot, take, equip, breakDown, buy, canReroll, reroll, openTree, repair, levelUp, ascend, reforge, openCache, bless, blessing, maxHealth, readItem, num };
 })();

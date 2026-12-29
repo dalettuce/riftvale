@@ -54,6 +54,8 @@ globalThis.DATA = {
     veteran: { name: 'Veteran crate', text: 'Rare or better, bought with spare XP', xp: 3000 },
     ethereal: { name: 'Ethereal crate', text: 'Always an ethereal', xp: 50000, rarity: 4 }
   },
+  // Mobs of the two best tiers lose some health when they're level with your best weapon, so a fair fight doesn't drag on.
+  fair: { most: [0, 0, 0, 0.25, 0.35], from: -7, full: 0 },
   loot: { pity: 7, bag: 80, fresh: 0.5 },
   // Slots open as the player explores, up to 7.
   slots: { start: 3, more: [{ area: 'deepspine', wave: 5 }, { area: 'deepspine', wave: 8 }, { area: 'stillwinter', wave: 8 }, { area: 'choir', wave: 8 }] },
