@@ -391,8 +391,28 @@ globalThis.Art = (() => {
     if (v >= 2.4 && v < 3.6 && Math.abs(u + 1.5) < 7) return col;
     return (oval(u, v, -5.5, 5.4, 2, 2.2) || oval(u, v, 2.5, 5.4, 2, 2.2) || oval(u, v, -9, 2.6, 1.8, 1)) ? '#c9763f' : null;
   };
-  // The hatchling is a small Skywyrm with a collar in the colour of its rarity.
-  const wyrmIcon = (i, j, col) => Math.abs(i - 11.5) < 3 && j === 11 ? col : CREATURE.skywyrm((i - 11.5) / 0.52, (j - 10.5) / 0.52, { pose: 'hunt', pace: 0 });
+  // The hatchling: a big head, stubby wings that flap in two strokes, and a collar in the colour of its rarity.
+  const hatchling = (x, y, col, step = 0) => {
+    const a = Math.abs(x), k = (a - 3) / 8, bend = 2.4 + Math.sin(y * 0.55) * 2;
+    for (const side of [-1, 1]) {
+      if (oval(x, y, side * 2.5, -4.4, 1.2, 1.7)) return x > side * 2.5 && y < -4.6 ? '#ffffff' : INK;
+      if (oval(x, y, side * 3.6 + side * Math.max(0, -8 - y) * 0.5, -9.2, 1, 2.2)) return '#f7d86c';
+    }
+    if (oval(x, y, 0, -1.9, 2.7, 1.5)) return a > 0.6 && a < 1.7 && y < -2 ? '#2f7399' : '#fff3d6';
+    if (oval(x, y, 0, -4.6, 5.6, 4.5)) return y < -7 ? '#8fdcf0' : x > 3.4 ? '#3f8fb8' : '#5fb9dc';
+    if (a < 3.2 && y > -0.4 && y < 1.4) return col;
+    if (oval(x, y, 0, 5, 2.3, 3.4)) return Math.floor(y + 30) % 2 ? '#ffffff' : '#d5f4fb';
+    if (oval(x, y, 0, 4.4, 4, 4.4)) return x > 1.6 ? '#3f8fb8' : '#5fb9dc';
+    for (const side of [-1, 1]) if (oval(x, y, side * 2.5, 9, 1.7, 1.2)) return '#2f7399';
+    // Wings: a dark bone along the top, and two scallops of skin below it
+    if (k > -0.1 && k < 1) {
+      const top = step ? 1 + k * 4 - Math.sin(k * 3.1) * 2.4 : 1.5 - k * 6.5, deep = 5.4 * (1 - k * 0.6) * (0.65 + 0.35 * Math.abs(Math.sin(k * 6.3)));
+      if (y > top - 1 && y < top + deep) return y < top + 0.6 ? '#2f7399' : y > top + deep - 1.2 ? '#6fc2e0' : '#a5dff0';
+    }
+    if (y > 6 && y < 10.4 && Math.abs(x - 4.4 - (y - 6) * 0.5) < 1.3) return '#3f8fb8';
+    return oval(x, y, 7.6, 9, 1.7, 1.5) ? '#f7d86c' : null;
+  };
+  const wyrmIcon = (i, j, col) => hatchling(i - 11.5, j - 11.5, col);
   const drawn = (type, col) => (i, j) => NEW.ARMOUR[type] ? NEW.ARMOUR[type](i - 11.5, j - 11.5, col) : type === 'pet' ? petIcon(i, j, col) : type === 'wyrm' ? wyrmIcon(i, j, col) : ARTEFACTS[type] ? ARTEFACTS[type](i - 11.5, j - 11.5) : (AURA.HELD[type] || GEAR[type])((i - j) * 0.7071, (i + j - 23) * 0.7071, col);
   // Ethereals without art of their own glow in the colours of their first tree.
   const glowing = (at, col) => (i, j) => at(i, j) || (at(i + 2, j) || at(i - 2, j) || at(i, j + 2) || at(i, j - 2) || at(i + 1, j + 1) || at(i - 1, j - 1) || at(i + 1, j - 1) || at(i - 1, j + 1) ? col : (i * 7 + j * 5) % 23 === 0 && (at(i + 4, j) || at(i - 4, j) || at(i, j + 4) || at(i, j - 4)) ? '#ffffff' : null);
@@ -718,9 +738,13 @@ globalThis.Art = (() => {
   // Pets as they look in the world. An ethereal pet is recast in its element's colours.
   function pet(it, face, hot, step) {
     const own = Items.isEthereal(it) && DATA.trees[it.trees[0].id].element, first = own && it.trees[0].id, wyrm = it.type === 'wyrm', turn = wyrm ? Math.cos(face) < 0 : Math.round(face / (Math.PI / 8)) & 15;
-    const key = `pet${it.type}${own}${first}${turn}${hot}${step}`;
+    const key = `pet${it.type}${wyrm ? it.rarity : ''}${own}${first}${turn}${hot}${step}`;
     if (cache[key]) return cache[key];
-    const base = wyrm ? creature('skywyrm', turn, { walk: step * 2 }, '', 0.6) : tortoise(face, hot ? 2 : 1, step, 'young');
+    if (wyrm) {
+      const at = (i, j) => hatchling((i - 14.5) * (turn ? -1 : 1), j - 14.5, DATA.rarities[it.rarity].colour, step);
+      return cache[key] = paint(canvas(30, 30), own ? dressed(first, regal(at, own), (i, j) => [i - 14.5, j - 14.5]) : at, '');
+    }
+    const base = tortoise(face, hot ? 2 : 1, step, 'young');
     if (!own) return cache[key] = base;
     const n = base.width, data = base.getContext('2d').getImageData(0, 0, n, n).data;
     const at = (i, j) => { const k = (j * n + i) * 4; return data[k + 3] < 128 ? null : `#${[0, 1, 2].map(o => data[k + o].toString(16).padStart(2, '0')).join('')}`; };
