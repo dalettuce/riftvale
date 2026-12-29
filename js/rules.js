@@ -34,6 +34,11 @@ globalThis.Rules = (() => {
   let map = maps.deepspine, rocks = []; // The area being stepped, and any boulders lying about in it
   // Open ground with room for a rift, in every area
   const CLEARINGS = Object.fromEntries(Object.keys(DATA.areas).map(area => [area, maps[area].flatMap((row, y) => row.map((_, x) => ({ x: x * T + T / 2, y: y * T + T / 2, ok: [-1, 0, 1].every(j => [-1, 0, 1].every(i => maps[area][y + j]?.[x + i] === '.')) }))).filter(s => s.ok)]));
+  // Where you come in: the usual spot, or the nearest one with room for a whole team if a wall or a pit is in the way.
+  const STARTS = Object.fromEntries(Object.entries(CLEARINGS).map(([area, spots]) => {
+    const roomy = p => [-2, -1, 0, 1, 2].every(i => [-1, 0, 1].every(j => maps[area][Math.floor(p.y / T) + j]?.[Math.floor(p.x / T) + i] === '.'));
+    return [area, roomy(START) ? START : spots.filter(roomy).sort((a, b) => Math.hypot(a.x - START.x, a.y - START.y) - Math.hypot(b.x - START.x, b.y - START.y))[0] || START];
+  }));
   const tile = (x, y) => (map[Math.floor(y / T)] || [])[Math.floor(x / T)] || '#';
 
   const angleDiff = (a, b) => Math.atan2(Math.sin(a - b), Math.cos(a - b));
@@ -50,6 +55,16 @@ globalThis.Rules = (() => {
     if (blocked(e.x + dx, e.y, r)) bump = true; else e.x += dx;
     if (blocked(e.x, e.y + dy, r)) bump = true; else e.y += dy;
     return bump;
+  }
+
+  // Nobody stays inside a wall, however they got there.
+  function free({ player: p }) {
+    const r = DATA.player.radius, walled = (x, y) => [[-r, -r], [r, -r], [-r, r], [r, r]].some(([a, b]) => WALLS.has(tile(x + a, y + b)));
+    if (!walled(p.x, p.y)) return;
+    for (let d = 4; d < 400; d += 4) for (let i = 0; i < 16; i++) {
+      const x = p.x + Math.cos(i * Math.PI / 8) * d, y = p.y + Math.sin(i * Math.PI / 8) * d;
+      if (!walled(x, y)) { p.x = x; p.y = y; return; }
+    }
   }
 
   // How many of each species and tier have been beaten, for the mob gallery.
@@ -85,7 +100,7 @@ globalThis.Rules = (() => {
     return {
       ...s, kits: s.kits || Items.freshKits(), seen: { ...s.seen }, time: 0, stop: 0, seed, events: [], nextId: 1,
       player: newPlayer(s), enemies: [], young: [], drops: [], storms: [], shots: [], puddles: [], moss: [], mossTick: 0,
-      foeShots: [], zones: [], fires: [], totems: [], wells: [], orbits: [], fields: [], wires: [], meteors: [], domes: [], spells: [], pets: [], later: [], rocks: [], waves: [], arena: null, won: false, sky: 3, queue: null, event: null, guest: s.guest ? { ...s.guest, ...standBy(START, s.area) } : null, spawnIn: s.omen ? 4 : s.guest ? DATA.eventOdds.stay : 1.5, depth: 0
+      foeShots: [], zones: [], fires: [], totems: [], wells: [], orbits: [], fields: [], wires: [], meteors: [], domes: [], spells: [], pets: [], later: [], rocks: [], waves: [], arena: null, won: false, sky: 3, queue: null, event: null, guest: s.guest ? { ...s.guest, ...standBy(STARTS[s.area] || START, s.area) } : null, spawnIn: s.omen ? 4 : s.guest ? DATA.eventOdds.stay : 1.5, depth: 0
     };
   }
 
@@ -106,7 +121,7 @@ globalThis.Rules = (() => {
   }
 
   const newPlayer = g => ({
-    ...(g.arena ? DATA.bosses[g.arena].start : START), shell: !!g.stars?.cragheart, spinning: false, hp: Items.maxHealth(g), face: 0, moving: false, vx: 0, vy: 0,
+    ...(g.arena ? DATA.bosses[g.arena].start : { x: (STARTS[g.area] || START).x, y: (STARTS[g.area] || START).y }), shell: !!g.stars?.cragheart, spinning: false, hp: Items.maxHealth(g), face: 0, moving: false, vx: 0, vy: 0,
     swing: null, combo: 0, comboLeft: 0, buffer: 0, rest: 0, quiver: {}, reload: {}, stored: 0,
     cool: {}, haste: { t: 0, power: 0 }, guard: { t: 0, power: 0 }, might: { t: 0, power: 0 }, barrier: { t: 0, power: 0 },
     lastHit: 0, lastType: '', primed: 0, still: 0, veil: 0, taunt: 0, hidden: 0, thirst: { t: 0, power: 0 }, charges: {}, ready: {}, flurry: { n: 0, t: 0 }, focus: 0, auraTick: 0,
@@ -265,7 +280,7 @@ globalThis.Rules = (() => {
     const w = DATA.waves, now = g.run ? g.wave : `${g.area}${g.wave}`, p = g.player;
     if (g.riftsFor === now) return;
     g.riftsFor = now;
-    const rand = Items.seeded(g.run ? g.run.seed : g.seed, g.wave + 9000), from = g.run ? START : p, spots = CLEARINGS[g.area];
+    const rand = Items.seeded(g.run ? g.run.seed : g.seed, g.wave + 9000), from = g.run ? STARTS[g.area] || START : p, spots = CLEARINGS[g.area];
     g.rifts = [];
     for (let i = w.rifts(g.wave + (g.area === 'deepspine' || g.run ? 0 : 3)); i > 0; i--) {
       // The best of a few guesses, so they spread out without always landing in the corners
@@ -2319,6 +2334,7 @@ globalThis.Rules = (() => {
     Items.light(g);
     if (g.team) stepFallen(g, dt);
     if (g.run?.over) return;
+    all.forEach(free);
     all.forEach(m => stepPlayer(m, g.team ? input[m.seat] || IDLE : input, dt));
     stepDanger(g, dt);
     stepRocks(g, dt);
@@ -2613,5 +2629,5 @@ globalThis.Rules = (() => {
   // Moves someone on the map this game is played on
   function walk(g, p, dx, dy) { map = maps[g.arena || g.area]; rocks = g.rocks; return move(p, dx, dy, DATA.player.radius); }
 
-  return { walk, walkSpeed, inWater, freshPlayer: newPlayer, move, alive, random, cleanName, openYard, meet, cleanCode, inRock, startRun, fight, leaveArena, bossLevel, tempoMax, blocking, clearField, spawn, defeat, tierOdds, ammoMax, ammo, castCost, castWait, STATUSES, has, isOpen, knows, travel, cast, maps, T, COLS, ROWS, tile, dist, angleDiff, create, step, swap, random, warded, toSave, readSave };
+  return { nextFloor, walk, walkSpeed, inWater, freshPlayer: newPlayer, move, alive, random, cleanName, openYard, meet, cleanCode, inRock, startRun, fight, leaveArena, bossLevel, tempoMax, blocking, clearField, spawn, defeat, tierOdds, ammoMax, ammo, castCost, castWait, STATUSES, has, isOpen, knows, travel, cast, maps, T, COLS, ROWS, tile, dist, angleDiff, create, step, swap, random, warded, toSave, readSave };
 })();

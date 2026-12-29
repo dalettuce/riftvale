@@ -87,9 +87,9 @@ globalThis.Sync = (() => {
       for (const k of Object.keys(from)) if (!moves || k !== 'x' && k !== 'y') o[k] = open(from[k]);
       if (!moves) return o;
       // Things glide to where they were last seen, unless they jumped.
-      if (o.x === undefined || Math.hypot(from.x - o.x, from.y - o.y) > 70) { o.x = from.x; o.y = from.y; sliding.delete(o); }
+      if (o.x === undefined || Math.hypot(from.x - o.x, from.y - o.y) > 70) { o.x = from.x; o.y = from.y; delete o.$a; sliding.delete(o); } // An old $a would drag them back to where they were
       else if (o.x !== from.x || o.y !== from.y) { o.$a = [o.x, o.y, from.x, from.y]; sliding.add(o); }
-      else sliding.delete(o);
+      else { delete o.$a; sliding.delete(o); }
       return o;
     }
     const all = (key, map, moves = true) => Object.entries(map || {}).map(([id, from]) => fill(get(key + id), from, moves));
