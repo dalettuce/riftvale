@@ -640,7 +640,7 @@ globalThis.Items = (() => {
 
   // ---------- Bringing one home ----------
   // What a run found is written into the main game as soon as it ends, so closing the page can't lose it. Each run is { code, floor, items }.
-  const finds = g => g.run && !g.run.coop && !g.run.tampered ? g.items.filter(it => it.rift) : [];
+  const finds = g => g.run && !g.run.coop ? g.items.filter(it => it.rift) : [];
   function stow(main, g) {
     const items = finds(g).map(({ id, ...it }) => readItem(it, 0));
     if (!items.length) return false;
