@@ -368,7 +368,8 @@
     pickup: e => { const own = Items.signature(e.item); if (own) banner(Items.label(e.item), `${own.name}: ${own.text}`); else say(e, Items.label(e.item), DATA.rarities[e.item.rarity].colour, 1.8); },
     monarch: e => { shake = 9; banner(`${e.mob.name}, ${mobName(e.mob)} Monarch`, (q => `${q.name}: ${q.text}`)(DATA.monarch.traits[e.mob.trait])); burst(e.x, e.y, ['#ff9fd0', '#d8327f', '#fff'], 40, 150); },
     dethroned: e => { shake = 10; burst(e.x, e.y, ['#f7d86c', '#ff9fd0', '#fff'], 60, 190); },
-    wave: e => banner(`Wave ${e.wave}`, e.fresh ? `New: ${DATA.mobs[e.fresh].name}` : ''),
+    wave: e => e.twist ? (banner(DATA.twists[e.twist].name, DATA.twists[e.twist].text), note1.life = 5) : banner(`Wave ${e.wave}`, e.fresh ? `New: ${DATA.mobs[e.fresh].name}` : ''),
+    escaped: e => { pop(e, 'leaf', true, 1); banner('It got away', 'The raven took the sack with it'); },
     clear: e => { if (!game.run) banner(`Wave ${e.wave} cleared`, 'Press I to spend your leaves'); },
     swat: e => burst(e.x, e.y, ['#ffb03f', '#fff'], 7, 90),
     catch: e => pop(e, 'arrow'),
@@ -445,6 +446,25 @@
     const s = shade.getContext('2d'), g = s.createRadialGradient(W / 2, H / 2, W * 0.22, W / 2, H / 2, W * 0.625);
     g.addColorStop(0, '#10282b00'); g.addColorStop(1, '#10282bcc');
     s.fillStyle = g; s.fillRect(0, 0, W, H);
+  }
+  // Lights Out: everything is black except around the players, around whatever is about to hit them, and where things glow.
+  const gloom = document.createElement('canvas');
+  function drawDark(t) {
+    if (gloom.width !== W) { gloom.width = W; gloom.height = H; }
+    const c = gloom.getContext('2d'), hole = (x, y, r) => {
+      const a = x - cam.x, b = y - cam.y;
+      if (a < -r || b < -r || a > W + r || b > H + r) return;
+      const f = c.createRadialGradient(a, b, r * 0.35, a, b, r); f.addColorStop(0, '#000'); f.addColorStop(1, '#0000');
+      c.fillStyle = f; c.fillRect(a - r, b - r, r * 2, r * 2);
+    };
+    c.globalCompositeOperation = 'source-over'; c.clearRect(0, 0, W, H); c.fillStyle = '#070b16ee'; c.fillRect(0, 0, W, H);
+    c.globalCompositeOperation = 'destination-out';
+    for (const m of friends()) { hole(m.player.x, m.player.y, 78 + (calm ? 0 : Math.sin(t * 3) * 2)); for (const s of m.shots || []) hole(s.x, s.y, 20); }
+    for (const z of game.zones) hole(z.x, z.y, z.r + 14);
+    for (const f of [...game.foeShots, ...game.fires]) hole(f.x, f.y, 18);
+    for (const e of game.enemies) if (e.state === 'windup' || e.state === 'charge') hole(e.x, e.y, 30);
+    for (const o of game.rifts) hole(o.x, o.y, 26);
+    ctx.drawImage(gloom, 0, 0);
   }
   let scene = null; // Made below, once it has something to draw with
   const box = (col, x, y, w, h) => { ctx.fillStyle = col; ctx.fillRect(Math.round(x), Math.round(y), w, h); };
@@ -881,6 +901,12 @@
     if (e.kind === 'jelly' && e.state === 'windup') for (let i = 0; i < 30; i++) { const k = (i / 30 + t * 1.1) % 1, a = i * 2.4 + k * 3, d = (1 - k) * DATA.mobs.jelly.reach * e.size; ctx.globalAlpha = k; box(i % 3 ? '#a78bff' : '#ffffff', e.x + Math.cos(a) * d, e.y + Math.sin(a) * d * 0.8, 2, 2); ctx.globalAlpha = 1; }
     const head = e.y - top(e) - lift;
     if (e.monarch) for (const [i, h] of [[-6, 6], [-4, 3], [-2, 4], [0, 8], [2, 4], [4, 3], [6, 6]]) box(h > 5 ? '#fff6c9' : '#f7d86c', e.x + i - 1, head + 5 - h, 2, h + 2);
+    // The Runaway's sack, shining so you can find it
+    if (e.sack) {
+      const x = e.x - Math.cos(e.face) * 9, y = e.y - 9;
+      box('#1b1524', x - 6, y - 7, 12, 13); box('#c98a4a', x - 5, y - 4, 10, 9); box('#e8b06a', x - 4, y - 3, 4, 4); box('#f7d86c', x - 3, y - 6, 6, 2);
+      if (running && Math.random() < 0.4) bits.push({ x: x + Math.random() * 12 - 6, y: y + Math.random() * 10 - 5, vx: 0, vy: -14, life: 0.6, col: '#f7d86c' });
+    }
     if (e.kind === 'magpie') for (let i = 0; i < e.caught; i++) box('#f4ead2', e.x - 10 + i * 5, e.y - 20, 2, 7);
     if (e.state === 'stunned') for (let i = 0; i < 3; i++) {
       const a = t * 5 + i * 2.1;
@@ -1507,6 +1533,7 @@
       for (let i = 0; i < 9; i++) { const f = (t * 0.7 + i * 0.37) % 1, x = (i * 97 + Math.cos(a) * f * 130 + 640) % W, y = (i * 53 + Math.sin(a) * f * 130 + 400) % H; for (let s = 0; s < 9; s++) box('#ffffff', x + Math.cos(a) * s * 2, y + Math.sin(a) * s * 2, 2, 1); }
       ctx.globalAlpha = 1;
     }
+    if (game.twist === 'dark') drawDark(t);
     ctx.drawImage(shade, 0, 0);
     drawBars(dt);
   }
@@ -1879,7 +1906,7 @@
     hudAt = now;
     Items.light(game);
     const p = game.player, it = Items.held(game), k = Items.type(it);
-    const hud = [game.area, game.arena, game.run?.lives, it.id, it.xp, it.hits % 10, k.ammo ? Rules.ammo(game, it) : k.tempo ? p.tempo : 0, game.items.map(o => [o.id, o.rarity, o.loan, o.trees.map(t => t.id + !!t.done + DATA.trees[t.id].element)]), Items.purse(game), game.wave, Items.maxHealth(game), game.pact?.left, game.boon?.id, game.boon?.waves, game.slots, it.trees.map(t => t.done), Items.worn(it)].join();
+    const hud = [game.area, game.arena, game.run?.lives, it.id, it.xp, it.hits % 10, k.ammo ? Rules.ammo(game, it) : k.tempo ? p.tempo : 0, game.items.map(o => [o.id, o.rarity, o.loan, o.trees.map(t => t.id + !!t.done + DATA.trees[t.id].element)]), Items.purse(game), game.wave, Items.maxHealth(game), game.twist, game.pact?.left, game.boon?.id, game.boon?.waves, game.slots, it.trees.map(t => t.done), Items.worn(it)].join();
     if (hud !== lastHud) {
       lastHud = hud;
       $('xp').innerHTML = `${it.xp} XP${affordable(it) >= 0 ? (Settings.has('upgrade') ? ` <i>(${Settings.show('upgrade')} to upgrade)</i>` : ' <i>(upgrade ready)</i>') : ''}`;
@@ -1887,7 +1914,7 @@
       $('wave').innerHTML = game.yard ? 'Training yard' : game.run ? `${'♥'.repeat(game.run.lives)}<s>${'♥'.repeat(Math.max(0, (game.run.coop ? game.run.most : DATA.run.lives) - game.run.lives))}</s> floor ${game.wave}${game.run.coop ? ` of ${game.run.floors}` : ''}` : `<i>${game.arena ? DATA.bosses[game.arena].name : `${DATA.areas[game.area].name.replace('The ', '')}, `}</i>${game.arena ? '' : `wave ${game.wave}`}`;
       $('count').textContent = Items.worn(it) ? 'Worn out' : k.ammo ? `${k.unit} ${Rules.ammo(game, it)}/${Rules.ammoMax(game, it)}` : k.tempo ? `${k.tempo.unit} ${p.tempo}/${Rules.tempoMax(it)}` : it.trees.some(t => t.id === 'stormcaller' && t.done) ? `Hit ${it.hits % 10}/10` : '';
       const deal = (id, n, text) => `<span title="${text}"><img src="${Art.badge(id).toDataURL()}" alt="${text}">${n}</span>`;
-      $('deals').innerHTML = (game.pact ? deal('charge', game.pact.left, `The Red Bargain: ${game.pact.left} hard waves to go`) : '') + (game.boon ? (b => deal(b.badge, game.boon.waves, `${b.name}: ${b.text}. Waves left: ${game.boon.waves}`))(DATA.boons[game.boon.id]) : '');
+      $('deals').innerHTML = (game.twist ? deal(DATA.twists[game.twist].badge, '', `${DATA.twists[game.twist].name}: ${DATA.twists[game.twist].text}`) : '') + (game.pact ? deal('charge', game.pact.left, `The Red Bargain: ${game.pact.left} hard waves to go`) : '') + (game.boon ? (b => deal(b.badge, game.boon.waves, `${b.name}: ${b.text}. Waves left: ${game.boon.waves}`))(DATA.boons[game.boon.id]) : '');
       $('bar').innerHTML = game.slots.map((id, i) => { const o = Items.find(game, id); return `<button data-slot="${i}" class="${i === game.held ? 'on' : ''}${o && !Items.isWeapon(o) ? ' magic' : ''}" ${o ? `style="--r:${tint(o)}" aria-label="Slot ${i + 1}: ${Items.label(o)}, ${o.trees.map(t => DATA.trees[t.id].name).join(', ')}"` : `disabled aria-label="Slot ${i + 1}: empty"`}>${o ? `${Items.isWeapon(o) ? '' : '<i></i>'}<img src="${iconUrl(o)}" alt="">${symbols(o)}${o.loan ? `<q class="loanTag">${o.loan}</q>` : ''}` : ''}<small>${esc(Settings.first(`slot${i + 1}`))}</small></button>`; }).join('');
     }
     refreshBars();
@@ -2565,7 +2592,7 @@
   function nameKeys() {
     const s = Settings, one = (id, text) => s.has(id) ? `${s.show(id)} ${text}` : '', list = all => all.filter(Boolean), join = all => all.length > 1 ? `${all.slice(0, -1).join(', ')} and ${all.at(-1)}` : all[0] || '';
     const slots = [1, 2, 3, 4, 5, 6, 7].map(n => s.first(`slot${n}`) && `<kbd>${esc(s.first(`slot${n}`))}</kbd>`).filter(Boolean), menus = join(list([one('upgrade', 'to buy an upgrade'), one('bag', 'for your bag'), one('perks', 'for your perks'), one('mobs', 'for the mob gallery'), one('items', 'for the item gallery'), one('trial', 'for trial leaves with friends'), one('pause', 'to pause'), one('mute', 'to turn the sound off')]));
-    $('controls').innerHTML = `${join(list([s.walk(0), s.walk(1)])) || 'Nothing is set'} to move. Click${s.has('attack') ? `, or ${s.show('attack')},` : ''} to attack, and hold to keep attacking. Right-click${s.has('dodge') ? `, or ${s.show('dodge')},` : ''} to dodge. ${slots.join(' ')} ${slots.length ? 'to use a slot' : 'Click a slot to use it'}: weapons come to hand, artefacts and pets go off at once. The scroll wheel${s.has('swap') ? ` or ${s.show('swap')}` : ''} swaps weapon.${menus ? ` Then there’s ${menus}.` : ''}`;
+    $('controls').innerHTML = `${join(list([s.walk(0), s.walk(1)])) || 'Nothing is set'} to move. Click${s.has('attack') ? `, or ${s.show('attack')},` : ''} to attack, or hold for weaker attacks. Right-click${s.has('dodge') ? `, or ${s.show('dodge')},` : ''} to dodge. ${slots.join(' ')} ${slots.length ? 'to use a slot' : 'Click a slot to use it'}: weapons come to hand, artefacts and pets go off at once. The scroll wheel${s.has('swap') ? ` or ${s.show('swap')}` : ''} swaps weapon.${menus ? ` Then there’s ${menus}.` : ''}`;
     $('perksBtn').innerHTML = `Perks ${s.show('perks').split(' or ')[0]}`;
     $('trialBtn').innerHTML = `Trial leaves ${s.show('trial').split(' or ')[0]}`;
     lastUi = lastHud = '';

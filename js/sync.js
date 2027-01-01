@@ -1,11 +1,11 @@
 // Keeps everyone's screen in step in co-op. The leader's device runs the fight and sends what changed about twenty times a second.
 // Loads after party.js, with no browser calls, so tests can run it in Node.
 globalThis.Sync = (() => {
-  const LISTS = ['foeShots', 'zones', 'fires', 'rocks', 'waves', 'puddles', 'young', 'rifts'], WORLD = ['time', 'area', 'arena', 'wave', 'won', 'spawnIn', 'wind', 'wiped', 'seed'], RUN = ['code', 'seed', 'lives', 'time', 'over', 'won', 'coop', 'base', 'floors', 'most'];
+  const LISTS = ['foeShots', 'zones', 'fires', 'rocks', 'waves', 'puddles', 'young', 'rifts'], WORLD = ['time', 'area', 'arena', 'wave', 'won', 'spawnIn', 'wind', 'wiped', 'seed', 'twist'], RUN = ['code', 'seed', 'lives', 'time', 'over', 'won', 'coop', 'base', 'floors', 'most'];
   const MINE = ['shots', 'storms', 'orbits', 'fields', 'wires', 'meteors', 'totems', 'wells', 'domes', 'spells', 'moss', 'pets', 'drops'];
   const KIT = ['slots', 'armour', 'held', 'look', 'name', 'leaves', 'kills', 'blessings', 'stars', 'nextItem', 'lastLeaf', 'trial', 'boosts', 'restock', 'tags', 'kits'];
   // Things only the leader's side needs to know
-  const SKIP = new Set(['dots', 'dotTick', 'wanted', 'way', 'wayWait', 'braced', 'fieldAt', 'bored', 'vx', 'vy', 'heard', 'pulse', 'hit', 'cut', 'met', 'rooting', 'told', 'wish', 'pressedAt', 'swungAt', 'auraTick', 'charges', 'ready', 'fused', 'trail', 'aided', 'ghost', 'torn']);
+  const SKIP = new Set(['dots', 'dotTick', 'wanted', 'way', 'wayWait', 'braced', 'fieldAt', 'bored', 'vx', 'vy', 'heard', 'pulse', 'hit', 'cut', 'met', 'rooting', 'told', 'wish', 'pressedAt', 'swungAt', 'auraTick', 'charges', 'ready', 'fused', 'trail', 'aided', 'ghost', 'torn', 'runner', 'goal', 'think']);
   const isItem = v => Array.isArray(v.trees) && v.rarity !== undefined && v.quirks, isMob = v => v.maxHp !== undefined && typeof v.kind === 'string';
   const plain = v => v !== null && typeof v === 'object' && !Array.isArray(v);
 

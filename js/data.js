@@ -65,6 +65,7 @@ globalThis.DATA = {
     dashWait: 0.8, dashLeast: 0.45, dashSafe: 0.25, swapWindow: 1.2,
     // Stamina refills slowly while you act and quickly once you pause. Swings without enough of it are weak.
     stamina: { max: 100, dash: 18, regen: 14, rest: 55, wait: 0.4, tired: 0.5 },
+    held: 0.75, // What's left of a blow when you hold attack down instead of pressing it
     mana: { max: 100, regen: 5, onHit: 2 }
   },
 

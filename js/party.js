@@ -14,7 +14,7 @@ globalThis.Party = (() => {
   // What each player keeps to themselves. Everything else in a game belongs to the whole team.
   const OWN = ['items', 'hunt', 'slots', 'armour', 'held', 'look', 'name', 'custom', 'blessings', 'stars', 'leaves', 'kills', 'looted', 'dry', 'found', 'seen', 'beaten', 'calm', 'met', 'boon', 'oaths', 'lastLeaf', 'nextItem', 'taught', 'progress',
     'player', 'shots', 'storms', 'orbits', 'fields', 'wires', 'meteors', 'totems', 'wells', 'domes', 'spells', 'moss', 'mossTick', 'pets', 'drops', 'later', 'home', 'homeTier', 'tags', 'kits', 'prizes', 'seat', 'trial', 'boosts', 'restock', 'browsing'];
-  const SHARED = ['enemies', 'young', 'foeShots', 'zones', 'fires', 'rocks', 'waves', 'puddles', 'queue', 'rifts', 'riftsFor', 'events', 'time', 'stop', 'seed', 'area', 'arena', 'wave', 'spawnIn', 'won', 'exit', 'guest', 'event', 'omen', 'pact', 'duel', 'sky', 'wind', 'god',
+  const SHARED = ['enemies', 'young', 'foeShots', 'zones', 'fires', 'rocks', 'waves', 'puddles', 'queue', 'rifts', 'riftsFor', 'events', 'time', 'stop', 'seed', 'area', 'arena', 'wave', 'spawnIn', 'won', 'exit', 'guest', 'event', 'omen', 'twist', 'lastTwist', 'pact', 'duel', 'sky', 'wind', 'god',
     'team', 'nextId', 'quiet', 'lastBoss', 'yard', 'skip', 'depth', 'wiped', 'patience'];
   // Reads and writes go straight through to the shared object.
   const link = (to, world, keys) => { for (const key of keys) Object.defineProperty(to, key, { enumerable: true, configurable: true, get: () => world[key], set: v => { world[key] = v; } }); return to; };

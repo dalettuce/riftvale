@@ -23,6 +23,19 @@ Object.assign(DATA, {
     idol: { name: 'The Two Faces', level: 7, weight: 3, face: 'idol', hail: 'An old idol is watching you with both faces',
       text: 'One face is laughing and the other is not. Whichever way you walk round it, you always seem to end up in front of the wrong one.', ask: 'Every blessing has its price. Both last for 5 waves' }
   },
+  // Strange waves: some waves come with a twist. `from` is the first wave that can have one, `pay` multiplies the XP and leaves of every mob.
+  // hp, dmg, pace and size change the mobs themselves. Everything else a twist does is in rules.js, under "Strange waves".
+  strange: { from: 4, chance: 0.3, run: 0.45, pay: 1.5 },
+  twists: {
+    swarm: { name: 'Small Fry', badge: 'spores', text: 'Twice as many mobs, at half their size and health', hp: 0.5, dmg: 0.7, size: 0.75, pace: 1.1, alive: 4, pay: 0.75 },
+    giants: { name: 'Big Bones', badge: 'fissure', text: 'Half as many mobs, but they’re enormous', hp: 2, dmg: 1.2, size: 1.45, pace: 0.85, pay: 2.5 },
+    fuses: { name: 'Short Fuse', badge: 'boom', text: 'Mobs blow up a moment after they fall. The blast hurts them as well', fuse: { r: 34, time: 1, share: 0.25 } },
+    halves: { name: 'Two for One', badge: 'double', text: 'Every mob you beat splits into two little ones', halves: { hp: 0.28, size: 0.62, dmg: 0.6 } },
+    dark: { name: 'Lights Out', badge: 'lantern', text: 'You can only see what’s close to you, or about to hit you', dark: true },
+    stars: { name: 'Falling Stars', badge: 'star', text: 'Stars keep landing around you. Lead the mobs underneath', stars: { every: 2.6, r: 27, damage: 15, share: 0.15 } },
+    wild: { name: 'Wild Magic', badge: 'recharge', text: 'Artefacts recharge three times faster and mana pours in, but mobs are tougher', hp: 1.35, cool: 3, mana: 15 },
+    runaway: { name: 'The Runaway', badge: 'leaf', text: 'A raven is making off with a sack of loot. Catch it before it gets away', runner: 22, pay: 1 }
+  },
   // Meals and blessings. Each effect works like a quirk.
   boons: {
     stew: { name: 'Ember stew', badge: 'might', text: 'Deal 15% more damage', effect: { damage: 0.15 } },

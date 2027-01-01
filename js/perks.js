@@ -63,6 +63,8 @@ globalThis.Perks = (() => {
   // Meals, blessings and bargains from visitors, which run out
   function events(g) {
     const out = [], b = g.boon && DATA.boons[g.boon.id];
+    const tw = DATA.twists[g.twist];
+    if (tw) out.push({ icon: tw.badge, name: tw.name, text: tw.text, left: 'this wave' });
     if (b) out.push({ icon: b.badge, name: b.name, text: b.text, left: waves(g.boon.waves) });
     if (g.pact) out.push({ icon: 'charge', name: 'The Red Bargain', text: 'Every mob is a tier higher, and a prize waits at the end', left: waves(g.pact.left, 'hard wave') });
     if (g.run?.hp) out.push({ icon: 'guard', name: 'Thick bark', text: `+${g.run.hp} maximum health`, left: 'this run' });

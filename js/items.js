@@ -249,7 +249,7 @@ globalThis.Items = (() => {
     if (foe.boss) return dropFrom(g, foe, 4, rand);
     if (foe.monarch) return dropFrom(g, foe, foe.tier, rand);
     if (g.looted < FIRST.length) return g.dry >= g.looted ? make(g.nextItem++, ...FIRST[g.looted], 10, rand) : null;
-    if (rand() > tier.chance && g.dry < DATA.loot.pity) return null;
+    if (!foe.sack && rand() > tier.chance && g.dry < DATA.loot.pity) return null;
     return dropFrom(g, foe, roll(tier.drops, rand), rand);
   }
 
