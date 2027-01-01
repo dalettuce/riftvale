@@ -93,7 +93,7 @@ globalThis.Events = (() => {
       const it = held(g), left = !!Items.nextTree(it), n = 30 + Math.floor(level(g) * 1.2), others = Items.type(it).quirks.filter(q => !it.quirks.includes(q));
       return [{ item: it, name: 'Swift growth', text: left ? `Unlock the next two upgrades on ${mine(it)}` : `${label(it)} has nothing left to unlock`, can: left, run() { for (let i = 0; i < 2; i++) { const t = Items.nextTree(it); if (t) t.done++; } return { text: `${label(it)} has two new upgrades.`, item: it }; } },
         { item: it, name: 'A new nature', text: it.quirks.length ? `Swap ${DATA.quirks[it.quirks[0]].name} on ${mine(it)} for a different quirk` : 'Only works on an epic weapon or better', can: it.quirks.length > 0, run() { const q = some(others, seeded(g, 1)); it.quirks[0] = q; return { text: `${label(it)} is now ${DATA.quirks[q].name}: ${DATA.quirks[q].text.toLowerCase()}.`, item: it }; } },
-        { badge: 'spores', name: 'An armful of leaves', text: `${n} leaves to spend at Yggdrasil`, run() { g.leaves += n; return { text: `You have ${g.leaves} leaves.` }; } }];
+        { badge: 'spores', name: 'An armful of leaves', text: `${n} leaves to spend`, run() { Items.gain(g, n); return { text: `You have ${Items.purse(g)} leaves.` }; } }];
     },
     lanterns: g => [
       { badge: 'lantern', name: 'Let them pass', text: 'Your next wave never comes. Rest, and heal completely', run() { g.skip = true; g.player.hp = Items.maxHealth(g); return { text: 'The humming fades. In the morning there’s a neat stack of leaves where they stopped to rest.', after: () => { g.leaves += 20; } }; } },
@@ -107,11 +107,11 @@ globalThis.Events = (() => {
     idol: g => ['glass', 'stone', 'gold'].map(id => boon(g, id))
   };
 
-  const options = g => g.event && !g.event.result ? CHOICES[g.event.id](g).map(o => ({ can: true, cost: 0, ...o })).map(o => ({ ...o, can: o.can && g.leaves >= o.cost })) : [];
+  const options = g => g.event && !g.event.result ? CHOICES[g.event.id](g).map(o => ({ can: true, cost: 0, ...o })).map(o => ({ ...o, can: o.can && Items.purse(g) >= o.cost })) : [];
   function pick(g, n) {
     const o = options(g)[n];
     if (!o || !o.can) return false;
-    g.leaves -= o.cost;
+    Items.gain(g, -o.cost);
     const { after, ...result } = o.run();
     after?.();
     g.event.result = result;

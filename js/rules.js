@@ -368,11 +368,11 @@ globalThis.Rules = (() => {
     const tw = twist(g);
     const rank = DATA.tiers[tier], k = DATA.mobs[kind], m = DATA.monarch, w = DATA.waves, a = random(g) * 6.28, rift = riftFor(g);
     const level = Math.max(1, Items.mobLevel(g) + Math.floor(random(g) * 3) - 1);
-    const hp = Math.round((monarch ? m.hp(k.hp) * rank.monarchHp : k.hp * rank.hp) * w.health(level) * lighter(g, level) * crowd(g, 0.5) * fair(g, tier, level) * (tw.hp || 1) * (runner ? 0.7 : 1));
+    const hp = Math.round((monarch ? m.hp(k.hp) * rank.monarchHp : k.hp * rank.hp) * w.health(level) * lighter(g, level) * crowd(g, 0.5) * fair(g, tier, level) * (tw.hp || 1) * (runner ? 0.7 : 1) * Items.deeper(g, 'health'));
     const e = {
       id: g.nextId++, kind, tier, level, monarch: !!monarch, trait: monarch ? pick(g, Object.keys(m.traits)) : null, name: monarch ? pick(g, m.names) : '',
       x: rift.x + Math.cos(a) * 12, y: rift.y + Math.sin(a) * 12, hp, maxHp: hp, r: Math.min(15, Math.round(k.radius * rank.size * (monarch ? 1.2 : 1) * (tw.size || 1) * (runner ? 0.8 : 1))), ...(runner && { runner, sack: true }),
-      dmg: k.damage * rank.damage * w.damage(level) * (monarch ? m.damage : 1) * (tw.dmg || 1), pace: w.speed(level) * (tw.pace || 1), size: rank.size * (monarch ? m.size : 1) * (tw.size || 1) * (runner ? 0.75 : 1),
+      dmg: k.damage * rank.damage * w.damage(level) * (monarch ? m.damage : 1) * (tw.dmg || 1) * Items.deeper(g, 'damage'), pace: w.speed(level) * (tw.pace || 1), size: rank.size * (monarch ? m.size : 1) * (tw.size || 1) * (runner ? 0.75 : 1),
       crack: 0, broken: false, snuff: 0, charge: 0, caught: 0, side: random(g) < 0.5 ? -1 : 1, pulse: 3, cast: 2,
       face: Math.PI, state: 'emerge', t: 0.7, wait: 1, vx: 0, vy: 0, soaked: 0, chilled: 0, tangled: 0, withered: 0, burning: 0, poisoned: 0, dots: {}, dotTick: 0.5, stolen: 0, turned: false, flash: 0, walk: 0
     };
@@ -395,7 +395,7 @@ globalThis.Rules = (() => {
     return Math.max(0, Math.min(1, share));
   }
   function enterArena(g, id) {
-    const M = DATA.bossMight, over = Math.max(0, might(g) - M.from) / (1 - M.from), b = DATA.bosses[id], level = bossLevel(g, id), hp = Math.round(b.hp * (M.hp + M.more * over) * (g.run ? DATA.run.bossHp : 1) * DATA.waves.health(level) * lighter(g, level) * crowd(g, 0.8));
+    const M = DATA.bossMight, over = Math.max(0, might(g) - M.from) / (1 - M.from), b = DATA.bosses[id], level = bossLevel(g, id), hp = Math.round(b.hp * (M.hp + M.more * over) * (g.run ? DATA.run.bossHp * Items.deeper(g, 'health', 0.5) : 1) * DATA.waves.health(level) * lighter(g, level) * crowd(g, 0.8));
     // Health and armour help, but a boss is used to people who bring plenty of both.
     const all = team(g), tough = Math.max(1, all.reduce((n, m) => n + Items.maxHealth(m) / 100 / Math.max(0.15, 1 - Items.protection(m)), 0) / all.length) ** M.tough;
     clearField(g, 99);
@@ -404,7 +404,7 @@ globalThis.Rules = (() => {
     for (const m of team(g)) m.player.face = -Math.PI / 2;
     spawn(g, { kind: id, tier: b.tier, monarch: true });
     g.events.pop(); // Not a monarch, so no monarch fanfare
-    Object.assign(g.enemies[0], { boss: true, trait: null, name: b.name, level, hp, maxHp: hp, x: b.x, y: b.y, r: DATA.mobs[id].radius, dmg: b.damage * DATA.waves.damage(level) * (1 + M.damage * over) * tough, size: 1, t: 2, rouse: 0, face: Math.PI / 2, phase: 0, turn: 0, wait: 1, drip: 2, parade: 1 });
+    Object.assign(g.enemies[0], { boss: true, trait: null, name: b.name, level, hp, maxHp: hp, x: b.x, y: b.y, r: DATA.mobs[id].radius, dmg: b.damage * Items.deeper(g, 'damage', 0.5) * DATA.waves.damage(level) * (1 + M.damage * over) * tough, size: 1, t: 2, rouse: 0, face: Math.PI / 2, phase: 0, turn: 0, wait: 1, drip: 2, parade: 1 });
     emit(g, 'boss', { id });
   }
   function fight(g, id) {
@@ -551,7 +551,7 @@ globalThis.Rules = (() => {
     for (const o of Items.equipped(g)) if (o !== item) o.xp += Math.round(xp / 2);
     item.xp += xp;
     // Part of a leaf is a chance at a whole one.
-    let leaves = (rank.leaves + (e.monarch ? DATA.monarch.leaves : 0)) * (1 + Items.aid(g, 'leaves')) * (g.run?.coop ? DATA.trial.more : 1) * pay + (e.sack ? 15 : 0);
+    let leaves = (rank.leaves + (e.monarch ? DATA.monarch.leaves : 0)) * (1 + Items.aid(g, 'leaves')) * (g.run?.coop ? DATA.trial.more : g.run ? DATA.run.solo.leaves : 1) * pay + (e.sack ? 15 : 0);
     if (leaves % 1) leaves = Math.floor(leaves + random(g));
     for (let i = leaves; i > 0; i--) g.drops.push({ x: e.x + (random(g) - 0.5) * 24 * (e.size - 0.8), y: e.y + (random(g) - 0.5) * 24 * (e.size - 0.8), t: 0 });
     const found = g.run && g.run.coop !== 'gear' ? null : Items.loot(g, () => random(g), e);
@@ -2536,8 +2536,9 @@ globalThis.Rules = (() => {
     const was = g.area, coop = g.run.coop;
     // Nothing that was dropped for you gets left behind.
     for (const m of team(g)) for (const d of m.drops) if (d.item) { if (coop) Items.take(m, d.item); } else if (!d.food) Items.gain(m, 1);
-    if (coop) for (const m of team(g)) for (const item of Trial.floor(m)) emit(m, 'returned', { item, x: m.player.x, y: m.player.y });
+    for (const m of team(g)) for (const item of Trial.floor(m)) emit(m, 'returned', { item, x: m.player.x, y: m.player.y });
     if (coop && g.wave >= g.run.floors) { triumph(g); return; }
+    if (!coop) Items.gain(g, DATA.run.solo.clear);
     g.patience = undefined;
     g.wave++;
     g.area = Items.stage(g.wave, g).area;
@@ -2565,7 +2566,9 @@ globalThis.Rules = (() => {
     for (const c of code) seed = Math.imul(seed ^ c.charCodeAt(0), 16777619) >>> 0;
     TreeMaker.install([]);
     const g = create(null, seed);
-    g.run = { code, seed, lives: DATA.run.lives, time: 0, hp: 0, choose: false, fresh: 0, over: false };
+    g.run = { code, seed, lives: DATA.run.lives, time: 0, hp: 0, choose: false, fresh: 0, got: 0, taken: [], over: false };
+    g.trial = 0; g.boosts = {}; g.restock = 0;
+    Items.openSlots(g);
     return g;
   }
 
@@ -2625,7 +2628,7 @@ globalThis.Rules = (() => {
     if (!g.queue && g.skip && g.spawnIn <= 1) { g.skip = false; nextWave(g); return; }
     if (!g.queue) { if (g.spawnIn <= 0) { startWave(g); g.spawnIn = 0.6; } return; }
     if (g.queue.length) {
-      if (g.spawnIn <= 0 && g.enemies.length < w.alive(g.wave) + (twist(g).alive || 0) + (team(g).length - 1) * 2) { spawn(g, g.queue.shift()); g.spawnIn = 1.1; }
+      if (g.spawnIn <= 0 && g.enemies.length < w.alive(g.wave) + Math.min(DATA.run.solo.deep.most - 6, Math.floor(Items.depth(g) / DATA.run.solo.deep.crowd)) + (twist(g).alive || 0) + (team(g).length - 1) * 2) { spawn(g, g.queue.shift()); g.spawnIn = 1.1; }
       return;
     }
     if (g.enemies.length) return;
@@ -2671,7 +2674,8 @@ globalThis.Rules = (() => {
     version: 2, forms: 1, name: g.name || undefined, lastBoss: g.lastBoss, hunt: g.hunt || undefined, stars: g.stars, run: g.run || undefined, area: g.area, wave: g.wave, progress: { ...g.progress, [g.area]: { ...g.progress[g.area], wave: g.wave } }, found: [...g.found], seen: Items.listSeen(g.seen), tags: g.tags?.some(Boolean) ? g.tags : undefined, kits: Items.saveKits(g), haul: g.haul?.length ? g.haul : undefined, custom: g.custom, beaten: g.beaten, blessings: { ...g.blessings }, leaves: g.leaves, kills: g.kills, looted: g.looted, dry: g.dry, held: g.held,
     armour: Object.fromEntries(Object.entries(g.armour).filter(([, id]) => id).map(([part, id]) => [part, g.items.findIndex(i => i.id === id)])), look: g.look, calm: g.calm, met: g.met, pact: g.pact || undefined, boon: g.boon ? { id: g.boon.id, waves: g.boon.waves } : undefined, duel: g.duel || undefined, omen: g.omen || undefined, quiet: g.quiet || undefined, lastLeaf: g.lastLeaf || undefined, taught: g.taught || undefined,
     guest: g.guest ? { id: g.guest.id, seed: g.guest.seed } : undefined,
-    slots: g.slots.map(id => g.items.findIndex(i => i.id === id)), items: g.items.map(({ id, ...it }) => it)
+    slots: g.slots.map(id => g.items.findIndex(i => i.id === id)), items: g.items.map(({ id, ...it }) => it.instead == null ? it : { ...it, instead: g.items.findIndex(i => i.id === it.instead) }),
+    ...(g.run && { trial: g.trial || 0, boosts: { ...g.boosts }, restock: g.restock || 0 })
   });
 
   // Whatever isn't a known look falls back to the first choice.
@@ -2704,9 +2708,14 @@ globalThis.Rules = (() => {
     const found = Object.keys(DATA.types).filter(t => (Array.isArray(raw.found) && raw.found.includes(t)) || (Array.isArray(raw.items) && raw.items.some(i => i && i.type === t)));
     const stars = Object.fromEntries(Object.keys(DATA.stars).filter(s => raw.stars && raw.stars[s]).map(s => [s, true]));
     const r = raw.run && typeof raw.run === 'object' ? raw.run : null;
-    const run = r && { code: cleanCode(r.code), seed: n(r.seed, 4294967295), lives: Math.min(DATA.run.lives, n(r.lives)), time: Number.isFinite(r.time) ? Math.max(0, r.time) : 0, hp: n(r.hp, 2000), choose: !!r.choose, fresh: n(r.fresh, 99), over: !!r.over || !n(r.lives), tampered: !!r.tampered };
+    const run = r && { code: cleanCode(r.code), seed: n(r.seed, 4294967295), lives: Math.min(DATA.run.lives + 1, n(r.lives)), time: Number.isFinite(r.time) ? Math.max(0, r.time) : 0, hp: n(r.hp, 2000), choose: !!r.choose, fresh: n(r.fresh, 99), got: n(r.got, DATA.run.solo.picks - 1), taken: (Array.isArray(r.taken) ? r.taken : []).filter(i => Number.isInteger(i) && i >= 0 && i < 6).slice(0, 5), over: !!r.over || !n(r.lives), tampered: !!r.tampered };
     const more = { name: typeof raw.name === 'string' ? cleanName(raw.name).trim() : '', hunt: Items.huntable(raw.hunt) ? raw.hunt : '', haul: raw.run ? [] : Items.readHaul(raw.haul), stars, seen: Items.readSeen(raw.seen), tags: DATA.tags.map((_, i) => Items.cleanTag(Array.isArray(raw.tags) ? raw.tags[i] : '').trim()), look: readLook(raw.look), calm: n(raw.calm, 99), quiet: n(raw.quiet, 99), lastBoss: typeof raw.lastBoss === 'string' && Object.hasOwn(DATA.bosses, raw.lastBoss) ? raw.lastBoss : undefined, lastLeaf: n(raw.lastLeaf, 8), ...(!raw.run && typeof raw.omen === 'string' && Object.hasOwn(DATA.bosses, raw.omen) && { omen: raw.omen }), ...(raw.taught && { taught: true }), ...Events.read(raw, n), ...(run && { run }), beaten, area, wave: progress[area].wave, progress, custom: raw.run ? [] : unique, found,
       blessings: Object.fromEntries(Object.entries(DATA.blessings).map(([k, v]) => [k, n(b[k], v.max)])) };
+    if (run) {
+      // Runs from before trial leaves grew here bring their ordinary ones along.
+      more.trial = n(raw.trial ?? raw.leaves); more.restock = n(raw.restock, 1e4);
+      more.boosts = Object.fromEntries(Object.entries(DATA.trial.gifts).map(([k, v]) => [k, n(raw.boosts?.[k], Math.min(99, v.max))]).filter(([, v]) => v));
+    }
     if (run) { more.wave = Math.max(1, n(raw.wave, 999)); more.area = Items.stage(more.wave).area; }
     if (raw.version === 1) {
       const sword = Items.starter(1), done = Array.isArray(raw.owned) ? Math.min(5, raw.owned.length) : 0;
@@ -2717,6 +2726,12 @@ globalThis.Rules = (() => {
     const items = raw.items.slice(0, Items.bagSize(more) + 11).map((it, i) => Items.readItem(!raw.forms && it?.rarity === DATA.rarities.length - 1 ? { ...it, classic: true } : it, i + 1)); // Ethereal artefacts from before there were three of each stay as they were
     const size = Items.slotCount(more);
     const slots = Array.from({ length: size }, (_, i) => { const at = raw.slots[i]; return Number.isInteger(at) && items[at] && !Items.isArmour(items[at]) && raw.slots.indexOf(at) === i ? at + 1 : null; });
+    if (run) {
+      // Borrowed gear remembers what it replaced. Anything in a slot of the wrong kind, from an older run, moves to the first free one that suits it.
+      raw.items.slice(0, items.length).forEach((was, i) => { if (items[i] && n(was?.loan)) Object.assign(items[i], { loan: n(was.loan, DATA.trial.stay), lent: String(was.lent ?? '').slice(0, 20), instead: items[was.instead] ? was.instead + 1 : null }); });
+      const lost = slots.map((id, i) => id && !Items.fits(more, items[id - 1], i) ? (slots[i] = null, id) : null).filter(Boolean);
+      for (const id of lost) { const to = slots.findIndex((s, i) => s == null && Items.fits(more, items[id - 1], i)); if (to >= 0) slots[to] = id; }
+    }
     const armour = {};
     for (const part in DATA.parts) { const at = raw.armour?.[part]; if (Number.isInteger(at) && items[at] && Items.type(items[at]).part === part) armour[part] = at + 1; }
     const good = items.filter(Boolean);
@@ -2735,7 +2750,7 @@ globalThis.Rules = (() => {
     if (!good.some(Items.isWeapon)) good.push(Items.starter(nextItem++));
     if (!slots.some(weapon)) slots[Math.max(0, slots.indexOf(null))] = good.find(Items.isWeapon).id;
     const held = weapon(slots[raw.held]) ? raw.held : slots.findIndex(weapon);
-    return { ...more, kits: Items.readKits(raw.kits, items), items: good, slots, armour, held, leaves: n(raw.leaves), kills: n(raw.kills), looted: n(raw.looted), dry: n(raw.dry), nextItem };
+    return { ...more, kits: Items.readKits(raw.kits, items), items: good, slots, armour, held, leaves: run ? 0 : n(raw.leaves), kills: n(raw.kills), looted: n(raw.looted), dry: n(raw.dry), nextItem };
   }
 
   // Beats a mob outright, with its usual drops

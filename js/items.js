@@ -195,7 +195,7 @@ globalThis.Items = (() => {
   // Six rewards after every floor: a weapon, a piece of armour, an artefact, one of anything, and two boosts.
   function offers(g) {
     const floor = g.wave - 1, rand = seeded(g.run.seed + (g.seat || 0) * 977 + (g.run.fresh || 0) * 104729, floor), boss = !!stage(floor, g).boss, out = [], used = [];
-    const perks = Object.keys(DATA.run.perks), level = Math.min(DATA.maxLevel, 11 + Math.floor(DATA.run.level(floor) * 0.9));
+    const perks = Object.keys(DATA.run.perks), level = Math.min(DATA.maxLevel, 11 + Math.floor(runLevel(g, floor) * 0.9));
     for (const cls of ['weapon', 'armour', 'artefact', '']) {
       const type = anyType(rand, ORDINARY.filter(t => !used.includes(t) && (!cls || DATA.types[t].cls === cls)));
       used.push(type); out.push({ item: make(0, type, Math.min(4, Math.floor(rand() * 1.7 + floor / 8) + (boss ? 1 : 0)), level, rand) });
@@ -209,25 +209,32 @@ globalThis.Items = (() => {
   const othersCost = g => DATA.run.others * ((g.run?.fresh || 0) + 1);
   function others(g) {
     const cost = othersCost(g);
-    if (!g.run?.choose || g.run.over || g.leaves < cost) return false;
-    g.leaves -= cost; g.run.fresh = (g.run.fresh || 0) + 1;
+    if (!g.run?.choose || g.run.over || !pay(g, cost)) return false;
+    g.run.taken = []; g.run.fresh = (g.run.fresh || 0) + 1;
     return true;
   }
+  // Alone you take two of them, one after the other. In co-op it's one each.
+  const picksLeft = g => (solo(g) ? DATA.run.solo.picks : 1) - (g.run?.got || 0);
   function choose(g, n) {
-    const o = g.run?.choose && offers(g)[n];
+    const o = g.run?.choose && !g.run.taken?.includes(n) && offers(g)[n];
     if (!o) return false;
     const it = held(g);
-    if (o.item) take(g, { ...o.item, id: g.nextItem++ });
+    if (o.item && !take(g, { ...o.item, id: g.nextItem++ })) gain(g, DATA.rarities[o.item.rarity].scrap);
     if (o.perk === 'heart') g.run.hp += 20;
     if (o.perk === 'whet') { it.level = it.born = Math.min(DATA.maxLevel, it.level + 4); resize(it); }
     if (o.perk === 'insight') for (let i = 0; i < 2; i++) { const t = nextTree(it); if (t) t.done++; }
     if (o.perk === 'leaves') gain(g, g.run.coop ? DATA.trial.windfall : 60);
     if (o.perk === 'quick' || o.perk === 'sap') g.blessings[o.perk] = Math.min(DATA.blessings[o.perk].max, g.blessings[o.perk] + 1);
-    g.run.choose = false; g.run.fresh = 0;
+    if (picksLeft(g) > 1) { g.run.got = (g.run.got || 0) + 1; g.run.taken = [...(g.run.taken || []), n]; return true; }
+    g.run.choose = false; g.run.fresh = g.run.got = 0; g.run.taken = [];
     return true;
   }
 
-  const mobLevel = g => (g.run?.coop === 'gear' ? g.run.base + Math.min(g.wave, 10) - 1 + Math.floor(Math.max(0, g.wave - 10) / 2) : g.run ? DATA.run.level(g.wave) : DATA.areas[g.area].level + g.wave - 1) + (g.pact ? 4 : 0) + (g.boon?.effect.level || 0);
+  const runLevel = (g, floor) => (solo(g) ? DATA.run.solo : DATA.run).level(floor);
+  // How far past the gentle floors a run has gone, which makes everything tougher still
+  const depth = g => solo(g) ? Math.max(0, g.wave - DATA.run.solo.deep.from) : 0;
+  const deeper = (g, key, share = 1) => { const n = depth(g), D = DATA.run.solo.deep; return 1 + (n * D[key] + n * n * D.rush) * share; }; // Bosses only get half of it, because they're hard enough already
+  const mobLevel = g => (g.run?.coop === 'gear' ? g.run.base + Math.min(g.wave, 10) - 1 + Math.floor(Math.max(0, g.wave - 10) / 2) : g.run ? runLevel(g, g.wave) : DATA.areas[g.area].level + g.wave - 1) + (g.pact ? 4 : 0) + (g.boon?.effect.level || 0);
   const dropLevel = (g, rand) => Math.min(topLevel(g), 9 + Math.floor(mobLevel(g) * 0.9) + Math.floor(rand() * 3));
   // Armour comes in many kinds, so each one turns up half as often. Otherwise it would crowd everything else out.
   // Aura items only come from playing together, so nothing else ever rolls one.
@@ -279,7 +286,11 @@ globalThis.Items = (() => {
   }
 
   // ---------- Slots ----------
-  const slotCount = g => g.run && g.run.coop !== 'gear' ? DATA.slots.start + DATA.run.slots.filter(f => g.wave >= f).length : DATA.slots.start + DATA.slots.more.filter(m => g.progress[m.area].best >= m.wave).length;
+  // In a challenge run played alone, each slot only takes its own kind.
+  const solo = g => !!g.run && !g.run.coop;
+  const placeOf = (g, slot) => solo(g) ? DATA.run.solo.places[slot] : null;
+  const fits = (g, it, slot) => { const place = placeOf(g, slot); return !!it && !isArmour(it) && (!place || type(it).cls === place); };
+  const slotCount = g => solo(g) ? DATA.run.solo.places.length : g.run && g.run.coop !== 'gear' ? DATA.slots.start + DATA.run.slots.filter(f => g.wave >= f).length : DATA.slots.start + DATA.slots.more.filter(m => g.progress[m.area].best >= m.wave).length;
   function openSlots(g) {
     const before = g.slots.length;
     while (g.slots.length < slotCount(g)) g.slots.push(null);
@@ -291,7 +302,7 @@ globalThis.Items = (() => {
     // The first piece for a part of the body goes straight on.
     if (isArmour(it) && !find(g, g.armour[type(it).part])) { g.items.push(it); g.armour[type(it).part] = it.id; return true; }
     if (isArmour(it)) { if (bag(g).length >= bagSize(g)) return false; g.items.push(it); return true; }
-    const empty = g.slots.indexOf(null);
+    const empty = g.slots.findIndex((id, i) => id == null && fits(g, it, i));
     if (empty < 0 && bag(g).length >= bagSize(g)) return false;
     g.items.push(it);
     if (empty >= 0) g.slots[empty] = it.id;
@@ -301,7 +312,7 @@ globalThis.Items = (() => {
   // One slot always keeps a weapon, because something has to be in hand.
   function equip(g, id, slot) {
     if (isArmour(find(g, id))) { const part = type(find(g, id)).part; if (g.armour[part] === id) return false; g.armour[part] = id; return true; }
-    if (!find(g, id) || !(slot in g.slots)) return false;
+    if (!find(g, id) || !(slot in g.slots) || !fits(g, find(g, id), slot)) return false;
     const next = [...g.slots], from = next.indexOf(id);
     if (from >= 0) next[from] = next[slot];
     next[slot] = id;
@@ -337,7 +348,7 @@ globalThis.Items = (() => {
     g.kits.list[g.kits.at].gear = now;
     delete g.kits.list[n].gear;
     g.kits.at = n;
-    const slots = g.slots.map((_, i) => { const it = find(g, next.slots[i]); return it && !isArmour(it) ? it.id : null; });
+    const slots = g.slots.map((_, i) => { const it = find(g, next.slots[i]); return it && fits(g, it, i) ? it.id : null; });
     // Something always has to be in hand.
     if (!slots.some(id => isWeapon(find(g, id)))) slots[Math.max(0, slots.indexOf(null))] = inHand;
     g.slots = slots;
@@ -419,9 +430,9 @@ globalThis.Items = (() => {
     return true;
   }
 
-  // Leaves come from Yggdrasil, except in a co-op dungeon, where only trial leaves grow.
-  const purse = g => (g.run?.coop ? g.trial : g.leaves) || 0;
-  const gain = (g, n) => { if (g.run?.coop) g.trial = (g.trial || 0) + n; else g.leaves += n; };
+  // Leaves come from Yggdrasil, except in co-op dungeons and challenge runs, where only trial leaves grow.
+  const purse = g => (g.run ? g.trial : g.leaves) || 0;
+  const gain = (g, n) => { if (g.run) g.trial = (g.trial || 0) + n; else g.leaves += n; };
   const pay = (g, cost) => purse(g) >= cost && (gain(g, -cost), true);
   // An item's first tree is part of what it is, so only the others can be swapped.
   const canReroll = (it, treeIndex) => treeIndex > 0 && !it.practice && type(it).trees.length > it.trees.length;
@@ -661,6 +672,6 @@ globalThis.Items = (() => {
     return it;
   }
 
-  return { slotsOf, startsWith, riftPower, riftPowers, imbue, riftOn, finds, stow, readHaul, homeLevel, leftBehind, bringHome, huntable, hunt, edible, meals, eater, feed, knows, formOf, legacyOdds, freshKits, kitName, nameKit, kitsWith, useKit, saveKits, readKits, bagSize, topLevel, tag, tagName, cleanTag, nameTag, purse, gain, prizes, bestPrize, light, shine, auraLuck, teamAid, auraStep, setElement, auraPower, auraPrize, payer, spent, nextTree, fillSlots, powerKey, study, readSeen, listSeen, addSeen, sample, stage, seeded, offers, others, othersCost, choose, tale, setLevel, statsOf, signature, powerOf, sig, outgrown, clearOut, keep, mobLevel, isWeapon, isArmour, wearing, equipped, inUse, aid, shares, guards, protection, maxMana, maxStamina, heir, kin, raise, dropLevel, slotCount, openSlots, unequip, practice, lessons, levelLimit, fromOldArtefact, plain, isEthereal, quirk, roll, bestTier, STATS, score, type, label, wearLimit, worn, make, starter, find, held, bag, upgrades, bonus,
+  return { solo, placeOf, fits, picksLeft, runLevel, depth, deeper, slotsOf, startsWith, riftPower, riftPowers, imbue, riftOn, finds, stow, readHaul, homeLevel, leftBehind, bringHome, huntable, hunt, edible, meals, eater, feed, knows, formOf, legacyOdds, freshKits, kitName, nameKit, kitsWith, useKit, saveKits, readKits, bagSize, topLevel, tag, tagName, cleanTag, nameTag, purse, gain, prizes, bestPrize, light, shine, auraLuck, teamAid, auraStep, setElement, auraPower, auraPrize, payer, spent, nextTree, fillSlots, powerKey, study, readSeen, listSeen, addSeen, sample, stage, seeded, offers, others, othersCost, choose, tale, setLevel, statsOf, signature, powerOf, sig, outgrown, clearOut, keep, mobLevel, isWeapon, isArmour, wearing, equipped, inUse, aid, shares, guards, protection, maxMana, maxStamina, heir, kin, raise, dropLevel, slotCount, openSlots, unequip, practice, lessons, levelLimit, fromOldArtefact, plain, isEthereal, quirk, roll, bestTier, STATS, score, type, label, wearLimit, worn, make, starter, find, held, bag, upgrades, bonus,
     loot, bossLoot, take, equip, breakDown, buy, canReroll, reroll, openTree, repair, levelUp, ascend, reforge, openCache, bless, blessing, maxHealth, readItem, num };
 })();

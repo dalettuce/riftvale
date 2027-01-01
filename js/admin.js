@@ -130,7 +130,7 @@ globalThis.Admin = (() => {
       Object.assign(g.player, { hp: Items.maxHealth(g), mana: Items.maxMana(g), stamina: Items.maxStamina(g), cool: {}, quiver: {} });
       return 'Good as new.';
     },
-    leaves(g, o) { g.leaves += o.number ?? 100; return `You have ${g.leaves} leaves.`; },
+    leaves(g, o) { Items.gain(g, o.number ?? 100); return `You have ${Items.purse(g)} leaves.`; },
     xp(g, o) { for (const it of equipped(g)) it.xp += o.number ?? 1000; return `Added ${o.number ?? 1000} XP to everything equipped.`; },
     event(g, o) {
       const id = o.rest[0] && match(o.rest[0], EVENTS);

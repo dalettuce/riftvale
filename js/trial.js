@@ -1,4 +1,4 @@
-// Trial leaves: stone leaves that only grow inside a co-op dungeon, and what they buy there.
+// Trial leaves: stone leaves that only grow inside co-op dungeons and challenge runs, and what they buy there.
 // None of it leaves the dungeon. Loads after rules.js and before party.js, with no browser calls.
 Object.assign(DATA.trial, {
   // How many floors borrowed gear stays, and how long the next floor waits for people who are still looking
@@ -25,7 +25,7 @@ globalThis.Trial = (() => {
   const pay = (g, n) => g.trial >= n && ((g.trial -= n), true);
   function gift(g, id) {
     const k = Object.hasOwn(T.gifts, id) && T.gifts[id];
-    if (!k || !g.run?.coop || g.run.over || owned(g, id) >= k.max || !pay(g, cost(g, id))) return false;
+    if (!k || !g.run || g.run.over || owned(g, id) >= k.max || !pay(g, cost(g, id))) return false;
     g.boosts = { ...g.boosts, [id]: owned(g, id) + 1 };
     if (id === 'roots') g.player.hp = Math.min(Items.maxHealth(g), g.player.hp + k.each);
     if (id === 'heart') g.run.lives++;
@@ -47,7 +47,7 @@ globalThis.Trial = (() => {
   }
   // The type is there so that nobody pays for something they weren't looking at, when a floor ends at that very moment.
   function borrow(g, n, type) {
-    const it = g.run?.coop && !g.run.over && stock(g)[n];
+    const it = g.run && !g.run.over && stock(g)[n];
     if (!it || it.type !== type || g.items.some(i => i.loan && i.lent === key(g, n)) || g.trial < T.price[it.rarity] || !g.slots.includes(null) && Items.bag(g).length >= Items.bagSize(g)) return false;
     pay(g, T.price[it.rarity]);
     Object.assign(it, { id: g.nextItem++, lent: key(g, n) });
@@ -63,7 +63,7 @@ globalThis.Trial = (() => {
   }
   const key = (g, n) => `${g.wave}.${g.restock || 0}.${n}`;
   const lent = (g, n) => g.items.some(i => i.loan && i.lent === key(g, n));
-  function restock(g) { if (!g.run?.coop || g.run.over || !pay(g, T.restock)) return false; g.restock = (g.restock || 0) + 1; return true; }
+  function restock(g) { if (!g.run || g.run.over || !pay(g, T.restock)) return false; g.restock = (g.restock || 0) + 1; return true; }
 
   function handBack(g, it) {
     const part = Items.type(it).part, old = it.instead != null && Items.find(g, it.instead), free = old && !Items.inUse(g, old.id) ? old : null;
@@ -75,7 +75,7 @@ globalThis.Trial = (() => {
       const armed = i => Items.isWeapon(Items.find(g, i));
       if (!g.slots.some(i => i !== it.id && armed(i))) {
         const spare = Items.bag(g).filter(i => i !== it && Items.isWeapon(i)).sort((a, b) => Items.score(b) - Items.score(a))[0];
-        const to = Math.max(0, at >= 0 ? at : g.slots.indexOf(null));
+        const to = Math.max(0, at >= 0 ? at : g.slots.findIndex((s, i) => s == null && Items.fits(g, Items.held(g) || spare || Items.starter(0), i)));
         if (spare) g.slots[to] = spare.id; else { const sword = Items.starter(g.nextItem++); g.items.push(sword); g.slots[to] = sword.id; }
       }
       if (!armed(g.slots[g.held])) g.held = g.slots.findIndex(armed);
@@ -94,5 +94,7 @@ globalThis.Trial = (() => {
   const waiting = (g, dt) => !!g.run?.coop && !g.queue && !g.enemies.length && (g.patience ?? T.patience) > 0 && (g.team || [g]).some(m => m.browsing) && ((g.patience = (g.patience ?? T.patience) - dt), true);
   const rerollCost = times => T.reroll.base + T.reroll.each * times;
 
-  return { gift, cost, owned, stock, borrow, lent, restock, floor, browse, waiting, rerollCost };
+  // Some gifts read differently when there's no team.
+  const text = (g, id) => Items.solo(g) && { soup: 'Heals you by half, right now', heart: 'One more life' }[id] || T.gifts[id].text;
+  return { text, gift, cost, owned, stock, borrow, lent, restock, floor, browse, waiting, rerollCost };
 })();

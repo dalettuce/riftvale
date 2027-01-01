@@ -14,6 +14,8 @@
   const readKey = key => { try { return JSON.parse(localStorage.getItem(key)); } catch { return null; } };
   let game = Rules.create(readStore(), Date.now() >>> 0);
   const inCoop = () => !!game.run?.coop;
+  // Trial leaves grow in every kind of run, and replace Yggdrasil's until it's over
+  const inRun = () => !!game.run;
   let running = false, resetArmed = false;
   const esc = s => s.replace(/[&<>"]/g, c => `&#${c.charCodeAt(0)};`);
 
@@ -28,7 +30,7 @@
     mute: () => { setMuted(!Settings.muted); say(game.player, Settings.muted ? 'Sound off' : 'Sound on', '#d6f2ea', 1.2); },
     perks: () => showPerks(!perksOpen), items: () => game.yard || openAlmanac(), bag: () => game.yard || openGear(), mobs: () => game.yard || openGallery(),
     ...Object.fromEntries(Array.from({ length: DATA.kits }, (_, n) => [`kit${n + 1}`, () => wearKit(n)])),
-    pause: () => coop.playing || (running ? pause() : start()), trial: () => inCoop() && openTrial()
+    pause: () => coop.playing || (running ? pause() : start()), trial: () => inRun() && openTrial()
   };
   addEventListener('keydown', e => {
     if (/^(INPUT|SELECT)$/.test(e.target.tagName) || document.querySelector('dialog[open]') || e.ctrlKey || e.metaKey || e.altKey) return;
@@ -121,7 +123,7 @@
     const p = game.player, dx = Number.isFinite(e.x) ? e.x - p.x : 0, dy = Number.isFinite(e.y) ? e.y - p.y : 0, far = Math.hypot(dx, dy);
     const foe = id === 'hit' || id === 'kill' ? game.enemies.find(o => o.id === e.id || o.x === e.x && o.y === e.y)?.kind : undefined;
     const as = id === 'pickup' && e.item?.rift ? 'rift' : id === 'pickup' && e.item && Items.isEthereal(e.item) ? 'rare' : id;
-    Sounds.play(as, { ...e, hand: e.foe ? 'foe' : Items.held(game)?.type, foe, stone: inCoop() }, Settings.loudness * Math.max(0.35, 1 - far / 700), dx / 320);
+    Sounds.play(as, { ...e, hand: e.foe ? 'foe' : Items.held(game)?.type, foe, stone: inRun() }, Settings.loudness * Math.max(0.35, 1 - far / 700), dx / 320);
   }
   const SOUND = Object.fromEntries(Sounds.ids().map(id => [id, e => hear(id, e)]));
 
@@ -279,7 +281,7 @@
       if (tier > 1 && !game.beaten[kind].tiers[tier]) banner(mobName(e.mob), 'Your first of this tier');
     },
     dash: e => burst(e.x, e.y + 6, ['#cfe0cf'], 6, 40),
-    leaf: e => burst(e.x, e.y, inCoop() ? ['#b9c9cf', '#ffffff', '#7d929b'] : ['#a9e36b', '#fff'], 6, 50),
+    leaf: e => burst(e.x, e.y, inRun() ? ['#b9c9cf', '#ffffff', '#7d929b'] : ['#a9e36b', '#fff'], 6, 50),
     returned: e => { say(e, `${Items.label(e.item)} went back`, '#b9c9cf', 2.2); burst(e.x, e.y - 8, ['#b9c9cf', '#ffffff'], 16, 70); }
   };
 
@@ -1249,7 +1251,7 @@
       }
       const y = d.y - Math.abs(Math.sin(t * 4)) * 3;
       shadow(d.x, d.y + 4, 4);
-      if (inCoop()) { box('#1b1524', d.x - 4, y - 4, 8, 8); box('#8fa3ab', d.x - 3, y - 3, 6, 6); box('#dfe9ec', d.x - 3, y - 3, 3, 2); box('#5f7078', d.x, y - 1, 1, 4); box('#5f7078', d.x + 1, y, 2, 1); continue; }
+      if (inRun()) { box('#1b1524', d.x - 4, y - 4, 8, 8); box('#8fa3ab', d.x - 3, y - 3, 6, 6); box('#dfe9ec', d.x - 3, y - 3, 3, 2); box('#5f7078', d.x, y - 1, 1, 4); box('#5f7078', d.x + 1, y, 2, 1); continue; }
       box('#1b1524', d.x - 4, y - 4, 8, 8); box('#a9e36b', d.x - 3, y - 3, 6, 6); box('#e4ffc0', d.x - 1, y - 3, 1, 6);
     }
     // Red patches show where a blow is about to land
@@ -1485,7 +1487,7 @@
   // The mark in the corner of a riftborn item
   const born = it => it?.rift ? '<span class="born" aria-hidden="true"></span>' : '', bornText = it => it.rift ? ', riftborn' : '';
   const bornHtml = it => { const r = Items.riftPower(it); return r ? `<span class="bornLine"><b>Riftborn: ${r.name}</b> ${r.text}</span>` : ''; };
-  const leavesText = (n, stone = inCoop()) => `${n} ${stone ? 'trial ' : ''}${n === 1 ? 'leaf' : 'leaves'}`;
+  const leavesText = (n, stone = inRun()) => `${n} ${stone ? 'trial ' : ''}${n === 1 ? 'leaf' : 'leaves'}`;
 
   // The cheapest upgrade the held weapon can afford.
   function affordable(it) {
@@ -1523,6 +1525,9 @@
   // On an item's own page
   const labelHtml = it => inCoop() || it.loan ? '' : `<div id="labels"><span>Label</span><div class="swatches">${DATA.tags.map((_, i) => swatch(i + 1, it.tag === i + 1, 'tag', `${it.tag === i + 1 ? 'Take off' : 'Label it'} ${Items.tagName(game, i + 1)}`)).join('')}</div>${it.tag ? `<input data-tagname="${it.tag}" maxlength="16" autocomplete="off" aria-label="Name of this label" value="${esc(Items.tagName(game, it.tag))}">` : '<span class="soft">Pick a colour to group it with others</span>'}</div>`;
 
+  // What a slot is for, where that matters: in a challenge run each one only takes its own kind.
+  const PLACES = { weapon: { name: 'Weapon', badge: 'might' }, artefact: { name: 'Artefact', badge: 'orbs' }, pet: { name: 'Pet', badge: 'paw' } };
+  const placeHint = i => { const k = PLACES[Items.placeOf(game, i)]; return k ? `<img class="place" src="${badgeUrl(k.badge)}" alt="">` : ''; }, placeName = i => PLACES[Items.placeOf(game, i)]?.name.toLowerCase();
   const tile = (it, act, value, extra = '') => `<button class="tile ${it && it === picked() ? 'on' : ''}" data-act="${act}" data-v="${value}" ${it ? `style="--r:${tint(it)}" aria-label="${Items.label(it)}, gear score ${Items.score(it)}${bornText(it)}${it.tag ? `, ${esc(Items.tagName(game, it.tag))} label` : ''}"` : 'disabled aria-label="Empty"'}>${it ? `<img src="${iconUrl(it)}" alt="">${born(it)}${flag(it)}${it.loan ? `<q class="loanTag" aria-label="Borrowed, ${it.loan} floors left">${it.loan}</q>` : ''}<small class="${beats(it) ? 'up' : ''}">${Items.score(it)}</small>` : ''}${extra}</button>`;
 
   // Only what you have and the next upgrade can be read. Everything after that is a surprise.
@@ -1612,7 +1617,7 @@
       ${it.rift ? `<p id="bornNote"><img src="${badgeUrl(Items.riftPower(it).badge)}" alt=""><span><b>Riftborn: ${Items.riftPower(it).name}</b> ${Items.riftPower(it).text}. It works while ${wear ? 'you’re wearing it' : weapon ? 'this is in your hand' : 'this is in any slot'}, and riftborn items have room for an extra skill tree.</span></p>` : ''}
       ${k.aura ? auraHtml(it) : ''}${it.quirks.length ? `<ul id="quirks">${it.quirks.map(q => `<li><b>${DATA.quirks[q].name}</b> ${DATA.quirks[q].text}</li>`).join('')}</ul><p class="soft">This quirk works while ${wear ? 'you’re wearing it' : 'the item is in any slot'}.</p>` : ''}
       ${kitNote(it)}<ul id="stats">${stats}</ul>${wear ? `<p class="soft">Protection is how much of every blow this piece stops, and vitality adds health. ${on ? `Everything you’re wearing stops ${stops(Items.protection(game))} together` : `Everything you’re wearing stops ${stops(Items.protection(game))} now, and ${stops(wearingIt(it))} with this on`}.</p>` : ''}${it !== rival ? `<p class="soft">Differences are against ${weapon ? 'the weapon in your hand' : wear ? `what you’re wearing, ${Items.label(rival)}` : `your ${Items.label(rival)}`}.</p>` : ''}
-      ${wear ? `<div class="acts"><button data-act="${on ? 'unequip' : 'equip'}" data-v="${k.part}">${on ? 'Take it off' : 'Wear it'}</button></div>` : `<div class="acts"><span>${at < 0 ? 'Equip in slot' : 'Move to slot'}</span>${game.slots.map((_, i) => at === i ? '' : `<button data-act="equip" data-v="${i}" aria-label="${at < 0 ? 'Equip in' : 'Move to'} slot ${i + 1}">${i + 1}</button>`).join('')}${at >= 0 ? `<button data-act="unequip" data-v="${at}">Put in bag</button>` : ''}</div>`}
+      ${wear ? `<div class="acts"><button data-act="${on ? 'unequip' : 'equip'}" data-v="${k.part}">${on ? 'Take it off' : 'Wear it'}</button></div>` : `<div class="acts"><span>${at < 0 ? 'Equip in slot' : 'Move to slot'}</span>${game.slots.map((_, i) => at === i || !Items.fits(game, it, i) ? '' : `<button data-act="equip" data-v="${i}" aria-label="${at < 0 ? 'Equip in' : 'Move to'} slot ${i + 1}">${i + 1}</button>`).join('')}${at >= 0 ? `<button data-act="unequip" data-v="${at}">Put in bag</button>` : ''}</div>`}
       ${inCoop() || it.level < Items.levelLimit(game, it) || it.level >= DATA.peakLevel ? '' : `<p class="soft">${it.level >= Items.topLevel(game) ? `Level ${it.level} is as high as your items go for now.${game.run ? '' : ' World’s crown, in the leaf shop, raises that.'}` : `It dropped at level ${it.born}, so it can’t grow past ${it.level}. Newer drops can.`}</p>`}
       <div class="acts">
         ${!grows ? '' : `${!it.practice && it.level < Items.levelLimit(game, it) ? `<button data-act="level" ${it.xp < up.xp || Items.purse(game) < up.leaves ? 'disabled' : ''}>Level up for ${up.leaves} leaves and ${up.xp} XP</button>` : ''}
@@ -1689,10 +1694,11 @@
   }
   // ---------- Trial leaves ----------
   // The stone tree in a co-op dungeon. The next floor waits while somebody is looking, but a fight that has started doesn't.
+  let backTo = false; // Carry on fighting once it's closed
   function openTrial() {
-    if (!inCoop() || game.run.over || game.run.choose) return;
-    letGo();
-    if (!$('trial').open) { $('trial').showModal(); Trial.browse(game, 1); }
+    if (!inRun() || game.run.over || inCoop() && game.run.choose || game.event) return;
+    if (inCoop()) letGo(); else if (running) { pause(); backTo = true; }
+    if (!$('trial').open) { $('trial').showModal(); if (inCoop()) Trial.browse(game, 1); }
     $('trialList').scrollTop = 0; drawTrial();
   }
   // Only touches the page when something really changed, so a click never lands on a button that has just been replaced.
@@ -1701,17 +1707,17 @@
   function drawTrial() {
     const box = $('trial');
     if (!box.open) return;
-    if (!inCoop() || game.run.over) { box.close(); return; }
+    if (!inRun() || game.run.over) { box.close(); return; }
     const was = document.activeElement?.closest('#trial') ? { ...document.activeElement.dataset } : null, have = Items.purse(game), T = DATA.trial;
     const cost = (n, can) => `<em class="price ${can ? '' : 'short'}"><img src="${badgeUrl('stoneleaf')}" alt="">${n}<span class="sr"> trial leaves</span></em>`;
     $('purse3').innerHTML = `<img src="${badgeUrl('stoneleaf')}" alt="">${leavesText(have)}`;
-    $('trialSay').textContent = fighting() ? 'The fight is still going on out there!' : 'The next floor waits while you look, for a little while.';
+    $('trialSay').textContent = !inCoop() ? 'The fight waits while you look.' : fighting() ? 'The fight is still going on out there!' : 'The next floor waits while you look, for a little while.';
     paste('gifts', Object.entries(T.gifts).map(([id, k]) => {
       const n = Trial.owned(game, id), done = n >= k.max, price = done ? 0 : Trial.cost(game, id), can = !done && have >= price;
-      return `<button class="gift ${done ? 'done' : can ? 'can' : ''}" data-boost="${id}" aria-disabled="${!can}" style="--c:${Art.badgeTint(k.badge)}"><i class="gem"><img src="${badgeUrl(k.badge)}" alt=""></i><b>${k.name}</b><span>${k.text}</span>
+      return `<button class="gift ${done ? 'done' : can ? 'can' : ''}" data-boost="${id}" aria-disabled="${!can}" style="--c:${Art.badgeTint(k.badge)}"><i class="gem"><img src="${badgeUrl(k.badge)}" alt=""></i><b>${inCoop() || id !== 'heart' ? k.name : 'Spare heart'}</b><span>${Trial.text(game, id)}</span>
         ${k.max > 1 && k.max < 99 ? `<u class="pips" role="img" aria-label="${n} of ${k.max} bought">${Array.from({ length: k.max }, (_, i) => `<s class="${i < n ? 'on' : ''}"></s>`).join('')}</u>` : '<u class="pips"></u>'}${done ? '<em class="price">All bought</em>' : cost(price, can)}</button>`;
     }).join(''));
-    $('lendNote').textContent = `Goes back after ${T.stay} floors`;
+    $('lendNote').textContent = `Goes back after ${T.stay} floors`; $('trialNote').textContent = inCoop() ? 'Trial leaves only work in this dungeon. Whatever you have left at the end can swap your five rewards for others.' : 'Trial leaves only work in this run. They also pay for upgrades to your gear, and for six other rewards.';
     paste('lend', Trial.stock(game).map((it, n) => {
       const gone = Trial.lent(game, n), price = T.price[it.rarity], can = !gone && have >= price, own = Items.signature(it);
       return `<button class="gift ${gone ? 'done' : can ? 'can' : ''}" data-lend="${n}" data-type="${it.type}" aria-disabled="${!can}" style="--c:${tint(it)}"><i class="gem box"><img src="${iconUrl(it)}" alt=""></i><b style="color:${tint(it)}">${Items.label(it)}</b><span>${own ? `<b class="small">${own.name}.</b> ${own.text}` : Items.type(it).text}.<br>Level ${it.level}, ${it.trees.map(t => DATA.trees[t.id].name).join(', ')}, with ${T.gear.done} upgrades each</span>${gone ? '<em class="price">You have it</em>' : cost(price, can)}</button>`;
@@ -1720,18 +1726,18 @@
     if (was) [...box.querySelectorAll('button')].find(b => was.boost ? b.dataset.boost === was.boost : was.lend ? b.dataset.lend === was.lend : was.restock && b.dataset.restock)?.focus({ preventScroll: true });
   }
   $('trialBtn').addEventListener('click', openTrial);
-  $('trial').addEventListener('close', () => { if (inCoop()) Trial.browse(game, 0); });
+  $('trial').addEventListener('close', () => { if (inCoop()) Trial.browse(game, 0); else if (backTo && inRun()) start(); backTo = false; });
   $('trial').addEventListener('click', e => {
     const b = e.target.closest('button');
     if (!b || b.getAttribute('aria-disabled') === 'true') return;
     if (b.dataset.shut) return $('trial').close();
     const done = b.dataset.boost ? Trial.gift(game, b.dataset.boost) : b.dataset.lend ? Trial.borrow(game, +b.dataset.lend, b.dataset.type) : b.dataset.restock ? Trial.restock(game) : false;
     if (!done) return;
-    SOUND.buy(); lastUi = ''; refresh();
+    SOUND.buy(); writeStore(); lastUi = ''; refresh();
     if (!calm) for (let i = 0; i < 24; i++) sparks.push({ x: 160 + (Math.random() - 0.5) * 200, y: 20 + Math.random() * 20, vx: Math.random() * 60 - 30, vy: Math.random() * -50, life: 0.5 + Math.random() * 0.6, col: i % 2 ? '#ffffff' : '#b9c9cf' });
   });
   function openShop() {
-    if (inCoop()) return openTrial();
+    if (inRun()) return openTrial();
     if (running) pause();
     if (!$('grove').open) $('grove').showModal();
     $('groveList').scrollTop = 0;
@@ -1817,13 +1823,13 @@
       $('count').textContent = Items.worn(it) ? 'Worn out' : k.ammo ? `${k.unit} ${Rules.ammo(game, it)}/${Rules.ammoMax(game, it)}` : k.tempo ? `${k.tempo.unit} ${p.tempo}/${Rules.tempoMax(it)}` : it.trees.some(t => t.id === 'stormcaller' && t.done) ? `Hit ${it.hits % 10}/10` : '';
       const deal = (id, n, text) => `<span title="${text}"><img src="${Art.badge(id).toDataURL()}" alt="${text}">${n}</span>`;
       $('deals').innerHTML = (game.twist ? deal(DATA.twists[game.twist].badge, '', `${DATA.twists[game.twist].name}: ${DATA.twists[game.twist].text}`) : '') + (game.pact ? deal('charge', game.pact.left, `The Red Bargain: ${game.pact.left} hard waves to go`) : '') + (game.boon ? (b => deal(b.badge, game.boon.waves, `${b.name}: ${b.text}. Waves left: ${game.boon.waves}`))(DATA.boons[game.boon.id]) : '');
-      $('bar').innerHTML = game.slots.map((id, i) => { const o = Items.find(game, id); return `<button data-slot="${i}" class="${i === game.held ? 'on' : ''}${o && !Items.isWeapon(o) ? ' magic' : ''}" ${o ? `style="--r:${tint(o)}" aria-label="Slot ${i + 1}: ${Items.label(o)}${bornText(o)}, ${o.trees.map(t => DATA.trees[t.id].name).join(', ')}"` : `disabled aria-label="Slot ${i + 1}: empty"`}>${o ? `${Items.isWeapon(o) ? '' : '<i></i>'}<img src="${iconUrl(o)}" alt="">${born(o)}${symbols(o)}${o.loan ? `<q class="loanTag">${o.loan}</q>` : ''}` : ''}<small>${esc(Settings.first(`slot${i + 1}`))}</small></button>`; }).join('');
+      $('bar').innerHTML = game.slots.map((id, i) => { const o = Items.find(game, id); return `<button data-slot="${i}" class="${i === game.held ? 'on' : ''}${o && !Items.isWeapon(o) ? ' magic' : ''}" ${o ? `style="--r:${tint(o)}" aria-label="Slot ${i + 1}: ${Items.label(o)}${bornText(o)}, ${o.trees.map(t => DATA.trees[t.id].name).join(', ')}"` : `disabled aria-label="Slot ${i + 1}: empty${placeName(i) ? `, for ${placeName(i) === 'artefact' ? 'an' : 'a'} ${placeName(i)}` : ''}"`}>${o ? `${Items.isWeapon(o) ? '' : '<i></i>'}<img src="${iconUrl(o)}" alt="">${born(o)}${symbols(o)}${o.loan ? `<q class="loanTag">${o.loan}</q>` : ''}` : placeHint(i)}<small>${esc(Settings.first(`slot${i + 1}`))}</small></button>`; }).join('');
     }
     refreshBars();
     if (busy && now - bagAt < 500) return;
     bagAt = now;
     drawPerks();
-    const ui = JSON.stringify([game.items, game.slots, game.armour, game.look, game.event, game.held, Items.purse(game), game.blessings, game.boosts, game.restock, inCoop() && [fighting(), !!coop.end, coop.end?.times, !!coop.end?.got], chosen, sure, game.custom, game.hunt, game.area, game.arena, game.stars, game.tags, game.kits, naming, sorting, game.run && [game.run.lives, game.run.choose, game.run.fresh, game.run.over], game.wave, game.progress]);
+    const ui = JSON.stringify([game.items, game.slots, game.armour, game.look, game.event, game.held, Items.purse(game), game.blessings, game.boosts, game.restock, inCoop() && [fighting(), !!coop.end, coop.end?.times, !!coop.end?.got], chosen, sure, game.custom, game.hunt, game.area, game.arena, game.stars, game.tags, game.kits, naming, sorting, game.run && [game.run.lives, game.run.choose, game.run.fresh, game.run.got, game.run.over], game.wave, game.progress]);
     if (ui === lastUi) return;
     lastUi = ui;
     if (game.yard) { drawYard(); return; }
@@ -1832,7 +1838,7 @@
     const all = Items.bag(game), bag = all.filter(it => (!sorting.tag || it.tag === sorting.tag) && KINDS[sorting.kind].fits(it)).sort((a, b) => !!b.keep - !!a.keep || ORDERS[sorting.order].by(a, b) || Items.score(b) - Items.score(a)), old = Items.outgrown(game).length;
     // Only as many rows as there are items, plus one, so the page stays short.
     const shown = sorting.tag || sorting.kind !== 'all' ? bag.length : Math.min(Items.bagSize(game), Math.max(20, Math.ceil((bag.length + 1) / 5) * 5));
-    $('slots').innerHTML = game.slots.map((id, i) => tile(Items.find(game, id), 'pick', id, Settings.has(`slot${i + 1}`) ? `<kbd>${esc(Settings.first(`slot${i + 1}`))}</kbd>` : '')).join('');
+    $('slots').innerHTML = game.slots.map((id, i) => tile(Items.find(game, id), 'pick', id, (id == null ? placeHint(i) : '') + (Settings.has(`slot${i + 1}`) ? `<kbd>${esc(Settings.first(`slot${i + 1}`))}</kbd>` : ''))).join('');
     $('worn').innerHTML = Object.entries(DATA.parts).map(([part, name]) => { const it = Items.find(game, game.armour[part]); return it ? tile(it, 'pick', it.id) : `<button class="tile" disabled aria-label="${name}: nothing worn">${name}</button>`; }).join('');
     $('guardNote').textContent = Items.wearing(game).length ? `Stops ${stops(Items.protection(game))}` : 'Mobs drop it';
     $('bag').innerHTML = !shown ? '<p class="soft">Nothing here matches.</p>' : Array.from({ length: shown }, (_, i) => tile(bag[i], 'pick', bag[i]?.id, bag[i]?.keep ? '<s aria-label="Kept">★</s>' : bag[i] && !(game.run?.coop === 'gear') && Items.eater(game, bag[i]) ? '<s class="food" aria-label="Can raise something you use">▲</s>' : '')).join('');
@@ -1841,11 +1847,11 @@
     $('bagCount').textContent = `${all.length} of ${Items.bagSize(game)}`;
     drawSorting(all); drawKits();
     const locked = DATA.slots.more[game.slots.length - DATA.slots.start], runSlot = DATA.run.slots[game.slots.length - DATA.slots.start];
-    $('nextSlot').textContent = game.run?.coop === 'gear' ? '' : game.run ? (runSlot ? `Slot ${game.slots.length + 1} opens on floor ${runSlot}.` : '') : locked ? `Slot ${game.slots.length + 1} opens at wave ${locked.wave} in ${DATA.areas[locked.area].name}.` : '';
+    $('nextSlot').textContent = game.run?.coop === 'gear' ? '' : Items.solo(game) ? 'Two slots for weapons, four for artefacts and one for a pet.' : game.run ? (runSlot ? `Slot ${game.slots.length + 1} opens on floor ${runSlot}.` : '') : locked ? `Slot ${game.slots.length + 1} opens at wave ${locked.wave} in ${DATA.areas[locked.area].name}.` : '';
     $('purse').textContent = leavesText(Items.purse(game));
     $('charms').innerHTML = charmsHtml(); $('charmCount').textContent = `${Object.keys(game.stars).length} of ${Object.keys(DATA.stars).length}. They always work`;
     drawShop(); drawTrial();
-    $('visit').textContent = inCoop() ? 'Spend trial leaves' : 'Spend leaves at Yggdrasil';
+    $('visit').textContent = inRun() ? 'Spend trial leaves' : 'Spend leaves at Yggdrasil';
     for (const id of ['areas', 'maker', 'treeBtn', 'reset', 'learnBtn']) if ($(id)) $(id).hidden = !!game.run;
     if (!game.run) $('areaList').innerHTML = areasHtml();
     $('challenge').innerHTML = runHtml();
@@ -2038,7 +2044,7 @@
   // Swaps the whole game over to another save, with the skill trees that belong to it
   function use(next) { writeStore(); swapTo(next); }
   function swapTo(next) {
-    game = next; document.body.classList.toggle('inTeam', !!game.run?.coop); $('teamBtn').textContent = game.run?.coop ? 'Team' : 'Friends'; if (inCoop()) show('bag', false); document.body.classList.toggle('ownGear', game.run?.coop === 'gear'); TreeMaker.install(game.run ? [] : game.custom);
+    game = next; document.body.classList.toggle('inTeam', !!game.run?.coop); document.body.classList.toggle('inRun', !!game.run); $('teamBtn').textContent = game.run?.coop ? 'Team' : 'Friends'; if (inCoop()) show('bag', false); document.body.classList.toggle('ownGear', game.run?.coop === 'gear'); TreeMaker.install(game.run ? [] : game.custom);
     chosen = null; spoils = null; note1.life = 0; speech = null; bits = []; words = []; scene.clear(); views.clear();
     cam.x = game.player.x - W / 2; cam.y = game.player.y - H / 2;
     maker.fresh(); refresh();
@@ -2079,7 +2085,7 @@
     const best = all.top ? `<p>Your best: <b>floor ${all.top.floor}</b>, ${all.top.kills} mobs in ${clock(all.top.time)}, on code ${all.top.code}.</p>` : '';
     if (game.run) return `<p>You’re on <b>floor ${game.wave}</b> of challenge <b>${game.run.code}</b> with ${game.run.lives} ${game.run.lives === 1 ? 'life' : 'lives'} left.${game.run.over ? '' : bornCount()}${game.run.tampered ? ' Admin commands were used, so this run won’t count.' : ''}</p><div class="acts"><button data-run="share">Copy the challenge</button><button data-run="leave">Back to your main game</button>${sure === 'quit' ? '<button data-run="end">Really give up?</button>' : '<button data-run="quit">Give up this run</button>'}</div><p role="status">${runNote}</p>`;
     const h = game.haul?.[0], waiting = h ? `<div id="haul"><h3>Choose one riftborn item to take home</h3><p>You found ${h.items.length === 1 ? 'this' : 'these'} on challenge ${h.code}, which ended on floor ${h.floor}.</p>${haulHtml(h, Items.homeLevel(game))}</div>` : '';
-    return `${waiting}<p>Start again with one sword and five lives. Pick one of six rewards after every floor, and see how far you get. Your main game stays as it is, but some rewards are <b class="bornText">riftborn</b>, with a power of their own and an extra skill tree. When the run ends, you choose one of yours to take home.</p>${best}
+    return `${waiting}<p>Start again with one sword and five lives. Pick two of six rewards after every floor, and see how far you get. The first floors are gentle, and it gets harder all the way down. Mobs drop trial leaves to spend at the stone tree. Your main game stays as it is, but some rewards are <b class="bornText">riftborn</b>, with a power of their own and an extra skill tree. When the run ends, you choose one of yours to take home.</p>${best}
       <div class="acts">${going ? `<button data-run="resume">Carry on with ${Rules.cleanCode(saved.run.code)}, floor ${+saved.wave || 1}</button>` : ''}<input id="runCode" aria-label="Challenge code" placeholder="A friend’s code, or any word" maxlength="12" autocomplete="off" spellcheck="false" value="${asked}"><button data-run="go">${going ? 'Start a new run instead' : 'Start a run'}</button></div><p role="status">${runNote || 'Everyone with the same code gets the same waves and the same rewards.'}</p>`;
   }
   async function share(where) {
@@ -2145,11 +2151,12 @@
       return;
     }
     const next = Items.stage(game.wave, game);
-    box.innerHTML = `<h2>Floor ${game.wave - 1} cleared. Pick one</h2><div class="picks six">${Items.offers(game).map((o, i) => {
+    box.innerHTML = `<h2>Floor ${game.wave - 1} cleared. Pick ${r.got ? 'one more' : Items.picksLeft(game) > 1 ? 'two' : 'one'}</h2><div class="picks six">${Items.offers(game).map((o, i) => {
+      const had = r.taken?.includes(i); if (had) return `<button class="had" disabled style="--r:${o.item ? tint(o.item) : '#a9e36b'}"><kbd>✓</kbd><img src="${o.item ? iconUrl(o.item) : badgeUrl(DATA.run.perks[o.perk].badge)}" alt=""><b>${o.item ? Items.label(o.item) : DATA.run.perks[o.perk].name}</b><span>It’s yours</span></button>`;
       if (o.perk) return `<button data-pick="${i}" style="--r:#a9e36b"><kbd>${i + 1}</kbd><img src="${Art.badge(DATA.run.perks[o.perk].badge).toDataURL()}" alt=""><b>${DATA.run.perks[o.perk].name}</b><span>${o.perk === 'leaves' && r.coop ? `${DATA.trial.windfall} trial leaves to spend in this dungeon` : DATA.run.perks[o.perk].text}</span></button>`;
       const k = Items.type(o.item), own = Items.signature(o.item);
       return `<button data-pick="${i}" class="${o.item.rift ? 'rifty' : ''}" style="--r:${tint(o.item)}"><kbd>${i + 1}</kbd><img src="${iconUrl(o.item)}" alt=""><b>${Items.label(o.item)}</b><em>Level ${o.item.level}, ${o.item.trees.map(t => DATA.trees[t.id].name).join(', ')}</em>${o.item.rift ? bornHtml(o.item) : `<span>${own ? `${own.name}: ${own.text}` : k.text}</span>`}</button>`;
-    }).join('')}</div><div class="acts"><button data-others="1" ${game.leaves < Items.othersCost(game) ? 'disabled' : ''}>Show me six others for ${leavesText(Items.othersCost(game))}</button></div><p>You have ${leavesText(game.leaves)}. Next: ${next.boss ? DATA.bosses[next.boss].name : DATA.areas[next.area].name}.${r.coop ? '' : bornCount()}</p>`;
+    }).join('')}</div><div class="acts"><button data-others="1" ${Items.purse(game) < Items.othersCost(game) ? 'disabled' : ''}>Show me six others for ${leavesText(Items.othersCost(game))}</button>${r.coop ? '' : '<button data-stone="1">Visit the stone tree</button>'}</div><p>You have ${leavesText(Items.purse(game))}. Next: ${next.boss ? DATA.bosses[next.boss].name : DATA.areas[next.area].name}.${r.coop ? '' : bornCount()}</p>`;
   }
   // ---------- Bringing a riftborn item home ----------
   const bornCount = () => { const n = Items.finds(game).length; return n ? ` You have <b class="bornText">${n} riftborn ${n === 1 ? 'item' : 'items'}</b>, and one can come home when the run ends.` : ' Look out for <b class="bornText">riftborn</b> rewards: when the run ends, you can take one home.'; };
@@ -2194,11 +2201,14 @@
     }
     const rifty = game.run?.choose && Items.offers(game)[n]?.item?.rift;
     if (!Items.choose(game, n)) return;
-    (rifty ? SOUND.rift : SOUND.buy)(); writeStore(); refresh(); start();
+    (rifty ? SOUND.rift : SOUND.buy)(); writeStore(); lastUi = '';
+    if (game.run?.choose) { shownAt = performance.now() - 250; refresh(); return; }
+    refresh(); start();
   }
   $('choices').addEventListener('click', e => {
     const b = e.target.closest('button');
     if (!b) return;
+    if (b.dataset.stone) { openTrial(); return; }
     if (b.dataset.prize) { takePrize(+b.dataset.prize); return; }
     if (b.dataset.again) { if (!tooSoon() && coop.rerollPrizes()) { shownAt = performance.now(); SOUND.slot({}); lastUi = ''; refresh(); } return; }
     if (b.dataset.others) { if (!tooSoon() && Items.others(game)) { shownAt = performance.now(); SOUND.slot({}); writeStore(); lastUi = ''; refresh(); } return; }

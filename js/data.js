@@ -114,12 +114,20 @@ globalThis.DATA = {
   run: {
     lives: 5, bossHp: 0.75, level: floor => 1 + Math.floor((floor - 1) * 1.5), slots: [3, 6, 10, 14],
     stages: [['deepspine', 5], ['odrun', 1], ['stillwinter', 5], ['choir', 5], ['kilnlands', 5], ['steppe', 5], ['glass', 5]],
-    others: 20, // Leaves for six other rewards, and 20 more each time on the same floor
+    // Playing alone: every slot has its own kind and all of them are open from the start, you pick two rewards a floor, and trial leaves grow faster
+    solo: {
+      places: ['weapon', 'weapon', 'artefact', 'artefact', 'artefact', 'artefact', 'pet'], picks: 2, leaves: 1.5, clear: 12, // More leaves from mobs, and a handful for every floor
+      // Gentler than co-op for the first ten floors or so, and then steeper all the way down
+      level: floor => 1 + Math.floor((floor - 1) * 1.2 + (floor - 1) ** 2 * 0.04),
+      // From `from` on, every floor also makes mobs this much tougher and harder hitting, and now and then one more of them fights you at once
+      deep: { from: 10, health: 0.08, damage: 0.09, rush: 0.003, crowd: 6, most: 10 }
+    },
+    others: 20, // Trial leaves for six other rewards, and 20 more each time on the same floor
     perks: {
       heart: { badge: 'guard', name: 'Thick bark', text: '+20 maximum health for the rest of the run' },
       whet: { badge: 'might', name: 'Whetstone', text: 'The weapon in your hand gains 4 levels' },
       insight: { badge: 'swap', name: 'Insight', text: 'Unlock the next two upgrades on the weapon in your hand' },
-      leaves: { badge: 'spores', name: 'Windfall', text: '60 leaves to spend at Yggdrasil' },
+      leaves: { badge: 'spores', name: 'Windfall', text: '60 trial leaves to spend in this run' },
       quick: { badge: 'haste', name: 'Nimble bark', text: 'Your dodge recharges 8% faster' },
       sap: { badge: 'heal', name: 'Sweet sap', text: 'Heal 8 more after every wave' }
     }

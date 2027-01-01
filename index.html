@@ -109,7 +109,7 @@ h3 img{width:22px;image-rendering:pixelated;vertical-align:-4px;margin-right:6px
 <dialog id="grove" aria-labelledby="groveTitle"><div class="canopy"><canvas id="world" width="320" height="100" aria-hidden="true"></canvas><h2 id="groveTitle">Yggdrasil</h2><p id="purse2" role="status"></p><button data-shut="1" aria-label="Close the leaf shop">✕</button></div>
   <div id="groveList"><div class="top"><h3>Gifts</h3><p>They last for good</p></div><div id="shop"></div><div class="top"><h3>Caches</h3><p id="cacheNote"></p></div><div id="legacy"></div><div id="caches"></div><p id="xpNote" class="soft"></p></div></dialog>
 <dialog id="trial" aria-labelledby="trialTitle"><div class="canopy"><canvas id="stoneWorld" width="320" height="100" aria-hidden="true"></canvas><h2 id="trialTitle">Stone tree</h2><p id="purse3" role="status"></p><button data-shut="1" aria-label="Back to the fight">✕</button></div>
-  <div id="trialList"><p id="trialSay"></p><div class="top"><h3>Gifts</h3><p>They last until this dungeon ends</p></div><div id="gifts"></div><div class="top"><h3>Borrow some gear</h3><p id="lendNote"></p></div><div id="lend"></div><div class="acts"><button id="restock" data-restock="1"></button></div><p class="soft">Trial leaves only work in this dungeon. Whatever you have left at the end can swap your five rewards for others.</p></div></dialog>
+  <div id="trialList"><p id="trialSay"></p><div class="top"><h3>Gifts</h3><p>They last until this run ends</p></div><div id="gifts"></div><div class="top"><h3>Borrow some gear</h3><p id="lendNote"></p></div><div id="lend"></div><div class="acts"><button id="restock" data-restock="1"></button></div><p class="soft" id="trialNote"></p></div></dialog>
 <dialog id="settings" aria-labelledby="settingsTitle"><div class="top"><h2 id="settingsTitle">Settings</h2><button data-shut="1" aria-label="Close settings">✕</button></div>
   <div id="settingsList"><h3><label for="loud">Sound</label></h3><div class="loud"><input id="loud" type="range" min="0" max="100" step="5"><b id="loudNow"></b><button id="quiet"></button></div>
   <details id="keyBox"><summary><h3>Keys</h3></summary><div class="top"><p id="keyNote" role="status"></p><button id="keyReset">Reset keys</button></div><div id="keyList"></div></details>
@@ -208,7 +208,7 @@ dialog{width:min(560px,calc(100vw - 24px));max-height:calc(100dvh - 24px);box-si
 #itemPage table{border-collapse:collapse;width:100%}#itemPage :is(th,td){text-align:left;padding:4px 8px 4px 0;border-bottom:1px solid #2f6660;font-size:15px}#itemPage th{color:var(--soft);font-weight:400}
 .powers{list-style:none;margin:0;padding:0;display:grid;gap:6px}.powers>li{display:grid;grid-template-columns:40px minmax(0,1fr) auto;gap:12px;align-items:center;background:var(--dark);padding:8px 10px;font-size:15px;line-height:1.35}.powers img{width:40px;image-rendering:pixelated}.powers b{font-size:17px;color:#7ff0d0}.powers i{font-style:normal;color:var(--hot)}.powers .hid{color:var(--soft)}.powers button{padding:4px 14px}.powers ol{margin:6px 0 0;padding-left:20px}.powers ol b{color:var(--ink);font-size:15px;margin-right:4px}.powers summary{cursor:pointer;padding:8px 0;color:var(--soft)}
 #yard,.inYard #yard:empty{display:none}.inYard #yard:not(:empty){display:flex;gap:16px;align-items:start;background:var(--stone);margin:12px 3px 0;padding:14px}#yard>img{width:72px;image-rendering:pixelated}#yard>div{flex:1;min-width:0;display:grid;gap:8px}#yard p b{color:#7ff0d0;margin-right:4px}#yard .acts{align-items:end}#yard button{background:#2f6660}#yard label{display:grid;gap:4px;color:var(--soft);font-size:15px}#yard select{min-height:44px;max-width:100%;font:16px "Atkinson Hyperlegible",sans-serif;background:var(--dark);color:var(--ink);border:2px solid var(--edge);padding:0 8px}#meter{color:var(--hot);font:500 19px/1.3 "Pixelify Sans",monospace}
-.inTeam :is(#areas,#runs,#keep,#looks,#maker,#almanac,#gallery,#admin,#shopBtn,#lookBtn,#mapBtn,#bookBtn,#moreRow,#bookRow),.ownGear #clearOut,body:not(.inTeam) #trialBtn{display:none!important}
+.inTeam :is(#areas,#runs,#keep,#looks,#maker,#almanac,#gallery,#admin,#shopBtn,#lookBtn,#mapBtn,#bookBtn,#moreRow,#bookRow),.ownGear #clearOut,.inRun #shopBtn,body:not(.inRun) #trialBtn{display:none!important}.place{opacity:.38;filter:grayscale(.5)}#bar button .place,.tile .place{width:46%}.picks .had{opacity:.55;cursor:default}
 .inYard :is(#teamBtn,#nav,#moreRow,#bookRow,#symbols,#areas,#runs,#keep,#looks,#gear,#maker,#almanac,#gallery,#admin,#info,#leaves,#xp){display:none!important}
 @media(max-width:800px){#book{grid-template-columns:minmax(0,1fr)}}@media(max-width:480px){#yard>img{display:none}}
 #gallery{margin-top:30px;scroll-margin-top:12px}
@@ -293,45 +293,45 @@ kbd{font:700 14px "Atkinson Hyperlegible",sans-serif;background:var(--stone);col
   <div><h2>Outgrowing gear</h2><p>Stronger mobs drop stronger items. An item can only grow <b>5 levels</b> past the one it dropped at, so keep trying new kits. Breaking an old item down passes half of its XP to the weapon in your hand, or to the armour it would have replaced. Items you keep safe are left alone when you clear out the bag.</p></div>
 </section>
 </main>
-<script src="js/data.js?v=5c4ea03e"></script>
-<script src="js/foes.js?v=5c4ea03e"></script>
-<script src="js/bosses.js?v=5c4ea03e"></script>
-<script src="js/gear.js?v=5c4ea03e"></script>
-<script src="js/trees.js?v=5c4ea03e"></script>
-<script src="js/powers.js?v=5c4ea03e"></script>
-<script src="js/tales.js?v=5c4ea03e"></script>
-<script src="js/armour.js?v=5c4ea03e"></script>
-<script src="js/wardrobe.js?v=5c4ea03e"></script>
-<script src="js/aura.js?v=5c4ea03e"></script>
-<script src="js/groves.js?v=5c4ea03e"></script>
-<script src="js/relics.js?v=5c4ea03e"></script>
-<script src="js/halos.js?v=5c4ea03e"></script>
-<script src="js/outfits.js?v=5c4ea03e"></script>
-<script src="js/gambler.js?v=5c4ea03e"></script>
-<script src="js/forms.js?v=5c4ea03e"></script>
-<script src="js/items.js?v=5c4ea03e"></script>
-<script src="js/events.js?v=5c4ea03e"></script>
-<script src="js/perks.js?v=5c4ea03e"></script>
-<script src="js/rules.js?v=5c4ea03e"></script>
-<script src="js/trial.js?v=5c4ea03e"></script>
-<script src="js/party.js?v=5c4ea03e"></script>
-<script src="js/sync.js?v=5c4ea03e"></script>
-<script src="js/settings.js?v=5c4ea03e"></script>
-<script src="js/sounds.js?v=5c4ea03e"></script>
-<script src="js/tutorial.js?v=5c4ea03e"></script>
-<script src="js/ethereals.js?v=5c4ea03e"></script>
-<script src="js/hero.js?v=5c4ea03e"></script>
-<script src="js/beasts.js?v=5c4ea03e"></script>
-<script src="js/auraart.js?v=5c4ea03e"></script>
-<script src="js/relicart.js?v=5c4ea03e"></script>
-<script src="js/formart.js?v=5c4ea03e"></script>
-<script src="js/outfitart.js?v=5c4ea03e"></script>
-<script src="js/art.js?v=5c4ea03e"></script>
-<script src="js/bossart.js?v=5c4ea03e"></script>
-<script src="js/title.js?v=5c4ea03e"></script>
-<script src="js/spectacle.js?v=5c4ea03e"></script>
-<script src="js/coop.js?v=5c4ea03e"></script>
-<script src="js/admin.js?v=5c4ea03e"></script>
-<script src="js/main.js?v=5c4ea03e"></script>
+<script src="js/data.js?v=f870472f"></script>
+<script src="js/foes.js?v=f870472f"></script>
+<script src="js/bosses.js?v=f870472f"></script>
+<script src="js/gear.js?v=f870472f"></script>
+<script src="js/trees.js?v=f870472f"></script>
+<script src="js/powers.js?v=f870472f"></script>
+<script src="js/tales.js?v=f870472f"></script>
+<script src="js/armour.js?v=f870472f"></script>
+<script src="js/wardrobe.js?v=f870472f"></script>
+<script src="js/aura.js?v=f870472f"></script>
+<script src="js/groves.js?v=f870472f"></script>
+<script src="js/relics.js?v=f870472f"></script>
+<script src="js/halos.js?v=f870472f"></script>
+<script src="js/outfits.js?v=f870472f"></script>
+<script src="js/gambler.js?v=f870472f"></script>
+<script src="js/forms.js?v=f870472f"></script>
+<script src="js/items.js?v=f870472f"></script>
+<script src="js/events.js?v=f870472f"></script>
+<script src="js/perks.js?v=f870472f"></script>
+<script src="js/rules.js?v=f870472f"></script>
+<script src="js/trial.js?v=f870472f"></script>
+<script src="js/party.js?v=f870472f"></script>
+<script src="js/sync.js?v=f870472f"></script>
+<script src="js/settings.js?v=f870472f"></script>
+<script src="js/sounds.js?v=f870472f"></script>
+<script src="js/tutorial.js?v=f870472f"></script>
+<script src="js/ethereals.js?v=f870472f"></script>
+<script src="js/hero.js?v=f870472f"></script>
+<script src="js/beasts.js?v=f870472f"></script>
+<script src="js/auraart.js?v=f870472f"></script>
+<script src="js/relicart.js?v=f870472f"></script>
+<script src="js/formart.js?v=f870472f"></script>
+<script src="js/outfitart.js?v=f870472f"></script>
+<script src="js/art.js?v=f870472f"></script>
+<script src="js/bossart.js?v=f870472f"></script>
+<script src="js/title.js?v=f870472f"></script>
+<script src="js/spectacle.js?v=f870472f"></script>
+<script src="js/coop.js?v=f870472f"></script>
+<script src="js/admin.js?v=f870472f"></script>
+<script src="js/main.js?v=f870472f"></script>
 </body>
 </html>
