@@ -190,20 +190,19 @@ globalThis.Items = (() => {
     const R = DATA.rift;
     if (!g.run || g.run.coop || floor < R.from) return -1;
     const rand = seeded(g.run.seed, floor + 50000), lucky = rand() < R.chance;
-    return lucky || floor === R.sure || stage(floor, g).boss ? Math.floor(rand() * 4) : -1;
+    return lucky || floor === R.sure || stage(floor, g).boss ? Math.floor(rand() * 5) : -1;
   }
-  // Six rewards after every floor: a weapon, a piece of armour, an artefact, one of anything, and two boosts.
-  // The first four always come in this order, so a weapon, a piece of armour and an artefact are there on every floor.
-  const KINDS = ['weapon', 'armour', 'artefact', ''];
+  // Six rewards after every floor: a weapon, a piece of armour, an artefact and two of anything, shuffled, and then a boost in the corner.
   function offers(g) {
     const floor = g.wave - 1, rand = seeded(g.run.seed + (g.seat || 0) * 977 + (g.run.fresh || 0) * 104729, floor), boss = !!stage(floor, g).boss, out = [], used = [];
     const perks = Object.keys(DATA.run.perks), level = Math.min(DATA.maxLevel, 11 + Math.floor(runLevel(g, floor) * 0.9));
-    for (const cls of KINDS) {
+    for (const cls of ['weapon', 'armour', 'artefact', '', '']) {
       const type = anyType(rand, ORDINARY.filter(t => !used.includes(t) && (!cls || DATA.types[t].cls === cls)));
       used.push(type); out.push({ item: make(0, type, Math.min(4, Math.floor(rand() * 1.7 + floor / 8) + (boss ? 1 : 0)), level, rand) });
     }
     const born = out[riftOn(g, floor)]?.item;
     if (born) { if (born.rarity < 1) raise(born, rand); imbue(born, rand); }
+    for (let i = out.length - 1; i > 0; i--) { const j = Math.floor(rand() * (i + 1)); [out[i], out[j]] = [out[j], out[i]]; }
     while (out.length < 6) { const perk = perks[Math.floor(rand() * perks.length)]; if (!used.includes(perk)) { used.push(perk); out.push({ perk }); } }
     return out;
   }
@@ -671,6 +670,6 @@ globalThis.Items = (() => {
     return it;
   }
 
-  return { solo, KINDS, picksLeft, runLevel, depth, deeper, slotsOf, startsWith, riftPower, riftPowers, imbue, riftOn, finds, stow, readHaul, homeLevel, leftBehind, bringHome, huntable, hunt, edible, meals, eater, feed, knows, formOf, legacyOdds, freshKits, kitName, nameKit, kitsWith, useKit, saveKits, readKits, bagSize, topLevel, tag, tagName, cleanTag, nameTag, purse, gain, prizes, bestPrize, light, shine, auraLuck, teamAid, auraStep, setElement, auraPower, auraPrize, payer, spent, nextTree, fillSlots, powerKey, study, readSeen, listSeen, addSeen, sample, stage, seeded, offers, others, othersCost, choose, tale, setLevel, statsOf, signature, powerOf, sig, outgrown, clearOut, keep, mobLevel, isWeapon, isArmour, wearing, equipped, inUse, aid, shares, guards, protection, maxMana, maxStamina, heir, kin, raise, dropLevel, slotCount, openSlots, unequip, practice, lessons, levelLimit, fromOldArtefact, plain, isEthereal, quirk, roll, bestTier, STATS, score, type, label, wearLimit, worn, make, starter, find, held, bag, upgrades, bonus,
+  return { solo, picksLeft, runLevel, depth, deeper, slotsOf, startsWith, riftPower, riftPowers, imbue, riftOn, finds, stow, readHaul, homeLevel, leftBehind, bringHome, huntable, hunt, edible, meals, eater, feed, knows, formOf, legacyOdds, freshKits, kitName, nameKit, kitsWith, useKit, saveKits, readKits, bagSize, topLevel, tag, tagName, cleanTag, nameTag, purse, gain, prizes, bestPrize, light, shine, auraLuck, teamAid, auraStep, setElement, auraPower, auraPrize, payer, spent, nextTree, fillSlots, powerKey, study, readSeen, listSeen, addSeen, sample, stage, seeded, offers, others, othersCost, choose, tale, setLevel, statsOf, signature, powerOf, sig, outgrown, clearOut, keep, mobLevel, isWeapon, isArmour, wearing, equipped, inUse, aid, shares, guards, protection, maxMana, maxStamina, heir, kin, raise, dropLevel, slotCount, openSlots, unequip, practice, lessons, levelLimit, fromOldArtefact, plain, isEthereal, quirk, roll, bestTier, STATS, score, type, label, wearLimit, worn, make, starter, find, held, bag, upgrades, bonus,
     loot, bossLoot, take, equip, breakDown, buy, canReroll, reroll, openTree, repair, levelUp, ascend, reforge, openCache, bless, blessing, maxHealth, readItem, num };
 })();

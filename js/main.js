@@ -2133,8 +2133,6 @@
     return `<h2>${r.won ? 'You did it together' : `The team fell on floor ${game.wave}`}</h2><p>${friends().map(m => `<b>${safe(m.name)}</b> beat ${m.kills}`).join(', ')}${r.won ? `, in ${clock(r.time)}` : ''}.</p>
       ${r.won && it ? `<div class="outcome" style="--r:${tint(it)}"><img src="${iconUrl(it)}" alt=""><b>${Items.label(it)}</b><p>Level ${it.level}${it.floors ? `, with ${Math.round(Items.shine(it.floors) * 100)}% higher stats for finishing ${it.floors} floors` : ''}. ${Items.type(it).text}</p></div>` : r.won ? '<p>Fetching your rewards…</p>' : `<p>Finish floor ${r.floors} to choose a reward each.</p>`}${found}<div class="acts"><button data-team="again">Back to the room</button><button data-team="quit">Leave the team</button></div>`;
   }
-  // What each reward is, in the order Items.offers deals them
-  const SORTS = { weapon: 'Weapon', armour: 'Armour', artefact: 'Artefact', '': 'Surprise item' }, sortOf = i => `<small>${i in Items.KINDS ? SORTS[Items.KINDS[i]] : 'Boost'}</small>`;
   function showChoices() {
     const r = game.run, box = $('choices'), was = box.hidden;
     const picking = r?.coop === 'rogue' ? friends().filter(m => m.run.choose) : [];
@@ -2151,10 +2149,10 @@
     }
     const next = Items.stage(game.wave, game);
     box.innerHTML = `<h2>Floor ${game.wave - 1} cleared. Pick ${r.got ? 'one more' : Items.picksLeft(game) > 1 ? 'two' : 'one'}</h2><div class="picks six">${Items.offers(game).map((o, i) => {
-      const had = r.taken?.includes(i); if (had) return `<button class="had" disabled style="--r:${o.item ? tint(o.item) : '#a9e36b'}"><kbd>✓</kbd>${sortOf(i)}<img src="${o.item ? iconUrl(o.item) : badgeUrl(DATA.run.perks[o.perk].badge)}" alt=""><b>${o.item ? Items.label(o.item) : DATA.run.perks[o.perk].name}</b><span>It’s yours</span></button>`;
-      if (o.perk) return `<button data-pick="${i}" style="--r:#a9e36b"><kbd>${i + 1}</kbd>${sortOf(i)}<img src="${Art.badge(DATA.run.perks[o.perk].badge).toDataURL()}" alt=""><b>${DATA.run.perks[o.perk].name}</b><span>${o.perk === 'leaves' && r.coop ? `${DATA.trial.windfall} trial leaves to spend in this dungeon` : DATA.run.perks[o.perk].text}</span></button>`;
+      const had = r.taken?.includes(i); if (had) return `<button class="had" disabled style="--r:${o.item ? tint(o.item) : '#a9e36b'}"><kbd>✓</kbd><img src="${o.item ? iconUrl(o.item) : badgeUrl(DATA.run.perks[o.perk].badge)}" alt=""><b>${o.item ? Items.label(o.item) : DATA.run.perks[o.perk].name}</b><span>It’s yours</span></button>`;
+      if (o.perk) return `<button data-pick="${i}" style="--r:#a9e36b"><kbd>${i + 1}</kbd><img src="${Art.badge(DATA.run.perks[o.perk].badge).toDataURL()}" alt=""><b>${DATA.run.perks[o.perk].name}</b><span>${o.perk === 'leaves' && r.coop ? `${DATA.trial.windfall} trial leaves to spend in this dungeon` : DATA.run.perks[o.perk].text}</span></button>`;
       const k = Items.type(o.item), own = Items.signature(o.item);
-      return `<button data-pick="${i}" class="${o.item.rift ? 'rifty' : ''}" style="--r:${tint(o.item)}"><kbd>${i + 1}</kbd>${sortOf(i)}<img src="${iconUrl(o.item)}" alt=""><b>${Items.label(o.item)}</b><em>Level ${o.item.level}, ${o.item.trees.map(t => DATA.trees[t.id].name).join(', ')}</em>${o.item.rift ? bornHtml(o.item) : `<span>${own ? `${own.name}: ${own.text}` : k.text}</span>`}</button>`;
+      return `<button data-pick="${i}" class="${o.item.rift ? 'rifty' : ''}" style="--r:${tint(o.item)}"><kbd>${i + 1}</kbd><img src="${iconUrl(o.item)}" alt=""><b>${Items.label(o.item)}</b><em>Level ${o.item.level}, ${o.item.trees.map(t => DATA.trees[t.id].name).join(', ')}</em>${o.item.rift ? bornHtml(o.item) : `<span>${own ? `${own.name}: ${own.text}` : k.text}</span>`}</button>`;
     }).join('')}</div><div class="acts"><button data-others="1" ${Items.purse(game) < Items.othersCost(game) ? 'disabled' : ''}>Show me six others for ${leavesText(Items.othersCost(game))}</button>${r.coop ? '' : '<button data-stone="1">Visit the stone tree</button>'}</div><p>You have ${leavesText(Items.purse(game))}. Next: ${next.boss ? DATA.bosses[next.boss].name : DATA.areas[next.area].name}.${r.coop ? '' : bornCount()}</p>`;
   }
   // ---------- Bringing a riftborn item home ----------
