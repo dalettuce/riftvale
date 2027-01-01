@@ -559,6 +559,31 @@ globalThis.Items = (() => {
     return it;
   }
 
+  // ---------- XP chests ----------
+  // Everything you carry in a solo run chips in for these, in proportion to the XP it has to spare.
+  const spareXp = g => g.items.reduce((n, it) => n + it.xp, 0);
+  const chestRoom = g => g.slots.includes(null) || bag(g).length < bagSize(g);
+  function payXp(g, cost) {
+    const all = spareXp(g);
+    if (all < cost) return false;
+    let owed = cost;
+    for (const it of g.items) { const part = Math.floor(it.xp * cost / all); it.xp -= part; owed -= part; }
+    for (const it of g.items) { const part = Math.min(owed, it.xp); it.xp -= part; owed -= part; }
+    return true;
+  }
+  // Each kind deals its items in an order set by the challenge code, so going back to an older save never changes what's inside.
+  function openRunChest(g, kind) {
+    const c = Object.hasOwn(DATA.run.chests, kind) && DATA.run.chests[kind];
+    if (!c || !solo(g) || g.run.over || !chestRoom(g) || !payXp(g, c.xp)) return null;
+    const n = g.run.chests?.[kind] || 0, rand = seeded(g.run.seed + Object.keys(DATA.run.chests).indexOf(kind) * 7919, n + 90000);
+    const what = anyType(rand), rarity = c.least + roll(DATA.rarities.slice(c.least).map(r => r.weight), rand);
+    const it = make(g.nextItem++, what, rarity, Math.min(DATA.maxLevel, 11 + Math.floor(runLevel(g, g.wave) * 0.9)), rand, freshStart(g, what, rand, rarity));
+    if (rand() < c.rift) imbue(it, rand);
+    g.run.chests = { ...g.run.chests, [kind]: n + 1 };
+    take(g, it);
+    return it;
+  }
+
   function bless(g, key) {
     const b = DATA.blessings[key], n = g.blessings[key];
     if (!b || n >= b.max || !pay(g, b.cost(n))) return false;
@@ -670,6 +695,6 @@ globalThis.Items = (() => {
     return it;
   }
 
-  return { solo, picksLeft, runLevel, depth, deeper, slotsOf, startsWith, riftPower, riftPowers, imbue, riftOn, finds, stow, readHaul, homeLevel, leftBehind, bringHome, huntable, hunt, edible, meals, eater, feed, knows, formOf, legacyOdds, freshKits, kitName, nameKit, kitsWith, useKit, saveKits, readKits, bagSize, topLevel, tag, tagName, cleanTag, nameTag, purse, gain, prizes, bestPrize, light, shine, auraLuck, teamAid, auraStep, setElement, auraPower, auraPrize, payer, spent, nextTree, fillSlots, powerKey, study, readSeen, listSeen, addSeen, sample, stage, seeded, offers, others, othersCost, choose, tale, setLevel, statsOf, signature, powerOf, sig, outgrown, clearOut, keep, mobLevel, isWeapon, isArmour, wearing, equipped, inUse, aid, shares, guards, protection, maxMana, maxStamina, heir, kin, raise, dropLevel, slotCount, openSlots, unequip, practice, lessons, levelLimit, fromOldArtefact, plain, isEthereal, quirk, roll, bestTier, STATS, score, type, label, wearLimit, worn, make, starter, find, held, bag, upgrades, bonus,
+  return { solo, spareXp, chestRoom, openRunChest, picksLeft, runLevel, depth, deeper, slotsOf, startsWith, riftPower, riftPowers, imbue, riftOn, finds, stow, readHaul, homeLevel, leftBehind, bringHome, huntable, hunt, edible, meals, eater, feed, knows, formOf, legacyOdds, freshKits, kitName, nameKit, kitsWith, useKit, saveKits, readKits, bagSize, topLevel, tag, tagName, cleanTag, nameTag, purse, gain, prizes, bestPrize, light, shine, auraLuck, teamAid, auraStep, setElement, auraPower, auraPrize, payer, spent, nextTree, fillSlots, powerKey, study, readSeen, listSeen, addSeen, sample, stage, seeded, offers, others, othersCost, choose, tale, setLevel, statsOf, signature, powerOf, sig, outgrown, clearOut, keep, mobLevel, isWeapon, isArmour, wearing, equipped, inUse, aid, shares, guards, protection, maxMana, maxStamina, heir, kin, raise, dropLevel, slotCount, openSlots, unequip, practice, lessons, levelLimit, fromOldArtefact, plain, isEthereal, quirk, roll, bestTier, STATS, score, type, label, wearLimit, worn, make, starter, find, held, bag, upgrades, bonus,
     loot, bossLoot, take, equip, breakDown, buy, canReroll, reroll, openTree, repair, levelUp, ascend, reforge, openCache, bless, blessing, maxHealth, readItem, num };
 })();

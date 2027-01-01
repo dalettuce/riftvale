@@ -1719,8 +1719,14 @@
       const gone = Trial.lent(game, n), price = T.price[it.rarity], can = !gone && have >= price, own = Items.signature(it);
       return `<button class="gift ${gone ? 'done' : can ? 'can' : ''}" data-lend="${n}" data-type="${it.type}" aria-disabled="${!can}" style="--c:${tint(it)}"><i class="gem box"><img src="${iconUrl(it)}" alt=""></i><b style="color:${tint(it)}">${Items.label(it)}</b><span>${own ? `<b class="small">${own.name}.</b> ${own.text}` : Items.type(it).text}.<br>Level ${it.level}, ${it.trees.map(t => DATA.trees[t.id].name).join(', ')}, with ${T.gear.done} upgrades each</span>${gone ? '<em class="price">You have it</em>' : cost(price, can)}</button>`;
     }).join(''));
+    $('xpChests').hidden = inCoop();
+    if (!inCoop()) {
+      const spare = Items.spareXp(game), room = Items.chestRoom(game);
+      $('spareXp').textContent = room ? `You have ${spare.toLocaleString('en-GB')} XP to spare` : 'Your bag is full, so make some room first';
+      paste('runChests', Object.entries(DATA.run.chests).map(([id, c]) => { const can = room && spare >= c.xp; return `<button class="gift ${can ? 'can' : ''}" data-xp="${id}" aria-disabled="${!can}" style="--c:${Art.badgeTint(c.badge)}"><i class="gem box"><img src="${badgeUrl(c.badge)}" alt=""></i><b>${c.name}</b><span>${c.text}.</span>${price(c.xp, can, 'XP')}</button>`; }).join(''));
+    }
     paste('restock', `Show me three others ${cost(T.restock, have >= T.restock)}`); $('restock').disabled = have < T.restock;
-    if (was) [...box.querySelectorAll('button')].find(b => was.boost ? b.dataset.boost === was.boost : was.lend ? b.dataset.lend === was.lend : was.restock && b.dataset.restock)?.focus({ preventScroll: true });
+    if (was) [...box.querySelectorAll('button')].find(b => was.xp ? b.dataset.xp === was.xp : was.boost ? b.dataset.boost === was.boost : was.lend ? b.dataset.lend === was.lend : was.restock && b.dataset.restock)?.focus({ preventScroll: true });
   }
   $('trialBtn').addEventListener('click', openTrial);
   $('trial').addEventListener('close', () => { if (inCoop()) Trial.browse(game, 0); else if (backTo && inRun()) start(); backTo = false; });
@@ -1728,6 +1734,7 @@
     const b = e.target.closest('button');
     if (!b || b.getAttribute('aria-disabled') === 'true') return;
     if (b.dataset.shut) return $('trial').close();
+    if (b.dataset.xp) return openChest(b.dataset.xp);
     const done = b.dataset.boost ? Trial.gift(game, b.dataset.boost) : b.dataset.lend ? Trial.borrow(game, +b.dataset.lend, b.dataset.type) : b.dataset.restock ? Trial.restock(game) : false;
     if (!done) return;
     SOUND.buy(); writeStore(); lastUi = ''; refresh();
@@ -1893,7 +1900,7 @@
   // The item is already in the bag before the lid moves, so closing the box early never loses it.
   let chest = null;
   function openChest(kind) {
-    const it = Items.openCache(game, roll, kind);
+    const it = inRun() ? Items.openRunChest(game, kind) : Items.openCache(game, roll, kind);
     if (!it) return refresh();
     showChest(it, kind);
   }
@@ -1909,9 +1916,9 @@
     requestAnimationFrame(chestFrame);
   }
   function tellChest() {
-    const { it, kind } = chest, c = DATA.caches[kind], can = c && !bagFull() && affords(c);
+    const { it, kind } = chest, run = inRun(), c = run ? DATA.run.chests[kind] : DATA.caches[kind], can = c && !bagFull() && (run ? Items.spareXp(game) >= c.xp : affords(c));
     chest.told = true;
-    $('found').innerHTML = `<h2>${Items.label(it)}</h2><p>${Items.type(it).only ? 'One of a kind, level' : Items.isEthereal(it) ? `${Items.plain(it)}, level` : 'Level'} ${it.level}, gear score ${Items.score(it)}</p>
+    $('found').innerHTML = `<h2>${Items.label(it)}</h2><p>${Items.type(it).only ? 'One of a kind, level' : Items.isEthereal(it) ? `${Items.plain(it)}, level` : 'Level'} ${it.level}, gear score ${Items.score(it)}</p>${it.rift ? `<p>${bornHtml(it)}</p>` : ''}
       <div class="acts">${kind ? `<button data-chest="again" ${can ? '' : 'disabled'}>Open another for ${c.xp ? `${c.xp.toLocaleString('en-GB')} XP` : `${c.cost} leaves`}</button>` : ''}<button data-chest="done">Take it</button></div>`;
     $('found').querySelector('[data-chest=done]').focus({ preventScroll: true });
     refresh();

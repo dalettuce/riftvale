@@ -122,6 +122,12 @@ globalThis.DATA = {
       // From `from` on, every floor also makes mobs this much tougher and harder hitting, and now and then one more of them fights you at once
       deep: { from: 10, health: 0.08, damage: 0.09, rush: 0.003, crowd: 6, most: 10 }
     },
+    // Chests bought with the XP your gear hasn't spent, when playing alone. `least` is the worst tier inside, and `rift` the chance of a riftborn item.
+    chests: {
+      lucky: { name: 'Lucky chest', text: 'Could be anything, rare or better. 1 in 10 is riftborn', xp: 8000, least: 1, rift: 0.1, badge: 'swap' },
+      ethereal: { name: 'Ethereal chest', text: 'Always an ethereal. 1 in 10 is riftborn', xp: 40000, least: 4, rift: 0.1, badge: 'star' },
+      rift: { name: 'Riftborn chest', text: 'Always an ethereal, and always riftborn', xp: 100000, least: 4, rift: 1, badge: 'warp' }
+    },
     others: 20, // Trial leaves for six other rewards, and 20 more each time on the same floor
     perks: {
       heart: { badge: 'guard', name: 'Thick bark', text: '+20 maximum health for the rest of the run' },
