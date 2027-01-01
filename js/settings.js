@@ -15,6 +15,7 @@ globalThis.Settings = (() => {
     upgrade: { group: 'Everything else', name: 'Buy an upgrade', keys: ['KeyE'] },
     pause: { group: 'Everything else', name: 'Pause', keys: ['KeyP'], menu: true },
     bag: { group: 'Everything else', name: 'Bag', keys: ['KeyI'], menu: true },
+    perks: { group: 'Everything else', name: 'Perks', keys: ['KeyC'], menu: true },
     items: { group: 'Everything else', name: 'Item gallery', keys: ['KeyL'], menu: true },
     mobs: { group: 'Everything else', name: 'Mob gallery', keys: ['KeyG'], menu: true },
     trial: { group: 'Everything else', name: 'Trial leaves', keys: ['KeyT'], menu: true },

@@ -225,7 +225,7 @@ globalThis.Items = (() => {
   function dropFrom(g, foe, rarity, rand) {
     const k = DATA.mobs[foe.kind], types = Object.keys(k.gear), fresh = types.filter(t => !g.found.includes(t));
     const from = fresh.length && rand() < DATA.loot.fresh ? fresh : types, kind = sought(g, from, from.map(t => k.gear[t]), rand);
-    const it = make(g.nextItem++, kind, rarity, Math.min(topLevel(g), foe.boss ? 10 + Math.floor(foe.level * 0.9) + DATA.bossLoot.level : dropLevel(g, rand) + (foe.monarch ? 1 : 0)), rand);
+    const it = make(g.nextItem++, kind, rarity, foe.boss ? bossLevel(g, foe) : Math.min(topLevel(g), dropLevel(g, rand) + (foe.monarch ? 1 : 0)), rand);
     if (k.hammerTree && it.type === 'hammer') it.trees = [{ id: k.hammerTree, done: 0 }, ...it.trees.filter(t => t.id !== k.hammerTree)].slice(0, it.trees.length);
     return it;
   }
@@ -234,7 +234,11 @@ globalThis.Items = (() => {
   const FIRST = [['hammer', 0], ['chest', 0], ['staff', 0], ['bow', 1]];
   // The rest of what a boss leaves: one more that is always mythic, and one that is mythic or epic
   const bossLoot = (g, rand, foe) => [3, rand() < DATA.bossLoot.epic ? 2 : 3].map(r => fitting(g, dropFrom(g, foe, r, rand), rand));
-  const loot = (g, rand, foe) => fitting(g, found(g, rand, foe), rand);
+  const repeat = (g, foe) => foe.boss && !!foe.fresh && !foe.fresh.includes(g.seat ?? 0);
+  const loot = (g, rand, foe) => repeat(g, foe) ? charmed(g, rand, foe) : fitting(g, found(g, rand, foe), rand);
+  // A charm you already have turns into an ethereal of any ordinary kind, so never a co-op set piece or Gambler's Legacy.
+  const charmed = (g, rand, foe) => make(g.nextItem++, sought(g, ORDINARY, ORDINARY.map(t => DATA.types[t].cls === 'armour' ? ARMOUR_SHARE : 1), rand), DATA.rarities.length - 1, bossLevel(g, foe), rand);
+  const bossLevel = (g, foe) => Math.min(topLevel(g), 10 + Math.floor(foe.level * 0.9) + DATA.bossLoot.level);
   function fitting(g, it, rand) {
     // Everyone in co-op meets the same mobs, but nobody finds better things than they could at home.
     if (it && it.rarity > (g.homeTier ?? it.rarity)) return Object.assign(make(it.id, it.type, g.homeTier, it.level, rand), { trees: it.trees.slice(0, DATA.rarities[g.homeTier].trees) });
@@ -242,7 +246,7 @@ globalThis.Items = (() => {
   }
   function found(g, rand, foe) {
     const tier = DATA.tiers[foe.tier];
-    if (foe.boss) return dropFrom(g, foe, foe.first || rand() < DATA.bossLoot.ethereal ? 4 : 3, rand);
+    if (foe.boss) return dropFrom(g, foe, 4, rand);
     if (foe.monarch) return dropFrom(g, foe, foe.tier, rand);
     if (g.looted < FIRST.length) return g.dry >= g.looted ? make(g.nextItem++, ...FIRST[g.looted], 10, rand) : null;
     if (rand() > tier.chance && g.dry < DATA.loot.pity) return null;

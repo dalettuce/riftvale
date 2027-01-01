@@ -55,7 +55,7 @@ globalThis.Grow = (() => {
   // A tree is a name, an element and pairs of an upgrade's name and what it does.
   const tree = (name, element, ...ups) => ({ name, element, ethereal: '', ups: ups.map(([title, up]) => ({ name: title, element, ...up })) });
   const branch = (about, element, ...steps) => ({ about, steps: steps.map(([title, up], i) => ({ at: i + 2, name: title, element, ...up })) });
-  return { P, W, fx, tree, branch };
+  return { PASSIVE, P, W, fx, tree, branch };
 })();
 {
   const { P, W, fx, tree } = Grow;

@@ -26,7 +26,7 @@
   // Which key does what is up to the player: see settings.js.
   const MENUS = {
     mute: () => { setMuted(!Settings.muted); say(game.player, Settings.muted ? 'Sound off' : 'Sound on', '#d6f2ea', 1.2); },
-    items: () => game.yard || openAlmanac(), bag: () => game.yard || openGear(), mobs: () => game.yard || openGallery(),
+    perks: () => showPerks(!perksOpen), items: () => game.yard || openAlmanac(), bag: () => game.yard || openGear(), mobs: () => game.yard || openGallery(),
     ...Object.fromEntries(Array.from({ length: DATA.kits }, (_, n) => [`kit${n + 1}`, () => wearKit(n)])),
     pause: () => coop.playing || (running ? pause() : start()), trial: () => inCoop() && openTrial()
   };
@@ -58,12 +58,19 @@
     mouse.x = (e.clientX - r.left) / r.width * W;
     mouse.y = (e.clientY - r.top) / r.height * H;
   };
-  view.addEventListener('pointermove', track);
+  view.addEventListener('pointermove', e => { track(e); if (usingMouse && !(e.buttons & 1)) holding.delete('mouse'); });
   view.addEventListener('pointerdown', e => {
     if (!running) return;
     track(e);
-    if (e.button === 2) dash = true; else { attack = true; holding.add(e.pointerId); aimMouse = e.pointerType === 'mouse'; }
+    if (usingMouse) return;
+    if (e.button === 2) dash = true; else { attack = true; holding.add(e.pointerId); aimMouse = false; }
   });
+  // Pointer events only tell of the first button of a mouse, and you can dodge with the right one while the left is held.
+  view.addEventListener('mousedown', e => {
+    if (!running || !usingMouse) return;
+    if (e.button === 2) dash = true; else { attack = true; holding.add('mouse'); aimMouse = true; }
+  });
+  addEventListener('mouseup', e => e.button !== 2 && holding.delete('mouse'));
   const cycle = way => { const all = game.slots.length; for (let n = 1; n < all; n++) if (Rules.swap(game, (game.held + way * n + all) % all)) return; };
   // Weapons come to hand, everything else goes off on the spot.
   const useSlot = i => { const it = Items.find(game, game.slots[i]); if (Items.isWeapon(it)) Rules.swap(game, i); else if (it) casting = i; };
@@ -319,8 +326,10 @@
       const star = DATA.stars[DATA.bosses[e.id].star];
       shake = 12; burst(e.x, e.y, ['#f7d86c', '#fff6c9', '#8ba59a'], 80, 200);
       speech = { x: e.x, y: e.y + 62, text: DATA.bosses[e.id].lines[2], life: 4 };
-      charm = { id: DATA.bosses[e.id].star, x: game.player.x + Math.max(-110, Math.min(110, e.x - game.player.x)), y: Math.max(e.y, game.player.y - 50), t: 0, first: e.first };
-      if (e.first) { banner(`Boss charm: ${star.name}`, `${star.text}. It works from now on. See it under Bag`); note1.life = 7; } else banner(`${DATA.bosses[e.id].name} rests`, 'You already have its charm. Leave by the light');
+      charm = { id: DATA.bosses[e.id].star, x: game.player.x + Math.max(-110, Math.min(110, e.x - game.player.x)), y: Math.max(e.y, game.player.y - 50), t: 0, first: !e.fresh || e.fresh.includes(game.seat ?? 0), x0: e.x + 10, y0: e.y };
+      const rich = !game.run || game.run.coop === 'gear';
+      if (!charm.first && rich) { charm.x = charm.x0; charm.y = charm.y0 + 24; }
+      if (charm.first) { banner(`Boss charm: ${star.name}`, `${star.text}. It works from now on. See it under Bag`); note1.life = 7; } else banner(`${DATA.bosses[e.id].name} rests`, rich ? `You already have ${star.name}, so this charm turned into an ethereal` : 'You already have its charm. Leave by the light');
     },
     down: e => { shake = Math.max(shake, 6); burst(e.x, e.y, ['#e8476f', '#ffffff', '#1b1524'], 26, 120); if (e.who === game.seat) banner('You’re down', 'A friend can stand next to you to get you up'); else banner(`${nameOf(e.who)} is down`, 'Stand next to them to get them up'); },
     getUp: e => { for (const r of [18, 30]) rings.push({ x: e.x, y: e.y - 4, r, t: 0, col: '#a9e36b' }); burst(e.x, e.y, ['#a9e36b', '#ffffff'], 26, 100); },
@@ -897,6 +906,7 @@
     if (!charm) return;
     charm.t += running ? dt : 0;
     const p = game.player, k = charm.first ? Math.max(0, Math.min(1, (charm.t - 2.6) / 0.9)) : 0, ease = k * k;
+    if (!charm.first && charm.t > 1.8) { burst(charm.x, charm.y - 20, [DATA.rarities[4].colour, '#ffffff', Art.badgeTint(`charm_${charm.id}`)], 40, 120); charm = null; return; }
     if (k >= 1) { burst(p.x, p.y - 12, [Art.badgeTint(`charm_${charm.id}`), '#ffffff'], 30, 90); charm = null; return; }
     const x = charm.x + (p.x - charm.x) * ease, y = charm.y - 24 - Math.sin(Math.min(1, charm.t * 2) * 1.57) * 22 + (calm ? 0 : Math.sin(t * 3) * 3) + (p.y - 12 - charm.y + 46) * ease, img = Art.badge(`charm_${charm.id}`), s = 34 * (1 - ease * 0.6);
     ctx.globalAlpha = charm.first ? 0.3 : 0.15; ctx.fillStyle = Art.badgeTint(`charm_${charm.id}`); for (const r of [30, 20]) { ctx.beginPath(); ctx.arc(x, y, r * s / 34, 0, 7); ctx.fill(); }
@@ -1821,6 +1831,44 @@
     }
   }
 
+  // ---------- Perks ----------
+  // Beside the fight where there's room, and over it where there isn't, which pauses the game.
+  const PERKS = 'pixelrifts-perks', beside = matchMedia('(min-width:900px)'), perkFold = new Map(), drawnPerks = {};
+  let perksOpen = false;
+  const fill = (id, html) => { if (drawnPerks[id] !== html) { drawnPerks[id] = html; $(id).innerHTML = html; } };
+  function showPerks(open, keep = true) {
+    if (open && (game.yard || titled)) return;
+    perksOpen = open; $('perks').hidden = !open; document.body.classList.toggle('withPerks', open); $('perksBtn').setAttribute('aria-expanded', open);
+    if (keep) try { localStorage.setItem(PERKS, open ? '1' : ''); } catch {}
+    if (open) { if (!beside.matches && running) pause(); drawPerks(); if (!beside.matches) $('perksShut').focus(); }
+  }
+  const perkRow = (icon, name, text, left = '', bad = false) => `<li${bad ? ' class="bad"' : ''}><img src="${icon}" alt=""><div>${name ? `<b>${esc(name)}</b>` : ''}<span>${text}</span></div>${left ? `<em>${left}</em>` : ''}</li>`;
+  const perkPart = (title, rows, more = '') => rows.length ? `<h3><span>${title}</span>${more}</h3><ul>${rows.join('')}</ul>` : '';
+  function drawPerks() {
+    if (!perksOpen || game.yard) return;
+    const bySource = o => perkRow(badgeUrl(o.icon), o.name, o.text, o.left || (o.max > 1 ? `${o.n} of ${o.max}` : ''));
+    fill('perkNow', perkPart('For now', [...Perks.now(game), ...Perks.events(game)].map(bySource)));
+    const sums = Perks.totals(game), all = Perks.items(game);
+    fill('perkSum', sums.length ? `<h3><span>All added up</span></h3>${sums.map(s => `<div class="sum"><h4>${s.name}</h4><ul>${s.rows.map(r => perkRow(badgeUrl(r.icon), '', r.text, '', r.bad)).join('')}</ul></div>`).join('')}` : '');
+    const open = o => perkFold.get(o.item.id) ?? o.held, every = all.length > 0 && all.every(open);
+    const row = (it, r) => perkRow(r.kind === 'tree' ? symbolUrl(r.tree) : r.kind === 'power' ? badgeUrl('star') : r.kind === 'set' ? badgeUrl('linked') : r.kind === 'wear' ? badgeUrl('shell') : badgeUrl('swap'), r.name, r.text);
+    fill('perkFrom', (all.length ? `<h3><span>From your gear</span><button data-fold="${every ? '' : '1'}">${every ? 'Close all' : 'Open all'}</button></h3>` : '') + all.map(o => `<details data-perk="${o.item.id}" class="${o.off ? 'off' : ''}" ${open(o) ? 'open' : ''} style="--r:${tint(o.item)}"><summary><img src="${iconUrl(o.item)}" alt=""><span><b>${esc(Items.label(o.item))}</b>${o.off ? '<small>Worn out, so these are off</small>' : o.held ? '<small>In your hand</small>' : o.idle ? '<small>Its trees work while you hold it</small>' : ''}</span><i>${o.rows.length}</i></summary><ul>${o.rows.map(r => row(o.item, r)).join('')}</ul></details>`).join('')
+      + perkPart('Boss charms', Perks.charms(game).map(bySource)) + perkPart('From the leaf shop', Perks.gifts(game).map(o => bySource({ ...o, icon: GIFT_ICONS[o.id] }))) + perkPart('From trial leaves', Perks.trial(game).map(bySource)));
+  }
+  $('perksBtn').addEventListener('click', () => { showPerks(!perksOpen); $('perksBtn').blur(); });
+  $('perksShut').addEventListener('click', () => showPerks(false));
+  $('perks').addEventListener('keydown', e => { if (e.key === 'Escape') showPerks(false); });
+  $('perkFrom').addEventListener('click', e => {
+    const all = e.target.closest('[data-fold]'), one = e.target.closest('summary');
+    if (all) for (const d of $('perkFrom').querySelectorAll('details')) perkFold.set(+d.dataset.perk, !!all.dataset.fold);
+    else if (one) { e.preventDefault(); const d = one.parentElement; perkFold.set(+d.dataset.perk, !d.open); } else return;
+    const was = one && one.parentElement.dataset.perk; drawPerks();
+    (was ? $('perkFrom').querySelector(`[data-perk="${was}"] summary`) : $('perkFrom').querySelector('[data-fold]'))?.focus();
+  });
+  beside.addEventListener('change', () => perksOpen && !beside.matches && running && showPerks(false, false));
+  // It comes back the way you left it, where it fits beside the fight.
+  try { if (beside.matches && localStorage.getItem(PERKS)) setTimeout(() => { perksOpen = true; $('perks').hidden = false; document.body.classList.add('withPerks'); $('perksBtn').setAttribute('aria-expanded', true); drawPerks(); }); } catch {}
+
   // Every frame asks for this. In a fight it only brings the bars up to date each time, the line above the fight ten times a second and the bag twice.
   // Whenever you've just pressed something, or something is waiting for you, it all shows at once.
   let hudAt = 0, bagAt = 0, pressed = -9999;
@@ -1845,6 +1893,7 @@
     refreshBars();
     if (busy && now - bagAt < 500) return;
     bagAt = now;
+    drawPerks();
     const ui = JSON.stringify([game.items, game.slots, game.armour, game.look, game.event, game.held, Items.purse(game), game.blessings, game.boosts, game.restock, inCoop() && [fighting(), !!coop.end, coop.end?.times, !!coop.end?.got], chosen, sure, game.custom, game.hunt, game.area, game.arena, game.stars, game.tags, game.kits, naming, sorting, game.run && [game.run.lives, game.run.choose, game.run.fresh, game.run.over], game.wave, game.progress]);
     if (ui === lastUi) return;
     lastUi = ui;
@@ -2515,8 +2564,9 @@
   // Everything on the page that names a key
   function nameKeys() {
     const s = Settings, one = (id, text) => s.has(id) ? `${s.show(id)} ${text}` : '', list = all => all.filter(Boolean), join = all => all.length > 1 ? `${all.slice(0, -1).join(', ')} and ${all.at(-1)}` : all[0] || '';
-    const slots = [1, 2, 3, 4, 5, 6, 7].map(n => s.first(`slot${n}`) && `<kbd>${esc(s.first(`slot${n}`))}</kbd>`).filter(Boolean), menus = join(list([one('upgrade', 'to buy an upgrade'), one('bag', 'for your bag'), one('mobs', 'for the mob gallery'), one('items', 'for the item gallery'), one('trial', 'for trial leaves with friends'), one('pause', 'to pause'), one('mute', 'to turn the sound off')]));
-    $('controls').innerHTML = `${join(list([s.walk(0), s.walk(1)])) || 'Nothing is set'} to move. Click${s.has('attack') ? `, or ${s.show('attack')},` : ''} to attack. Right-click${s.has('dodge') ? `, or ${s.show('dodge')},` : ''} to dodge. ${slots.join(' ')} ${slots.length ? 'to use a slot' : 'Click a slot to use it'}: weapons come to hand, artefacts and pets go off at once. The scroll wheel${s.has('swap') ? ` or ${s.show('swap')}` : ''} swaps weapon.${menus ? ` Then there’s ${menus}.` : ''}`;
+    const slots = [1, 2, 3, 4, 5, 6, 7].map(n => s.first(`slot${n}`) && `<kbd>${esc(s.first(`slot${n}`))}</kbd>`).filter(Boolean), menus = join(list([one('upgrade', 'to buy an upgrade'), one('bag', 'for your bag'), one('perks', 'for your perks'), one('mobs', 'for the mob gallery'), one('items', 'for the item gallery'), one('trial', 'for trial leaves with friends'), one('pause', 'to pause'), one('mute', 'to turn the sound off')]));
+    $('controls').innerHTML = `${join(list([s.walk(0), s.walk(1)])) || 'Nothing is set'} to move. Click${s.has('attack') ? `, or ${s.show('attack')},` : ''} to attack, and hold to keep attacking. Right-click${s.has('dodge') ? `, or ${s.show('dodge')},` : ''} to dodge. ${slots.join(' ')} ${slots.length ? 'to use a slot' : 'Click a slot to use it'}: weapons come to hand, artefacts and pets go off at once. The scroll wheel${s.has('swap') ? ` or ${s.show('swap')}` : ''} swaps weapon.${menus ? ` Then there’s ${menus}.` : ''}`;
+    $('perksBtn').innerHTML = `Perks ${s.show('perks').split(' or ')[0]}`;
     $('trialBtn').innerHTML = `Trial leaves ${s.show('trial').split(' or ')[0]}`;
     lastUi = lastHud = '';
     if (game.lesson) drawCoach();

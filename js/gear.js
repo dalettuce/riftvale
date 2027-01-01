@@ -58,8 +58,8 @@ Object.assign(DATA, {
     },
     concertina: {
       name: 'concertina', cls: 'weapon', base: 8, stamina: 6, reach: 46, swing: 0.14, from: 0.02, to: 0.1, drag: 0.8, front: 0.6, arc: 3.2,
-      tempo: { max: 4, damage: 0.38, reach: 5, hold: 1.1, unit: 'Tempo', start: 2 }, beat: { at: 0.56, early: 0.12, late: 0.2 },
-      text: 'Each note hits everything around you. Play again as the ring closes to build tempo, for up to two and a half times the damage', swap: 'Starts at tempo 2',
+      tempo: { max: 4, damage: 0.38, reach: 5, hold: 1.1, unit: 'Tempo', start: 2 }, beat: { at: 0.56, early: 0.12, late: 0.2, held: 2 },
+      text: 'Each note hits everything around you. Play again as the ring closes to build tempo, for up to two and a half times the damage. Holding attack only keeps it at tempo 2', swap: 'Starts at tempo 2',
       combo: [{ dmg: 1, push: 25, rest: 0.18 }, { dmg: 1, push: 25, rest: 0.18 }, { dmg: 1, push: 25, rest: 0.18 }, { dmg: 1.6, push: 90, rest: 0.18 }],
       trees: ['seashanty', 'dirge', 'jig', 'thundersong', 'lullaby', 'heartsong'], quirks: ['showstopper', 'brimming', 'lightstep']
     },

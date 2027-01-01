@@ -102,7 +102,7 @@ globalThis.DATA = {
   // The better your gear, the more health a boss brings and the harder it hits. Between phases it rouses itself, and nothing gets through for a moment.
   bossMight: { hp: 1, more: 2.2, damage: 0.9, tough: 0.65, from: 0.45, rouse: 1.5, gates: [0.66, 0.33], burst: 0.05 },
   // What a boss leaves behind, on top of its charm. The first time you beat one, the best piece is always ethereal.
-  bossLoot: { ethereal: 0.3, epic: 0.4, level: 3, leaves: 20 },
+  bossLoot: { epic: 0.4, level: 3, leaves: 20 },
   // Lodestars, one from each boss. They work all the time.
   stars: { cragheart: { name: 'Cragheart', text: 'The first blow of every wave does nothing to you' } },
 

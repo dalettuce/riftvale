@@ -360,9 +360,10 @@ globalThis.Rules = (() => {
   }
   function felled(g, e) {
     const b = DATA.bosses[e.kind], first = !g.stars[b.star];
-    e.first = first; g.won = true; g.omen = null; g.zones = []; g.waves = []; g.foeShots = []; g.fires = [];
+    // Who didn't have its charm yet. For everybody else it's a duplicate, which turns into an ethereal: see `found` in items.js.
+    e.fresh = team(g).filter(m => !m.stars[b.star]).map(m => m.seat ?? 0); g.won = true; g.omen = null; g.zones = []; g.waves = []; g.foeShots = []; g.fires = [];
     for (const m of team(g)) { m.later = []; m.stars[b.star] = true; m.player.shell = true; }
-    emit(g, 'felled', { x: e.x, y: e.y, id: e.kind, first });
+    emit(g, 'felled', { x: e.x, y: e.y, id: e.kind, first, fresh: e.fresh });
   }
 
   function dropRock(g, x, y, delay) { if (g.enemies[0]?.kind === 'odrun') zone(g, x, y, 15, delay, g.enemies[0].dmg * 0.8, 'rock', g.enemies[0]); }
@@ -1631,6 +1632,11 @@ globalThis.Rules = (() => {
     p.spinning = !!(s.hold && input.hold);
     if (p.spinning) { p.buffer = 0.05; p.aim = input.aim ?? null; }
     if (input.attack) { p.buffer = 0.16; p.aim = input.aim; p.pressedAt = g.time; }
+    // Holding attack keeps swinging, as fast as the weapon allows. The short wait means a tap is still one swing.
+    // A concertina plays along on the beat, but only up to a middling tempo: the rest is for those who tap in time.
+    p.grip = input.hold ? (p.grip || 0) + dt : 0;
+    const auto = !s.hold && p.grip > 0.2 && p.buffer <= 0 && (!s.beat || g.time - p.swungAt >= s.beat.at);
+    if (auto) { p.buffer = dt / 2; p.aim = input.aim ?? null; }
     // There's nothing to swing until a thrown anchor comes back.
     const away = s.hold && g.shots.some(o => o.kind === 'anchor');
     if (away) p.buffer = 0;
@@ -1641,13 +1647,14 @@ globalThis.Rules = (() => {
         const near = g.enemies.filter(e => dist(e, p) < (s.ammo ? s.reach : s.reach + 26)).sort((a, b) => dist(a, p) - dist(b, p))[0];
         if (near) p.face = Math.atan2(near.y - p.y, near.x - p.x);
       }
-      if (s.ammo && ammo(g, item) < 1) { p.rest = 0.2; emit(g, 'empty', { x: p.x, y: p.y }); }
+      if (s.ammo && ammo(g, item) < 1) { p.rest = auto ? 0.05 : 0.2; if (!auto) emit(g, 'empty', { x: p.x, y: p.y }); }
       else {
         const last = s.combo.length - 1, primed = p.primed > 0;
         const combo = primed && (item.type === 'sword' || item.type === 'umbrella' || s.opens) ? last : p.comboLeft > 0 ? (p.combo + 1) % s.combo.length : 0;
         p.combo = combo;
         p.primed = 0;
-        if (s.tempo) p.tempo = Math.min(tempoMax(item), primed ? s.tempo.start : keepTime(g, item, s));
+        if (auto) p.pressedAt = g.time;
+        if (s.tempo) p.tempo = Math.min(tempoMax(item), primed ? s.tempo.start : keepTime(g, item, s), auto && s.beat ? s.beat.held : 99);
         p.swungAt = g.time;
         const thrift = Math.max(0.3, 1 - bonus(item, 'stamCost'));
         p.swing = { tempo: s.tempo ? p.tempo : 0, t: 0, item: item.id, combo, angle: p.face, hit: new Set(), primed, done: false, tired: p.stamina < s.stamina * thrift };
