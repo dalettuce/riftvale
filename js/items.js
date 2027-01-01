@@ -193,10 +193,12 @@ globalThis.Items = (() => {
     return lucky || floor === R.sure || stage(floor, g).boss ? Math.floor(rand() * 4) : -1;
   }
   // Six rewards after every floor: a weapon, a piece of armour, an artefact, one of anything, and two boosts.
+  // The first four always come in this order, so a weapon, a piece of armour and an artefact are there on every floor.
+  const KINDS = ['weapon', 'armour', 'artefact', ''];
   function offers(g) {
     const floor = g.wave - 1, rand = seeded(g.run.seed + (g.seat || 0) * 977 + (g.run.fresh || 0) * 104729, floor), boss = !!stage(floor, g).boss, out = [], used = [];
     const perks = Object.keys(DATA.run.perks), level = Math.min(DATA.maxLevel, 11 + Math.floor(runLevel(g, floor) * 0.9));
-    for (const cls of ['weapon', 'armour', 'artefact', '']) {
+    for (const cls of KINDS) {
       const type = anyType(rand, ORDINARY.filter(t => !used.includes(t) && (!cls || DATA.types[t].cls === cls)));
       used.push(type); out.push({ item: make(0, type, Math.min(4, Math.floor(rand() * 1.7 + floor / 8) + (boss ? 1 : 0)), level, rand) });
     }
@@ -286,11 +288,8 @@ globalThis.Items = (() => {
   }
 
   // ---------- Slots ----------
-  // In a challenge run played alone, each slot only takes its own kind.
   const solo = g => !!g.run && !g.run.coop;
-  const placeOf = (g, slot) => solo(g) ? DATA.run.solo.places[slot] : null;
-  const fits = (g, it, slot) => { const place = placeOf(g, slot); return !!it && !isArmour(it) && (!place || type(it).cls === place); };
-  const slotCount = g => solo(g) ? DATA.run.solo.places.length : g.run && g.run.coop !== 'gear' ? DATA.slots.start + DATA.run.slots.filter(f => g.wave >= f).length : DATA.slots.start + DATA.slots.more.filter(m => g.progress[m.area].best >= m.wave).length;
+  const slotCount = g => g.run && g.run.coop !== 'gear' ? DATA.slots.start + DATA.run.slots.filter(f => g.wave >= f).length : DATA.slots.start + DATA.slots.more.filter(m => g.progress[m.area].best >= m.wave).length;
   function openSlots(g) {
     const before = g.slots.length;
     while (g.slots.length < slotCount(g)) g.slots.push(null);
@@ -302,7 +301,7 @@ globalThis.Items = (() => {
     // The first piece for a part of the body goes straight on.
     if (isArmour(it) && !find(g, g.armour[type(it).part])) { g.items.push(it); g.armour[type(it).part] = it.id; return true; }
     if (isArmour(it)) { if (bag(g).length >= bagSize(g)) return false; g.items.push(it); return true; }
-    const empty = g.slots.findIndex((id, i) => id == null && fits(g, it, i));
+    const empty = g.slots.indexOf(null);
     if (empty < 0 && bag(g).length >= bagSize(g)) return false;
     g.items.push(it);
     if (empty >= 0) g.slots[empty] = it.id;
@@ -312,7 +311,7 @@ globalThis.Items = (() => {
   // One slot always keeps a weapon, because something has to be in hand.
   function equip(g, id, slot) {
     if (isArmour(find(g, id))) { const part = type(find(g, id)).part; if (g.armour[part] === id) return false; g.armour[part] = id; return true; }
-    if (!find(g, id) || !(slot in g.slots) || !fits(g, find(g, id), slot)) return false;
+    if (!find(g, id) || !(slot in g.slots)) return false;
     const next = [...g.slots], from = next.indexOf(id);
     if (from >= 0) next[from] = next[slot];
     next[slot] = id;
@@ -348,7 +347,7 @@ globalThis.Items = (() => {
     g.kits.list[g.kits.at].gear = now;
     delete g.kits.list[n].gear;
     g.kits.at = n;
-    const slots = g.slots.map((_, i) => { const it = find(g, next.slots[i]); return it && fits(g, it, i) ? it.id : null; });
+    const slots = g.slots.map((_, i) => { const it = find(g, next.slots[i]); return it && !isArmour(it) ? it.id : null; });
     // Something always has to be in hand.
     if (!slots.some(id => isWeapon(find(g, id)))) slots[Math.max(0, slots.indexOf(null))] = inHand;
     g.slots = slots;
@@ -672,6 +671,6 @@ globalThis.Items = (() => {
     return it;
   }
 
-  return { solo, placeOf, fits, picksLeft, runLevel, depth, deeper, slotsOf, startsWith, riftPower, riftPowers, imbue, riftOn, finds, stow, readHaul, homeLevel, leftBehind, bringHome, huntable, hunt, edible, meals, eater, feed, knows, formOf, legacyOdds, freshKits, kitName, nameKit, kitsWith, useKit, saveKits, readKits, bagSize, topLevel, tag, tagName, cleanTag, nameTag, purse, gain, prizes, bestPrize, light, shine, auraLuck, teamAid, auraStep, setElement, auraPower, auraPrize, payer, spent, nextTree, fillSlots, powerKey, study, readSeen, listSeen, addSeen, sample, stage, seeded, offers, others, othersCost, choose, tale, setLevel, statsOf, signature, powerOf, sig, outgrown, clearOut, keep, mobLevel, isWeapon, isArmour, wearing, equipped, inUse, aid, shares, guards, protection, maxMana, maxStamina, heir, kin, raise, dropLevel, slotCount, openSlots, unequip, practice, lessons, levelLimit, fromOldArtefact, plain, isEthereal, quirk, roll, bestTier, STATS, score, type, label, wearLimit, worn, make, starter, find, held, bag, upgrades, bonus,
+  return { solo, KINDS, picksLeft, runLevel, depth, deeper, slotsOf, startsWith, riftPower, riftPowers, imbue, riftOn, finds, stow, readHaul, homeLevel, leftBehind, bringHome, huntable, hunt, edible, meals, eater, feed, knows, formOf, legacyOdds, freshKits, kitName, nameKit, kitsWith, useKit, saveKits, readKits, bagSize, topLevel, tag, tagName, cleanTag, nameTag, purse, gain, prizes, bestPrize, light, shine, auraLuck, teamAid, auraStep, setElement, auraPower, auraPrize, payer, spent, nextTree, fillSlots, powerKey, study, readSeen, listSeen, addSeen, sample, stage, seeded, offers, others, othersCost, choose, tale, setLevel, statsOf, signature, powerOf, sig, outgrown, clearOut, keep, mobLevel, isWeapon, isArmour, wearing, equipped, inUse, aid, shares, guards, protection, maxMana, maxStamina, heir, kin, raise, dropLevel, slotCount, openSlots, unequip, practice, lessons, levelLimit, fromOldArtefact, plain, isEthereal, quirk, roll, bestTier, STATS, score, type, label, wearLimit, worn, make, starter, find, held, bag, upgrades, bonus,
     loot, bossLoot, take, equip, breakDown, buy, canReroll, reroll, openTree, repair, levelUp, ascend, reforge, openCache, bless, blessing, maxHealth, readItem, num };
 })();

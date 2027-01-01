@@ -2727,10 +2727,10 @@ globalThis.Rules = (() => {
     const size = Items.slotCount(more);
     const slots = Array.from({ length: size }, (_, i) => { const at = raw.slots[i]; return Number.isInteger(at) && items[at] && !Items.isArmour(items[at]) && raw.slots.indexOf(at) === i ? at + 1 : null; });
     if (run) {
-      // Borrowed gear remembers what it replaced. Anything in a slot of the wrong kind, from an older run, moves to the first free one that suits it.
+      // Borrowed gear remembers what it replaced.
       raw.items.slice(0, items.length).forEach((was, i) => { if (items[i] && n(was?.loan)) Object.assign(items[i], { loan: n(was.loan, DATA.trial.stay), lent: String(was.lent ?? '').slice(0, 20), instead: items[was.instead] ? was.instead + 1 : null }); });
-      const lost = slots.map((id, i) => id && !Items.fits(more, items[id - 1], i) ? (slots[i] = null, id) : null).filter(Boolean);
-      for (const id of lost) { const to = slots.findIndex((s, i) => s == null && Items.fits(more, items[id - 1], i)); if (to >= 0) slots[to] = id; }
+      // Runs from an older version had seven slots from the start. What was in the ones that are closed again moves up.
+      for (const at of raw.slots.slice(size)) { const to = slots.indexOf(null); if (to >= 0 && items[at] && !Items.isArmour(items[at]) && !slots.includes(at + 1)) slots[to] = at + 1; }
     }
     const armour = {};
     for (const part in DATA.parts) { const at = raw.armour?.[part]; if (Number.isInteger(at) && items[at] && Items.type(items[at]).part === part) armour[part] = at + 1; }

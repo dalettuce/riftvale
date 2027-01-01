@@ -731,7 +731,6 @@ globalThis.Art = (() => {
   Object.assign(BADGE, {
     taunt: ['#ff6a3d', 'x.......x|xx.....xx|xxx...xxx|xxxxxxxxx|xwxxxxxwx|xxwxxxwxx|xxxxxxxxx|.xxwwwxx.|..xxxxx..'],
     thirst: ['#ff5f86', 'xxxxxxxxx|xwwwwwwwx|xxxxxxxxx|.xxxxxxx.|..xxxxx..|....x....|....x....|...xxx...|..xxxxx..'],
-    paw: ['#ffb8d2', '..x...x..|.xxx.xxx.|.xxx.xxx.|x.x...x.x|xx.xxx.xx|xx.xxx.xx|..xxxxx..|.xxxxxxx.|.xxx.xxx.'],
     stoneleaf: ['#b9c9cf', '......xxx|....xxxxx|..xxxxwxx|.xxxxwxx.|.xxxwxxx.|.xxwxxx..|.xwxxx...|.xxx.....|x........'],
     linked: ['#a4e060', '.xx......|x..x.....|x..x.....|.xxxx....|...xwx...|....xxxx.|.....x..x|.....x..x|......xx.'],
     veil: ['#d9a3ff', '...xxx...|..xxxxx..|.xxxxxxx.|.xwxxxwx.|.xwxxxwx.|.xxxxxxx.|.xxxxxxx.|.xxxxxxx.|.x.x.x.x.'],

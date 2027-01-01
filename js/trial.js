@@ -75,7 +75,7 @@ globalThis.Trial = (() => {
       const armed = i => Items.isWeapon(Items.find(g, i));
       if (!g.slots.some(i => i !== it.id && armed(i))) {
         const spare = Items.bag(g).filter(i => i !== it && Items.isWeapon(i)).sort((a, b) => Items.score(b) - Items.score(a))[0];
-        const to = Math.max(0, at >= 0 ? at : g.slots.findIndex((s, i) => s == null && Items.fits(g, Items.held(g) || spare || Items.starter(0), i)));
+        const to = Math.max(0, at >= 0 ? at : g.slots.indexOf(null));
         if (spare) g.slots[to] = spare.id; else { const sword = Items.starter(g.nextItem++); g.items.push(sword); g.slots[to] = sword.id; }
       }
       if (!armed(g.slots[g.held])) g.held = g.slots.findIndex(armed);

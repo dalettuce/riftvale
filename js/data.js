@@ -114,9 +114,9 @@ globalThis.DATA = {
   run: {
     lives: 5, bossHp: 0.75, level: floor => 1 + Math.floor((floor - 1) * 1.5), slots: [3, 6, 10, 14],
     stages: [['deepspine', 5], ['odrun', 1], ['stillwinter', 5], ['choir', 5], ['kilnlands', 5], ['steppe', 5], ['glass', 5]],
-    // Playing alone: every slot has its own kind and all of them are open from the start, you pick two rewards a floor, and trial leaves grow faster
+    // Playing alone: you pick two rewards a floor, and trial leaves grow faster
     solo: {
-      places: ['weapon', 'weapon', 'artefact', 'artefact', 'artefact', 'artefact', 'pet'], picks: 2, leaves: 1.5, clear: 12, // More leaves from mobs, and a handful for every floor
+      picks: 2, leaves: 1.5, clear: 12, // More leaves from mobs, and a handful for every floor
       // Gentler than co-op for the first ten floors or so, and then steeper all the way down
       level: floor => 1 + Math.floor((floor - 1) * 1.2 + (floor - 1) ** 2 * 0.04),
       // From `from` on, every floor also makes mobs this much tougher and harder hitting, and now and then one more of them fights you at once
