@@ -56,7 +56,9 @@ globalThis.Items = (() => {
     const own = it.trees.length === 1 && free.find(id => DATA.trees[id].element === setElement(it.type));
     if (free.length) it.trees.push({ id: own || free[Math.floor(rand() * free.length)], done: 0 });
   }
-  function fillSlots(it, rand) { for (let i = DATA.rarities[it.rarity].trees - it.trees.length; i > 0; i--) addTree(it, rand); }
+  // A riftborn item has room for one tree more than anything else of its tier.
+  const slotsOf = it => DATA.treeSlots + (it.rift ? 1 : 0), startsWith = it => DATA.rarities[it.rarity].trees + (it.rift ? 1 : 0);
+  function fillSlots(it, rand) { for (let i = startsWith(it) - it.trees.length; i > 0; i--) addTree(it, rand); }
 
   // Quirks are only ever added, up to the number the rarity allows.
   function addQuirks(it, rand) {
@@ -73,6 +75,20 @@ globalThis.Items = (() => {
     if (first) it.trees.push({ id: first, done: 0 });
     fillSlots(it, rand);
     addQuirks(it, rand);
+    return it;
+  }
+
+  // ---------- Riftborn items ----------
+  // They only turn up in solo challenge runs, and one from each run can come home. Each has a power of its own and an extra tree that has already begun to grow.
+  const riftPower = it => it?.rift && DATA.rift.powers[it.rift] || null;
+  const riftPowers = typeId => Object.keys(DATA.rift.powers).filter(id => DATA.rift.powers[id].on.includes(DATA.types[typeId].cls));
+  function imbue(it, rand, power) {
+    const all = riftPowers(it.type);
+    if (it.rift || !all.length) return it;
+    it.rift = all.includes(power) ? power : all[Math.floor(rand() * all.length)];
+    const n = it.trees.length;
+    addTree(it, rand);
+    if (it.trees[n]) it.trees[n].done = DATA.rift.grown;
     return it;
   }
 
@@ -98,7 +114,7 @@ globalThis.Items = (() => {
   function light(g) { for (const m of g.team || [g]) for (const it of m.items) if (type(it).aura) LIT.set(it, inUse(m, it.id) ? auraStep(m, type(it).set) : 0); }
   // Returns the upgrades that are switched on for a trigger. Worn items have none.
   const upgrades = (it, trigger) => !it || worn(it) ? [] :
-    [...it.trees.flatMap(t => DATA.trees[t.id].ups.slice(0, t.done)), ...(signature(it)?.ups || []), ...opened(it)].filter(u => u.trigger === trigger);
+    [...it.trees.flatMap(t => DATA.trees[t.id].ups.slice(0, t.done)), ...(signature(it)?.ups || []), ...(riftPower(it)?.ups || []), ...opened(it)].filter(u => u.trigger === trigger);
   // Bonuses add together rather than multiplying.
   const bonus = (it, key) => upgrades(it, 'passive').reduce((n, u) => n + (u.effect[key] || 0), 0);
 
@@ -169,6 +185,13 @@ globalThis.Items = (() => {
   }
   // Everyone who plays the same challenge code is offered the same rewards.
   const seeded = (seed, floor) => { let n = (Math.imul(seed ^ (floor * 7919), 2654435761) ^ 1013904223) >>> 0; return () => ((n = (Math.imul(n, 1664525) + 1013904223) >>> 0) >>> 8) / 16777216; };
+  // Whether the floor just cleared gives a riftborn item, and which of the first four rewards it is. The challenge code decides.
+  function riftOn(g, floor) {
+    const R = DATA.rift;
+    if (!g.run || g.run.coop || floor < R.from) return -1;
+    const rand = seeded(g.run.seed, floor + 50000), lucky = rand() < R.chance;
+    return lucky || floor === R.sure || stage(floor, g).boss ? Math.floor(rand() * 4) : -1;
+  }
   // Six rewards after every floor: a weapon, a piece of armour, an artefact, one of anything, and two boosts.
   function offers(g) {
     const floor = g.wave - 1, rand = seeded(g.run.seed + (g.seat || 0) * 977 + (g.run.fresh || 0) * 104729, floor), boss = !!stage(floor, g).boss, out = [], used = [];
@@ -177,6 +200,8 @@ globalThis.Items = (() => {
       const type = anyType(rand, ORDINARY.filter(t => !used.includes(t) && (!cls || DATA.types[t].cls === cls)));
       used.push(type); out.push({ item: make(0, type, Math.min(4, Math.floor(rand() * 1.7 + floor / 8) + (boss ? 1 : 0)), level, rand) });
     }
+    const born = out[riftOn(g, floor)]?.item;
+    if (born) { if (born.rarity < 1) raise(born, rand); imbue(born, rand); }
     while (out.length < 6) { const perk = perks[Math.floor(rand() * perks.length)]; if (!used.includes(perk)) { used.push(perk); out.push({ perk }); } }
     return out;
   }
@@ -365,7 +390,7 @@ globalThis.Items = (() => {
   function outgrown(g) {
     const low = {};
     for (const it of equipped(g)) low[kin(it)] = Math.min(low[kin(it)] ?? Infinity, score(it));
-    return bag(g).filter(it => !it.keep && !it.tag && !kitsWith(g, it.id).length && !it.practice && !it.loan && score(it) < (low[kin(it)] ?? 0) && !it.trees.some(t => t.done) && !eater(g, it, false));
+    return bag(g).filter(it => !it.keep && !it.tag && !kitsWith(g, it.id).length && !it.practice && !it.loan && score(it) < (low[kin(it)] ?? 0) && !it.rift && !it.trees.some(t => t.done) && !eater(g, it, false));
   }
   // Breaks down everything outgrown. Anything spared is kept safe from now on.
   function clearOut(g, spared = []) {
@@ -413,7 +438,7 @@ globalThis.Items = (() => {
 
   function openTree(g, id, rand) {
     const it = find(g, id);
-    if (!it || it.practice || it.trees.length >= DATA.treeSlots || !pay(g, DATA.leafCost.open)) return false;
+    if (!it || it.practice || it.trees.length >= slotsOf(it) || !pay(g, DATA.leafCost.open)) return false;
     addTree(it, rand);
     return true;
   }
@@ -439,7 +464,7 @@ globalThis.Items = (() => {
   // and gets all of the other one's experience. How far it had been levelled past its drop stays the same, so newer drops still have more room.
   const FEEDS = 6;
   const knows = it => it.xp + it.trees.reduce((n, t) => n + spent(t), 0);
-  const edible = (g, it, food) => !!it && !!food && it !== food && it.type === food.type && Math.min(topLevel(g), food.level) > it.level && !it.practice && !it.loan && !food.practice && !food.loan && !food.keep && !inUse(g, food.id) && !kitsWith(g, food.id).length;
+  const edible = (g, it, food) => !!it && !!food && it !== food && it.type === food.type && Math.min(topLevel(g), food.level) > it.level && !it.practice && !it.loan && !food.practice && !food.loan && !food.keep && !food.rift && !inUse(g, food.id) && !kitsWith(g, food.id).length;
   const meals = (g, it) => g.items.filter(o => edible(g, it, o)).sort((a, b) => b.level - a.level || a.rarity - b.rarity).slice(0, FEEDS);
   // The item you use that would gain from this one: the one in your hands or on your back, or in another loadout, or that you're keeping
   const eater = (g, food, kept = true) => g.items.filter(o => (inUse(g, o.id) || kitsWith(g, o.id).length || kept && o.keep) && edible(g, o, food)).sort((a, b) => inUse(g, b.id) - inUse(g, a.id) || score(b) - score(a))[0] || null;
@@ -557,6 +582,7 @@ globalThis.Items = (() => {
     const was = raw.stats || {}, old = { thrift: was.sharpness, quickness: was.sturdiness }, mine = statsOf(it.type);
     for (const s of mine) it.stats[s] = num(was[s] ?? old[s], Math.floor(score(it) * DATA.statCap));
     if (raw.keep) it.keep = true;
+    if (typeof raw.rift === 'string' && riftPowers(it.type).includes(raw.rift) && !it.practice) it.rift = raw.rift;
     for (const t of regrow(raw)) if (t && type(it).trees.includes(t.id) && !it.trees.some(o => o.id === t.id)) it.trees.push({ id: t.id, done: num(t.done, 5) });
     if (!it.trees.length) it.trees.push({ id: type(it).trees[0], done: 0 });
     for (const q of Array.isArray(raw.quirks) ? raw.quirks : [])
@@ -567,14 +593,40 @@ globalThis.Items = (() => {
     addQuirks(it, rand);
     // For a day items carried four trees. They go back to their slots, and whatever leaves gives its experience back.
     // An ethereal's first tree decides what it is, so that one stays. After that, the most grown do.
-    if (raw.open || it.trees.length > DATA.treeSlots) {
+    if (raw.open || it.trees.length > slotsOf(it)) {
       const lead = isEthereal(it) && it.trees[0], grown = it.trees.filter(t => t.done || t === lead).length;
-      const room = Math.min(DATA.treeSlots, Math.max(DATA.rarities[it.rarity].trees, num(raw.open), grown));
+      const room = Math.min(slotsOf(it), Math.max(startsWith(it), num(raw.open), grown));
       const stay = [...it.trees].sort((a, b) => (b === lead) - (a === lead) || b.done - a.done).slice(0, room);
       for (const t of it.trees) if (!stay.includes(t)) it.xp += spent(t);
       it.trees = it.trees.filter(t => stay.includes(t));
     }
     if (!it.practice) fillSlots(it, rand);
+    return it;
+  }
+
+  // ---------- Bringing one home ----------
+  // What a run found is written into the main game as soon as it ends, so closing the page can't lose it. Each run is { code, floor, items }.
+  const finds = g => g.run && !g.run.coop && !g.run.tampered ? g.items.filter(it => it.rift) : [];
+  function stow(main, g) {
+    const items = finds(g).map(({ id, ...it }) => readItem(it, 0));
+    if (!items.length) return false;
+    (main.haul ||= []).push({ code: g.run.code, floor: g.wave, items });
+    main.haul = main.haul.slice(-DATA.rift.waiting);
+    return true;
+  }
+  const readHaul = raw => (Array.isArray(raw) ? raw : []).slice(-DATA.rift.waiting).map(h => ({ code: typeof h?.code === 'string' ? h.code.replace(/[^A-Z0-9]/g, '').slice(0, 12) : '', floor: num(h?.floor, 999), items: (Array.isArray(h?.items) ? h.items : []).slice(0, 80).map(it => readItem(it, 0)).filter(it => it?.rift) })).filter(h => h.items.length);
+  // It comes home at the level of the gear you use there, with everything it learned.
+  const homeLevel = g => { const all = equipped(g).map(i => i.level).sort((a, b) => b - a).slice(0, 4); return Math.max(1, Math.min(topLevel(g), Math.round(all.reduce((a, b) => a + b, 0) / Math.max(1, all.length)))); };
+  const leftBehind = h => h.items.length * DATA.rift.leaves;
+  // Takes the nth find of a run, or leaves for all of them if n is null. Nothing here is lost for want of a space in the bag.
+  function bringHome(g, at, n) {
+    const h = g.haul?.[at], it = n === null ? null : h?.items[n];
+    if (!h || n !== null && !it) return null;
+    g.haul.splice(at, 1);
+    if (!it) { g.leaves += leftBehind(h); return true; }
+    it.id = g.nextItem++; it.wear = 0; it.keep = true;
+    setLevel(it, homeLevel(g));
+    if (!take(g, it)) g.items.push(it);
     return it;
   }
 
@@ -609,6 +661,6 @@ globalThis.Items = (() => {
     return it;
   }
 
-  return { huntable, hunt, edible, meals, eater, feed, knows, formOf, legacyOdds, freshKits, kitName, nameKit, kitsWith, useKit, saveKits, readKits, bagSize, topLevel, tag, tagName, cleanTag, nameTag, purse, gain, prizes, bestPrize, light, shine, auraLuck, teamAid, auraStep, setElement, auraPower, auraPrize, payer, spent, nextTree, fillSlots, powerKey, study, readSeen, listSeen, addSeen, sample, stage, seeded, offers, others, othersCost, choose, tale, setLevel, statsOf, signature, powerOf, sig, outgrown, clearOut, keep, mobLevel, isWeapon, isArmour, wearing, equipped, inUse, aid, shares, guards, protection, maxMana, maxStamina, heir, kin, raise, dropLevel, slotCount, openSlots, unequip, practice, lessons, levelLimit, fromOldArtefact, plain, isEthereal, quirk, roll, bestTier, STATS, score, type, label, wearLimit, worn, make, starter, find, held, bag, upgrades, bonus,
+  return { slotsOf, startsWith, riftPower, riftPowers, imbue, riftOn, finds, stow, readHaul, homeLevel, leftBehind, bringHome, huntable, hunt, edible, meals, eater, feed, knows, formOf, legacyOdds, freshKits, kitName, nameKit, kitsWith, useKit, saveKits, readKits, bagSize, topLevel, tag, tagName, cleanTag, nameTag, purse, gain, prizes, bestPrize, light, shine, auraLuck, teamAid, auraStep, setElement, auraPower, auraPrize, payer, spent, nextTree, fillSlots, powerKey, study, readSeen, listSeen, addSeen, sample, stage, seeded, offers, others, othersCost, choose, tale, setLevel, statsOf, signature, powerOf, sig, outgrown, clearOut, keep, mobLevel, isWeapon, isArmour, wearing, equipped, inUse, aid, shares, guards, protection, maxMana, maxStamina, heir, kin, raise, dropLevel, slotCount, openSlots, unequip, practice, lessons, levelLimit, fromOldArtefact, plain, isEthereal, quirk, roll, bestTier, STATS, score, type, label, wearLimit, worn, make, starter, find, held, bag, upgrades, bonus,
     loot, bossLoot, take, equip, breakDown, buy, canReroll, reroll, openTree, repair, levelUp, ascend, reforge, openCache, bless, blessing, maxHealth, readItem, num };
 })();

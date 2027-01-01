@@ -39,6 +39,8 @@ globalThis.Perks = (() => {
   function fromItem(g, it) {
     const k = Items.type(it), rows = [], own = it.rarity === DATA.rarities.length - 1 && Items.powerOf(it);
     if (own) rows.push({ kind: 'power', name: own.name, text: own.text });
+    const rift = Items.riftPower(it);
+    if (rift) rows.push({ kind: 'rift', name: rift.name, text: rift.text });
     for (const [key, v] of Object.entries(k.wear || {})) { const text = say(key, v); if (text) rows.push({ kind: 'wear', name: 'Built in', text }); }
     for (const q of it.quirks) rows.push({ kind: 'quirk', name: DATA.quirks[q].name, text: DATA.quirks[q].text });
     for (const t of it.trees) for (const u of DATA.trees[t.id].ups.slice(0, t.done)) rows.push({ kind: 'tree', tree: t.id, name: u.name, text: u.text });

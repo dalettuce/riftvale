@@ -114,124 +114,20 @@
   }
 
   // ---------- Sound ----------
-  let audio = null;
+  // js/sounds.js makes them. This works out how loud, from which side, and what hit what.
   // Browsers only allow sound after a press or a click, so everything that starts the game calls this.
-  const wakeSound = () => { try { audio ??= new AudioContext(); audio.resume(); } catch {} };
-  function tone(from, to, time, type = 'square', vol = 0.05) {
-    vol *= Settings.loudness;
-    if (!audio || vol < 0.0002) return;
-    const o = audio.createOscillator(), g = audio.createGain(), t = audio.currentTime;
-    o.type = type;
-    o.frequency.setValueAtTime(from, t);
-    o.frequency.exponentialRampToValueAtTime(to, t + time);
-    g.gain.setValueAtTime(vol, t);
-    g.gain.exponentialRampToValueAtTime(0.0001, t + time);
-    o.connect(g).connect(audio.destination);
-    o.start(t); o.stop(t + time);
+  const wakeSound = () => Sounds.wake();
+  function hear(id, e = {}) {
+    const p = game.player, dx = Number.isFinite(e.x) ? e.x - p.x : 0, dy = Number.isFinite(e.y) ? e.y - p.y : 0, far = Math.hypot(dx, dy);
+    const foe = id === 'hit' || id === 'kill' ? game.enemies.find(o => o.id === e.id || o.x === e.x && o.y === e.y)?.kind : undefined;
+    const as = id === 'pickup' && e.item?.rift ? 'rift' : id === 'pickup' && e.item && Items.isEthereal(e.item) ? 'rare' : id;
+    Sounds.play(as, { ...e, hand: e.foe ? 'foe' : Items.held(game)?.type, foe, stone: inCoop() }, Settings.loudness * Math.max(0.35, 1 - far / 700), dx / 320);
   }
-  const SOUND = {
-    swing: e => e.heavy ? tone(200, 70, 0.22, 'triangle', 0.07) : tone(420, 180, 0.07, 'triangle', 0.05),
-    note: e => { const n = [262, 294, 330, 392, 440, 523, 587][e.tempo] || 262; tone(n, n, 0.22, 'sawtooth', 0.045); if (e.combo === 3) tone(n * 1.5, n * 1.5, 0.3, 'sawtooth', 0.035); },
-    hurl: () => { tone(160, 520, 0.18, 'sawtooth', 0.06); tone(90, 40, 0.25, 'square', 0.05); },
-    launch: () => tone(120, 300, 0.12, 'square', 0.08),
-    shatter: () => tone(300, 50, 0.2, 'square', 0.05),
-    vanish: () => tone(500, 1300, 0.12, 'sine', 0.02),
-    glassbreak: () => { tone(2100, 1200, 0.09, 'triangle', 0.05); tone(2900, 1700, 0.14, 'triangle', 0.03); },
-    sheltered: () => tone(700, 1100, 0.12, 'triangle', 0.06),
-    omen: () => { tone(48, 26, 1.6, 'square', 0.1); tone(36, 60, 1.8, 'sawtooth', 0.06); },
-    lastLeaf: () => tone(392, 784, 0.5, 'triangle', 0.07),
-    roar: () => { tone(120, 40, 0.8, 'sawtooth', 0.1); tone(180, 55, 0.7, 'square', 0.06); },
-    rewind: () => { tone(200, 900, 0.5, 'triangle', 0.06); tone(900, 200, 0.5, 'triangle', 0.05); },
-    down: () => { tone(260, 60, 0.6, 'sawtooth', 0.08); },
-    getUp: () => { tone(300, 900, 0.35, 'triangle', 0.07); },
-    triumph: () => { tone(330, 660, 0.4, 'triangle', 0.08); tone(495, 1320, 1, 'triangle', 0.07); },
-    aurora: () => { tone(660, 990, 0.35, 'triangle', 0.03); },
-    mended: () => { tone(520, 780, 0.25, 'triangle', 0.06); tone(780, 1560, 0.5, 'triangle', 0.05); },
-    tremor: () => { tone(70, 24, 0.7, 'square', 0.1); tone(45, 20, 0.9, 'sawtooth', 0.07); },
-    speak: () => tone(70, 55, 0.9, 'sawtooth', 0.07),
-    boss: () => { tone(40, 90, 1.4, 'sawtooth', 0.09); tone(60, 45, 1.8, 'square', 0.04); },
-    felled: () => { tone(330, 1320, 0.8, 'triangle', 0.08); tone(220, 880, 1.2, 'triangle', 0.06); },
-    echo: () => { tone(420, 200, 0.12, 'triangle', 0.04); tone(420, 200, 0.3, 'triangle', 0.02); },
-    grounded: () => tone(500, 70, 0.25, 'triangle', 0.08),
-    shell: () => tone(900, 1500, 0.25, 'triangle', 0.07),
-    hop: () => tone(180, 420, 0.16, 'triangle', 0.05),
-    laser: () => { tone(1500, 160, 0.25, 'sawtooth', 0.05); tone(90, 50, 0.2, 'square', 0.05); },
-    warp: e => tone(e.small ? 600 : 300, e.small ? 900 : 1100, 0.14, 'triangle', 0.04),
-    unwound: () => { tone(700, 200, 0.5, 'square', 0.025); },
-    venom: () => tone(240, 120, 0.12, 'triangle', 0.05),
-    sizzle: () => tone(1400, 500, 0.08, 'sawtooth', 0.02),
-    doused: () => tone(900, 200, 0.3, 'sawtooth', 0.03),
-    lift: () => tone(260, 900, 0.4, 'triangle', 0.06),
-    draw: () => tone(180, 320, 0.05, 'triangle', 0.04),
-    shoot: () => tone(900, 260, 0.09, 'triangle', 0.06),
-    empty: () => tone(140, 110, 0.06, 'square', 0.03),
-    swap: () => tone(520, 700, 0.05, 'triangle', 0.04),
-    primed: () => tone(600, 1300, 0.12, 'square', 0.04),
-    quake: () => tone(80, 28, 0.25, 'square', 0.07),
-    break: () => { tone(1100, 100, 0.25, 'sawtooth', 0.06); tone(150, 40, 0.3, 'square', 0.07); },
-    freeze: () => tone(2200, 1400, 0.18, 'triangle', 0.05),
-    pickup: () => { tone(500, 800, 0.1, 'triangle', 0.06); tone(800, 1600, 0.25, 'triangle', 0.05); },
-    worn: () => tone(300, 90, 0.4, 'sawtooth', 0.05),
-    hit: e => tone(e.heavy ? 190 : 260, 60, e.heavy ? 0.18 : 0.1, 'square', 0.06),
-    clang: () => tone(1500, 900, 0.12, 'triangle', 0.07),
-    lightning: () => tone(1900, 90, 0.2, 'sawtooth', 0.04),
-    crit: () => { tone(1200, 2000, 0.09, 'square', 0.04); tone(300, 90, 0.12, 'square', 0.06); },
-    execute: () => { tone(500, 60, 0.3, 'sawtooth', 0.06); tone(1600, 800, 0.15, 'triangle', 0.05); },
-    spread: () => tone(300, 700, 0.18, 'triangle', 0.05),
-    hurt: () => tone(200, 50, 0.3, 'sawtooth', 0.07),
-    kill: () => { tone(300, 40, 0.35, 'square', 0.06); },
-    wave: e => { tone(220, 440, 0.25, 'triangle', 0.06); if (e.monarch) tone(110, 55, 0.7, 'sawtooth', 0.06); },
-    clear: () => { tone(440, 880, 0.2, 'triangle', 0.06); tone(660, 1320, 0.4, 'triangle', 0.05); },
-    monarch: () => { tone(60, 160, 0.9, 'sawtooth', 0.08); tone(90, 240, 0.9, 'square', 0.04); },
-    dethroned: () => { tone(400, 1600, 0.5, 'triangle', 0.08); tone(300, 1200, 0.7, 'square', 0.04); },
-    spit: () => tone(700, 300, 0.14, 'triangle', 0.05),
-    swat: () => tone(1200, 1900, 0.07, 'triangle', 0.06),
-    catch: () => tone(900, 500, 0.08, 'square', 0.04),
-    snuff: () => tone(600, 90, 0.3, 'triangle', 0.06),
-    absorb: () => tone(300, 500, 0.12, 'triangle', 0.04),
-    overload: () => { tone(200, 1800, 0.2, 'sawtooth', 0.05); tone(1800, 60, 0.4, 'square', 0.05); },
-    mend: () => tone(500, 750, 0.3, 'triangle', 0.04),
-    windup: () => tone(90, 170, 0.45, 'sawtooth', 0.03),
-    slam: () => tone(90, 30, 0.3, 'square', 0.09),
-    dash: () => tone(250, 620, 0.1, 'triangle', 0.05),
-    early: () => tone(170, 130, 0.06, 'square', 0.025),
-    reel: e => tone(520 + e.n * 130, 420 + e.n * 130, 0.05, 'square', 0.04),
-    payout: e => (e.won === 'seven' ? [523, 659, 784, 1047, 1319, 1568] : [659, 880, 1175]).forEach((f, i) => setTimeout(() => tone(f, f, 0.18, 'square', 0.05), i * 80)),
-    cast: e => ({ rod: () => tone(1200, 400, 0.18, 'triangle', 0.05), staff: () => tone(300, 1500, 0.15, 'square', 0.04), quickroot: () => tone(160, 420, 0.25, 'triangle', 0.07), totem: () => tone(140, 90, 0.3, 'square', 0.06),
-      horn: () => tone(330, 220, 0.5, 'sawtooth', 0.05), lens: () => tone(900, 500, 0.35, 'triangle', 0.06), bell: () => tone(220, 70, 0.9, 'triangle', 0.09), pet: () => tone(240, 480, 0.25, 'square', 0.05), wyrm: () => { tone(500, 1100, 0.2, 'triangle', 0.06); tone(1100, 700, 0.3, 'triangle', 0.04); },
-      comet: () => { tone(120, 420, 0.4, 'sawtooth', 0.06); tone(70, 130, 0.5, 'square', 0.05); }, starmap: () => { tone(900, 1800, 0.3, 'triangle', 0.05); tone(1350, 2700, 0.5, 'triangle', 0.03); }, hourglass: () => { tone(800, 200, 0.7, 'triangle', 0.06); tone(400, 100, 0.8, 'square', 0.02); },
-      smoke: () => tone(300, 90, 0.45, 'triangle', 0.08), cards: () => { tone(1400, 900, 0.05, 'square', 0.04); tone(900, 1500, 0.09, 'square', 0.03); }, decoy: () => tone(500, 900, 0.12, 'square', 0.04),
-      spring: () => { tone(400, 800, 0.3, 'triangle', 0.06); tone(600, 1200, 0.5, 'triangle', 0.04); }, chalice: () => { tone(260, 390, 0.3, 'triangle', 0.07); tone(390, 520, 0.5, 'triangle', 0.05); },
-      angelhymn: () => [523, 659, 784].forEach((f, i) => tone(f, f * 1.01, 0.5 + i * 0.2, 'triangle', 0.05)), angelfeather: () => { tone(659, 1318, 0.5, 'triangle', 0.06); tone(988, 1976, 0.7, 'triangle', 0.03); },
-      demonbanner: () => { tone(90, 140, 0.6, 'sawtooth', 0.08); tone(180, 120, 0.5, 'square', 0.04); }, demonpact: () => { tone(60, 240, 0.35, 'sawtooth', 0.08); tone(400, 60, 0.5, 'square', 0.04); } })[e.id]?.(),
-    guest: () => { tone(440, 660, 0.18, 'triangle', 0.06); tone(660, 990, 0.4, 'triangle', 0.05); },
-    event: () => tone(520, 780, 0.2, 'triangle', 0.05),
-    pactWon: () => { tone(330, 1320, 0.7, 'triangle', 0.08); tone(495, 1980, 1, 'triangle', 0.05); },
-    pactLost: () => tone(300, 70, 0.6, 'sawtooth', 0.05),
-    ray: () => { tone(1300, 200, 0.25, 'sawtooth', 0.04); tone(260, 120, 0.2, 'square', 0.03); },
-    nova: e => { if (!e.soft) tone(140, 50, 0.25, 'square', 0.05); tone(500, 1000, 0.2, 'triangle', 0.04); },
-    blink: () => tone(1500, 300, 0.14, 'triangle', 0.05),
-    defy: () => { tone(110, 440, 0.6, 'sawtooth', 0.07); tone(660, 1320, 0.6, 'triangle', 0.06); },
-    special: () => { tone(200, 520, 0.22, 'square', 0.05); tone(400, 1040, 0.28, 'triangle', 0.05); },
-    puff: () => tone(700, 1000, 0.05, 'triangle', 0.025),
-    feather: () => tone(900, 1500, 0.35, 'triangle', 0.04),
-    torn: () => tone(1600, 500, 0.08, 'sawtooth', 0.03),
-    burst: () => tone(500, 1200, 0.12, 'square', 0.03),
-    noMana: () => tone(180, 120, 0.1, 'square', 0.03),
-    stolen: () => { tone(1500, 1900, 0.06, 'square', 0.04); tone(500, 200, 0.2, 'triangle', 0.05); },
-    refund: () => tone(700, 1700, 0.3, 'triangle', 0.06),
-    boom: () => { tone(130, 32, 0.35, 'square', 0.08); tone(500, 60, 0.18, 'sawtooth', 0.05); },
-    bounce: e => e.ball ? tone(170, 300, 0.08, 'triangle', 0.08) : tone(1300, 1700, 0.06, 'triangle', 0.05),
-    eat: () => { tone(400, 620, 0.08, 'triangle', 0.06); tone(620, 900, 0.16, 'triangle', 0.05); },
-    slot: () => { tone(500, 1000, 0.3, 'triangle', 0.07); tone(750, 1500, 0.5, 'triangle', 0.05); },
-    opened: () => { tone(330, 660, 0.4, 'triangle', 0.07); tone(495, 990, 0.7, 'triangle', 0.05); },
-    leaf: () => inCoop() ? tone(420, 640, 0.12, 'square', 0.03) : tone(700, 1400, 0.14, 'triangle', 0.05),
-    returned: () => tone(600, 300, 0.3, 'triangle', 0.05),
-    buy: () => { tone(500, 1000, 0.2); tone(750, 1500, 0.35, 'triangle'); }
-  };
+  const SOUND = Object.fromEntries(Sounds.ids().map(id => [id, e => hear(id, e)]));
 
   // ---------- Effects ----------
   let bits = [], words = [], bolts = [], ghosts = [], rings = [], ghostArcs = [], rays = [], shake = 0, speech = null;
+  const riftMote = p => ({ x: p.x + Math.random() * 20 - 10, y: p.y + Math.random() * 10 - 6, vx: Math.random() * 10 - 5, vy: -24, life: 0.6, col: Math.random() < 0.3 ? '#ffffff' : DATA.rift.colour });
   const burst = (x, y, cols, n, speed) => {
     for (let i = 0; i < n; i++) {
       const a = Math.random() * 6.28, v = speed * (0.3 + Math.random());
@@ -771,6 +667,7 @@
     if (p.lift > 0) p = { ...p, y: p.y - Math.sin(p.lift / DATA.signatures.umbrella.time * Math.PI) * 22 };
     const item = Items.held(game), kind = item.type, ranged = !!Items.type(item).ammo, metal = DATA.rarities[item.rarity].colour, w = p.swing;
     const weapon = () => {
+      if (item.rift && running && Math.random() < (w ? 0.35 : 0.08)) bits.push(riftMote(p));
       // Ethereals swing their own sprite, trailing motes of their element.
       if (Items.isEthereal(item) || !['sword', 'hammer', 'bow'].includes(kind)) {
         const big = kind === 'hammer', side = w && w.combo === 1 ? -1 : 1, k = w ? Math.max(0, Math.min(1, big ? (w.t - 0.16) / 0.12 : w.t / 0.13)) : 0;
@@ -1400,6 +1297,7 @@
       ...friends().flatMap(m => m.pets).map(q => ({ y: q.y, f: () => {
         const it = q.item, big = q.small ? 0.7 : 1, side = Math.round(46 * big);
         ctx.strokeStyle = tint(it); ctx.lineWidth = 1.5; ctx.beginPath(); ctx.ellipse(Math.round(q.x), Math.round(q.y + 4), 9 * big, 4 * big, 0, 0, 7); ctx.stroke();
+        if (it.rift && running && Math.random() < 0.12) bits.push(riftMote(q));
         // The hatchling hovers above its shadow and leans back when it lets its special attack go.
         const flies = it.type === 'wyrm', art = Art.pet(it, q.face, q.frenzy > 0, Math.floor(q.walk / (flies ? 8 : 5)) % 2), size = flies ? Math.round(art.width * big) : side, up = flies ? 9 + Math.sin(t * 5) * 1.5 : 1;
         if ((q.show = Math.max(0, (q.show || 0) - (running ? dt : 0))) > 0) { ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(q.x, q.y - up, 13 * big + q.show * 10, 0, 7); ctx.stroke(); }
@@ -1584,6 +1482,9 @@
   const maker = { fresh() {} }; // Filled in by the tree maker, where there is one
   const symbols = it => `<span class="syms">${it.trees.map(t => `<img src="${symbolUrl(t.id)}" alt="" class="${t.done ? '' : 'dim'}">`).join('')}</span>`;
   const tint = it => DATA.rarities[it.rarity].colour;
+  // The mark in the corner of a riftborn item
+  const born = it => it?.rift ? '<span class="born" aria-hidden="true"></span>' : '', bornText = it => it.rift ? ', riftborn' : '';
+  const bornHtml = it => { const r = Items.riftPower(it); return r ? `<span class="bornLine"><b>Riftborn: ${r.name}</b> ${r.text}</span>` : ''; };
   const leavesText = (n, stone = inCoop()) => `${n} ${stone ? 'trial ' : ''}${n === 1 ? 'leaf' : 'leaves'}`;
 
   // The cheapest upgrade the held weapon can afford.
@@ -1622,7 +1523,7 @@
   // On an item's own page
   const labelHtml = it => inCoop() || it.loan ? '' : `<div id="labels"><span>Label</span><div class="swatches">${DATA.tags.map((_, i) => swatch(i + 1, it.tag === i + 1, 'tag', `${it.tag === i + 1 ? 'Take off' : 'Label it'} ${Items.tagName(game, i + 1)}`)).join('')}</div>${it.tag ? `<input data-tagname="${it.tag}" maxlength="16" autocomplete="off" aria-label="Name of this label" value="${esc(Items.tagName(game, it.tag))}">` : '<span class="soft">Pick a colour to group it with others</span>'}</div>`;
 
-  const tile = (it, act, value, extra = '') => `<button class="tile ${it && it === picked() ? 'on' : ''}" data-act="${act}" data-v="${value}" ${it ? `style="--r:${tint(it)}" aria-label="${Items.label(it)}, gear score ${Items.score(it)}${it.tag ? `, ${esc(Items.tagName(game, it.tag))} label` : ''}"` : 'disabled aria-label="Empty"'}>${it ? `<img src="${iconUrl(it)}" alt="">${flag(it)}${it.loan ? `<q class="loanTag" aria-label="Borrowed, ${it.loan} floors left">${it.loan}</q>` : ''}<small class="${beats(it) ? 'up' : ''}">${Items.score(it)}</small>` : ''}${extra}</button>`;
+  const tile = (it, act, value, extra = '') => `<button class="tile ${it && it === picked() ? 'on' : ''}" data-act="${act}" data-v="${value}" ${it ? `style="--r:${tint(it)}" aria-label="${Items.label(it)}, gear score ${Items.score(it)}${bornText(it)}${it.tag ? `, ${esc(Items.tagName(game, it.tag))} label` : ''}"` : 'disabled aria-label="Empty"'}>${it ? `<img src="${iconUrl(it)}" alt="">${born(it)}${flag(it)}${it.loan ? `<q class="loanTag" aria-label="Borrowed, ${it.loan} floors left">${it.loan}</q>` : ''}<small class="${beats(it) ? 'up' : ''}">${Items.score(it)}</small>` : ''}${extra}</button>`;
 
   // Only what you have and the next upgrade can be read. Everything after that is a surprise.
   const hiddenUp = (last, cost) => `<div class="shutUp ${last ? 'last' : ''}"><b aria-hidden="true">?</b><span>${last ? 'The last upgrade' : 'Hidden'}</span><em>${cost} XP</em></div>`;
@@ -1640,8 +1541,8 @@
     const list = it.trees.map((t, i) => treeHtml(it, t, i)).join('');
     if (it.practice || it.loan) return list;
     const n = it.trees.length, more = Items.type(it).trees.length - n;
-    const shut = Array.from({ length: DATA.treeSlots - n }, (_, i) => `<div class="slot"><span>Slot ${n + i + 1} is closed. Better tiers start with more open.</span>${i || game.run?.coop === 'gear' ? '' : `<div class="acts"><button data-act="open" ${Items.purse(game) < DATA.leafCost.open ? 'disabled' : ''}>Open for ${DATA.leafCost.open} leaves</button></div>`}</div>`).join('');
-    return `<div id="trees"><div class="top"><h2>Skill trees</h2><p><b>${n} of ${DATA.treeSlots}</b> slots open</p></div><p>${more} more ${more === 1 ? 'tree' : 'trees'} can turn up on ${Items.type(it).pair ? '' : /^[aeiou]/i.test(Items.type(it).name) ? 'an ' : 'a '}${Items.type(it).name.toLowerCase()}. ${n > 1 ? 'Reroll a slot to try for one. You get back any XP you spent there.' : 'Open a slot to try for one.'}</p>${list}${shut}</div>`;
+    const shut = Array.from({ length: Items.slotsOf(it) - n }, (_, i) => `<div class="slot"><span>Slot ${n + i + 1} is closed. Better tiers start with more open.</span>${i || game.run?.coop === 'gear' ? '' : `<div class="acts"><button data-act="open" ${Items.purse(game) < DATA.leafCost.open ? 'disabled' : ''}>Open for ${DATA.leafCost.open} leaves</button></div>`}</div>`).join('');
+    return `<div id="trees"><div class="top"><h2>Skill trees</h2><p><b>${n} of ${Items.slotsOf(it)}</b> slots open</p></div><p>${more} more ${more === 1 ? 'tree' : 'trees'} can turn up on ${Items.type(it).pair ? '' : /^[aeiou]/i.test(Items.type(it).name) ? 'an ' : 'a '}${Items.type(it).name.toLowerCase()}. ${n > 1 ? 'Reroll a slot to try for one. You get back any XP you spent there.' : 'Open a slot to try for one.'}</p>${list}${shut}</div>`;
   }
 
   // A set item's own branch, with the steps that are on lit up. Only the next one after those can be read.
@@ -1708,6 +1609,7 @@
     return `<div id="card" style="--r:${tint(it)}"><img src="${iconUrl(it)}" alt=""><div><h2>${Items.label(it)}</h2><p>${k.only ? 'One of a kind. ' : Items.isEthereal(it) ? `${Items.plain(it)}. ` : ''}Gear score ${Items.score(it)}, level ${it.level}. ${it.xp} XP to spend.</p>${it.loan ? `<p class="loan"><b>Borrowed.</b> It goes back in ${it.loan} ${it.loan === 1 ? 'floor' : 'floors'}.</p>` : ''}<p class="tale">${Items.tale(it)}</p><p>${k.text}. ${weapon ? `After a swap: ${k.swap[0].toLowerCase() + k.swap.slice(1)}` : wear ? `${k.outfit ? `Part of the ${DATA.outfits[k.outfit].name} outfit. ` : ''}Armour has places of its own, so it never takes up a slot` : k.cls === 'artefact' ? 'Levelling it up makes it cheaper and quicker to cast' : `${Math.round(Rules.castCost(it, game))} mana, ready again in ${Rules.castWait(game, it).toFixed(1)} s`}.</p>${it.practice ? '<p>A practice item with your own tree. It is worth nothing when broken down.</p>' : ''}</div></div>
       ${labelHtml(it)}
       ${own ? `<p id="signature"><b>${own.name}</b> ${own.text}. ${k.only ? 'There’s nothing else like it' : byTree ? `Only an ethereal that starts with ${first} can do this` : it.classic ? 'It’s from before artefacts had more than one ethereal, so it keeps this power whatever its trees' : 'Only ethereals can do this'}.</p>` : it.practice ? '' : `<p class="soft">${byTree ? `As an ethereal that starts with ${first}` : 'As an ethereal'}: ${(q => q[0].toLowerCase() + q.slice(1))(Items.powerOf(it).text)}.</p>`}
+      ${it.rift ? `<p id="bornNote"><img src="${badgeUrl(Items.riftPower(it).badge)}" alt=""><span><b>Riftborn: ${Items.riftPower(it).name}</b> ${Items.riftPower(it).text}. It works while ${wear ? 'you’re wearing it' : weapon ? 'this is in your hand' : 'this is in any slot'}, and riftborn items have room for an extra skill tree.</span></p>` : ''}
       ${k.aura ? auraHtml(it) : ''}${it.quirks.length ? `<ul id="quirks">${it.quirks.map(q => `<li><b>${DATA.quirks[q].name}</b> ${DATA.quirks[q].text}</li>`).join('')}</ul><p class="soft">This quirk works while ${wear ? 'you’re wearing it' : 'the item is in any slot'}.</p>` : ''}
       ${kitNote(it)}<ul id="stats">${stats}</ul>${wear ? `<p class="soft">Protection is how much of every blow this piece stops, and vitality adds health. ${on ? `Everything you’re wearing stops ${stops(Items.protection(game))} together` : `Everything you’re wearing stops ${stops(Items.protection(game))} now, and ${stops(wearingIt(it))} with this on`}.</p>` : ''}${it !== rival ? `<p class="soft">Differences are against ${weapon ? 'the weapon in your hand' : wear ? `what you’re wearing, ${Items.label(rival)}` : `your ${Items.label(rival)}`}.</p>` : ''}
       ${wear ? `<div class="acts"><button data-act="${on ? 'unequip' : 'equip'}" data-v="${k.part}">${on ? 'Take it off' : 'Wear it'}</button></div>` : `<div class="acts"><span>${at < 0 ? 'Equip in slot' : 'Move to slot'}</span>${game.slots.map((_, i) => at === i ? '' : `<button data-act="equip" data-v="${i}" aria-label="${at < 0 ? 'Equip in' : 'Move to'} slot ${i + 1}">${i + 1}</button>`).join('')}${at >= 0 ? `<button data-act="unequip" data-v="${at}">Put in bag</button>` : ''}</div>`}
@@ -1878,7 +1780,7 @@
     const sums = Perks.totals(game), all = Perks.items(game);
     fill('perkSum', sums.length ? `<h3><span>All added up</span></h3>${sums.map(s => `<div class="sum"><h4>${s.name}</h4><ul>${s.rows.map(r => perkRow(badgeUrl(r.icon), '', r.text, '', r.bad)).join('')}</ul></div>`).join('')}` : '');
     const open = o => perkFold.get(o.item.id) ?? o.held, every = all.length > 0 && all.every(open);
-    const row = (it, r) => perkRow(r.kind === 'tree' ? symbolUrl(r.tree) : r.kind === 'power' ? badgeUrl('star') : r.kind === 'set' ? badgeUrl('linked') : r.kind === 'wear' ? badgeUrl('shell') : badgeUrl('swap'), r.name, r.text);
+    const row = (it, r) => perkRow(r.kind === 'tree' ? symbolUrl(r.tree) : r.kind === 'power' ? badgeUrl('star') : r.kind === 'rift' ? badgeUrl(Items.riftPower(it).badge) : r.kind === 'set' ? badgeUrl('linked') : r.kind === 'wear' ? badgeUrl('shell') : badgeUrl('swap'), r.name, r.text);
     fill('perkFrom', (all.length ? `<h3><span>From your gear</span><button data-fold="${every ? '' : '1'}">${every ? 'Close all' : 'Open all'}</button></h3>` : '') + all.map(o => `<details data-perk="${o.item.id}" class="${o.off ? 'off' : ''}" ${open(o) ? 'open' : ''} style="--r:${tint(o.item)}"><summary><img src="${iconUrl(o.item)}" alt=""><span><b>${esc(Items.label(o.item))}</b>${o.off ? '<small>Worn out, so these are off</small>' : o.held ? '<small>In your hand</small>' : o.idle ? '<small>Its trees work while you hold it</small>' : ''}</span><i>${o.rows.length}</i></summary><ul>${o.rows.map(r => row(o.item, r)).join('')}</ul></details>`).join('')
       + perkPart('Boss charms', Perks.charms(game).map(bySource)) + perkPart('From the leaf shop', Perks.gifts(game).map(o => bySource({ ...o, icon: GIFT_ICONS[o.id] }))) + perkPart('From trial leaves', Perks.trial(game).map(bySource)));
   }
@@ -1915,7 +1817,7 @@
       $('count').textContent = Items.worn(it) ? 'Worn out' : k.ammo ? `${k.unit} ${Rules.ammo(game, it)}/${Rules.ammoMax(game, it)}` : k.tempo ? `${k.tempo.unit} ${p.tempo}/${Rules.tempoMax(it)}` : it.trees.some(t => t.id === 'stormcaller' && t.done) ? `Hit ${it.hits % 10}/10` : '';
       const deal = (id, n, text) => `<span title="${text}"><img src="${Art.badge(id).toDataURL()}" alt="${text}">${n}</span>`;
       $('deals').innerHTML = (game.twist ? deal(DATA.twists[game.twist].badge, '', `${DATA.twists[game.twist].name}: ${DATA.twists[game.twist].text}`) : '') + (game.pact ? deal('charge', game.pact.left, `The Red Bargain: ${game.pact.left} hard waves to go`) : '') + (game.boon ? (b => deal(b.badge, game.boon.waves, `${b.name}: ${b.text}. Waves left: ${game.boon.waves}`))(DATA.boons[game.boon.id]) : '');
-      $('bar').innerHTML = game.slots.map((id, i) => { const o = Items.find(game, id); return `<button data-slot="${i}" class="${i === game.held ? 'on' : ''}${o && !Items.isWeapon(o) ? ' magic' : ''}" ${o ? `style="--r:${tint(o)}" aria-label="Slot ${i + 1}: ${Items.label(o)}, ${o.trees.map(t => DATA.trees[t.id].name).join(', ')}"` : `disabled aria-label="Slot ${i + 1}: empty"`}>${o ? `${Items.isWeapon(o) ? '' : '<i></i>'}<img src="${iconUrl(o)}" alt="">${symbols(o)}${o.loan ? `<q class="loanTag">${o.loan}</q>` : ''}` : ''}<small>${esc(Settings.first(`slot${i + 1}`))}</small></button>`; }).join('');
+      $('bar').innerHTML = game.slots.map((id, i) => { const o = Items.find(game, id); return `<button data-slot="${i}" class="${i === game.held ? 'on' : ''}${o && !Items.isWeapon(o) ? ' magic' : ''}" ${o ? `style="--r:${tint(o)}" aria-label="Slot ${i + 1}: ${Items.label(o)}${bornText(o)}, ${o.trees.map(t => DATA.trees[t.id].name).join(', ')}"` : `disabled aria-label="Slot ${i + 1}: empty"`}>${o ? `${Items.isWeapon(o) ? '' : '<i></i>'}<img src="${iconUrl(o)}" alt="">${born(o)}${symbols(o)}${o.loan ? `<q class="loanTag">${o.loan}</q>` : ''}` : ''}<small>${esc(Settings.first(`slot${i + 1}`))}</small></button>`; }).join('');
     }
     refreshBars();
     if (busy && now - bagAt < 500) return;
@@ -2015,10 +1917,10 @@
     const c = chest, box = $('cache');
     if (!c || !box.open) return;
     const t = (now - c.from) / 1000, after = t - c.opens;
-    if (t < c.opens && t > 0.3 && Math.floor((t - 0.3) / 0.2) >= c.heard) { c.heard++; tone(130 + c.heard * 14, 70, 0.08, 'square', 0.05); }
+    if (t < c.opens && t > 0.3 && Math.floor((t - 0.3) / 0.2) >= c.heard) { c.heard++; SOUND.lid({ step: c.heard }); }
     if (after >= 0 && !c.open) {
       c.open = true; box.style.setProperty('--r', tint(c.it));
-      tone(180, 90, 0.15, 'square', 0.06); [0, 4, 7, 12, 16].slice(0, c.it.rarity + 1).forEach((n, i) => setTimeout(() => tone(440 * 2 ** (n / 12), 440 * 2 ** (n / 12), 0.35, 'triangle', 0.06), 90 * i));
+      SOUND.chest({ rarity: c.it.rarity });
       for (let i = 0; i < 16 + c.it.rarity * 8; i++) c.bits.push({ x: 64 + Math.random() * 30 - 15, y: 66, vx: Math.random() * 90 - 45, vy: -40 - Math.random() * 70, leaf: i % 3 > 0, turn: Math.random() * 6 });
     }
     drawChest(box.querySelector('canvas').getContext('2d'), c, t, after);
@@ -2110,7 +2012,7 @@
       reforge: () => Items.reforge(game, it.id, roll),
       // Epic and better, or anything with upgrades, needs a second click
       scrap: () => {
-        if (sure !== it.id && (it.rarity > 1 || Items.kitsWith(game, it.id).length || it.trees.some(t => t.done))) { sure = it.id; return false; }
+        if (sure !== it.id && (it.rarity > 1 || it.rift || Items.kitsWith(game, it.id).length || it.trees.some(t => t.done))) { sure = it.id; return false; }
         return Items.breakDown(game, it.id);
       }
     }[b.dataset.act]();
@@ -2137,7 +2039,7 @@
   function use(next) { writeStore(); swapTo(next); }
   function swapTo(next) {
     game = next; document.body.classList.toggle('inTeam', !!game.run?.coop); $('teamBtn').textContent = game.run?.coop ? 'Team' : 'Friends'; if (inCoop()) show('bag', false); document.body.classList.toggle('ownGear', game.run?.coop === 'gear'); TreeMaker.install(game.run ? [] : game.custom);
-    chosen = null; note1.life = 0; speech = null; bits = []; words = []; scene.clear(); views.clear();
+    chosen = null; spoils = null; note1.life = 0; speech = null; bits = []; words = []; scene.clear(); views.clear();
     cam.x = game.player.x - W / 2; cam.y = game.player.y - H / 2;
     maker.fresh(); refresh();
   }
@@ -2175,8 +2077,9 @@
   function runHtml() {
     const all = readKey(BEST) || {}, saved = readKey(RUN), going = !game.run && saved?.run && !saved.run.over;
     const best = all.top ? `<p>Your best: <b>floor ${all.top.floor}</b>, ${all.top.kills} mobs in ${clock(all.top.time)}, on code ${all.top.code}.</p>` : '';
-    if (game.run) return `<p>You’re on <b>floor ${game.wave}</b> of challenge <b>${game.run.code}</b> with ${game.run.lives} ${game.run.lives === 1 ? 'life' : 'lives'} left.${game.run.tampered ? ' Admin commands were used, so this run won’t count.' : ''}</p><div class="acts"><button data-run="share">Copy the challenge</button><button data-run="leave">Back to your main game</button>${sure === 'quit' ? '<button data-run="end">Really give up?</button>' : '<button data-run="quit">Give up this run</button>'}</div><p role="status">${runNote}</p>`;
-    return `<p>Start again with one sword and five lives. Pick one of six rewards after every floor, and see how far you get. Your main game stays as it is.</p>${best}
+    if (game.run) return `<p>You’re on <b>floor ${game.wave}</b> of challenge <b>${game.run.code}</b> with ${game.run.lives} ${game.run.lives === 1 ? 'life' : 'lives'} left.${game.run.over ? '' : bornCount()}${game.run.tampered ? ' Admin commands were used, so this run won’t count.' : ''}</p><div class="acts"><button data-run="share">Copy the challenge</button><button data-run="leave">Back to your main game</button>${sure === 'quit' ? '<button data-run="end">Really give up?</button>' : '<button data-run="quit">Give up this run</button>'}</div><p role="status">${runNote}</p>`;
+    const h = game.haul?.[0], waiting = h ? `<div id="haul"><h3>Choose one riftborn item to take home</h3><p>You found ${h.items.length === 1 ? 'this' : 'these'} on challenge ${h.code}, which ended on floor ${h.floor}.</p>${haulHtml(h, Items.homeLevel(game))}</div>` : '';
+    return `${waiting}<p>Start again with one sword and five lives. Pick one of six rewards after every floor, and see how far you get. Your main game stays as it is, but some rewards are <b class="bornText">riftborn</b>, with a power of their own and an extra skill tree. When the run ends, you choose one of yours to take home.</p>${best}
       <div class="acts">${going ? `<button data-run="resume">Carry on with ${Rules.cleanCode(saved.run.code)}, floor ${+saved.wave || 1}</button>` : ''}<input id="runCode" aria-label="Challenge code" placeholder="A friend’s code, or any word" maxlength="12" autocomplete="off" spellcheck="false" value="${asked}"><button data-run="go">${going ? 'Start a new run instead' : 'Start a run'}</button></div><p role="status">${runNote || 'Everyone with the same code gets the same waves and the same rewards.'}</p>`;
   }
   async function share(where) {
@@ -2186,15 +2089,16 @@
     lastUi = '';
   }
   $('challenge').addEventListener('click', e => {
-    const act = e.target.closest('[data-run]')?.dataset.run;
+    const act = e.target.closest('[data-run]')?.dataset.run, home = e.target.closest('[data-home]')?.dataset.home;
+    if (home) { if (running) pause(); takeHome(0, home); return; }
     if (!act) return;
     if (running) pause();
     runNote = '';
     if (act === 'share') { share(); return; }
     if (act === 'quit') { sure = 'quit'; refresh(); return; }
-    if (act === 'end') { sure = null; game.run.over = true; game.run.lives = 0; game.events.push({ type: 'runOver' }); handleEvents(); return; }
+    if (act === 'end') { if (game.run.over) return; sure = null; game.run.over = true; game.run.lives = 0; game.events.push({ type: 'runOver' }); handleEvents(); return; }
     if (act === 'leave') { use(mainGame()); pause(); return; }
-    if (act === 'go') { const code = $('runCode').value || newCode(); asked = ''; use(newRun(code)); if (!secretRun(game)) banner(`Challenge ${game.run.code}`, 'Five lives. Good luck'); start(); return; }
+    if (act === 'go') { const code = $('runCode').value || newCode(); asked = ''; stowOld(); use(newRun(code)); if (!secretRun(game)) banner(`Challenge ${game.run.code}`, 'Five lives. Good luck'); start(); return; }
     if (act === 'resume') { const save = Rules.readSave(readKey(RUN)); if (save?.run) { use(Rules.create(save, Date.now() >>> 0)); start(); } }
   });
   $('challenge').addEventListener('input', e => { asked = Rules.cleanCode(e.target.value); });
@@ -2236,15 +2140,49 @@
     if (r.coop && r.over) { box.innerHTML = teamEnd(); return; }
     if (r.coop && !r.choose) { box.innerHTML = `<h2>Ready for floor ${game.wave}</h2><p>Waiting for ${picking.map(m => safe(m.name)).join(' and ')} to pick.</p>`; return; }
     if (r.over) {
-      box.innerHTML = `<h2>The run ends on floor ${game.wave}</h2><p>${game.kills} mobs beaten in ${clock(r.time)}, on challenge <b>${r.code}</b>.${r.tampered ? ' Admin commands were used, so it doesn’t count.' : ''}</p><div class="acts"><button data-end="share">Copy the challenge</button><button data-end="again">Try ${r.code} again</button><button data-end="new">New run</button><button data-end="leave">Main game</button></div><p role="status" id="endNote"></p>`;
+      const loot = spoils?.got ? broughtHtml(spoils.got) : spoils ? `<h3>Choose one riftborn item to take home</h3>${haulHtml(spoils.h, spoils.level)}` : '';
+      box.innerHTML = `<h2>The run ends on floor ${game.wave}</h2><p>${game.kills} mobs beaten in ${clock(r.time)}, on challenge <b>${r.code}</b>.${r.tampered ? ' Admin commands were used, so it doesn’t count.' : ''}</p>${loot}${spoils?.h ? '<p class="soft">You can also decide later, in your main game.</p>' : ''}<div class="acts"><button data-end="share">Copy the challenge</button><button data-end="again">Try ${r.code} again</button><button data-end="new">New run</button><button data-end="leave">Main game</button></div><p role="status" id="endNote"></p>`;
       return;
     }
     const next = Items.stage(game.wave, game);
     box.innerHTML = `<h2>Floor ${game.wave - 1} cleared. Pick one</h2><div class="picks six">${Items.offers(game).map((o, i) => {
       if (o.perk) return `<button data-pick="${i}" style="--r:#a9e36b"><kbd>${i + 1}</kbd><img src="${Art.badge(DATA.run.perks[o.perk].badge).toDataURL()}" alt=""><b>${DATA.run.perks[o.perk].name}</b><span>${o.perk === 'leaves' && r.coop ? `${DATA.trial.windfall} trial leaves to spend in this dungeon` : DATA.run.perks[o.perk].text}</span></button>`;
       const k = Items.type(o.item), own = Items.signature(o.item);
-      return `<button data-pick="${i}" style="--r:${tint(o.item)}"><kbd>${i + 1}</kbd><img src="${iconUrl(o.item)}" alt=""><b>${Items.label(o.item)}</b><em>Level ${o.item.level}, ${o.item.trees.map(t => DATA.trees[t.id].name).join(', ')}</em><span>${own ? `${own.name}: ${own.text}` : k.text}</span></button>`;
-    }).join('')}</div><div class="acts"><button data-others="1" ${game.leaves < Items.othersCost(game) ? 'disabled' : ''}>Show me six others for ${leavesText(Items.othersCost(game))}</button></div><p>You have ${leavesText(game.leaves)}. Next: ${next.boss ? DATA.bosses[next.boss].name : DATA.areas[next.area].name}</p>`;
+      return `<button data-pick="${i}" class="${o.item.rift ? 'rifty' : ''}" style="--r:${tint(o.item)}"><kbd>${i + 1}</kbd><img src="${iconUrl(o.item)}" alt=""><b>${Items.label(o.item)}</b><em>Level ${o.item.level}, ${o.item.trees.map(t => DATA.trees[t.id].name).join(', ')}</em>${o.item.rift ? bornHtml(o.item) : `<span>${own ? `${own.name}: ${own.text}` : k.text}</span>`}</button>`;
+    }).join('')}</div><div class="acts"><button data-others="1" ${game.leaves < Items.othersCost(game) ? 'disabled' : ''}>Show me six others for ${leavesText(Items.othersCost(game))}</button></div><p>You have ${leavesText(game.leaves)}. Next: ${next.boss ? DATA.bosses[next.boss].name : DATA.areas[next.area].name}.${r.coop ? '' : bornCount()}</p>`;
+  }
+  // ---------- Bringing a riftborn item home ----------
+  const bornCount = () => { const n = Items.finds(game).length; return n ? ` You have <b class="bornText">${n} riftborn ${n === 1 ? 'item' : 'items'}</b>, and one can come home when the run ends.` : ' Look out for <b class="bornText">riftborn</b> rewards: when the run ends, you can take one home.'; };
+  // Changes the main game, whether or not it's the one being played. Its homemade trees are put away again afterwards.
+  function atHome(change) {
+    if (!game.run && !game.yard) { const out = change(game); writeStore(); return out; }
+    const main = mainGame(), out = change(main);
+    try { localStorage.setItem(KEY, JSON.stringify(Rules.toSave(main))); } catch {}
+    TreeMaker.install([]);
+    return out;
+  }
+  // The finds of a run that has just ended, and the one that was chosen
+  let spoils = null;
+  // One run to choose from, the newest when a run has just ended and the oldest in the main game
+  function haulHtml(h, level) {
+    return `<div class="picks haul">${h.items.map((it, i) => `<button data-home="${i}" class="rifty" style="--r:${tint(it)}"><img src="${iconUrl(it)}" alt=""><b>${Items.label(it)}</b><em>${DATA.rarities[it.rarity].name}, ${it.trees.map(t => `${DATA.trees[t.id].name}${t.done ? ` ${t.done}` : ''}`).join(', ')}</em>${bornHtml(it)}</button>`).join('')}</div>
+      <div class="acts"><button data-home="none">${sure === 'none' ? 'Really leave them all?' : `Take ${Items.leftBehind(h)} leaves instead`}</button></div><p>It comes home at level ${level}, like the gear you use there, and keeps everything it has learned.</p>`;
+  }
+  const broughtHtml = got => got === true ? '<p>You left them behind and took the leaves.</p>' : `<div class="outcome rifty" style="--r:${tint(got)}"><img src="${iconUrl(got)}" alt=""><p><b>${Items.label(got)}</b> is in your main game now, at level ${got.level}.</p></div>`;
+  function takeHome(at, v) {
+    if (v === 'none' && sure !== 'none') { sure = 'none'; lastUi = ''; refresh(); return; }
+    const got = atHome(main => { const it = Items.bringHome(main, at, v === 'none' ? null : +v); if (it) Items.study(main); return it; });
+    sure = null; if (!got) return;
+    (v === 'none' ? SOUND.buy : SOUND.triumph)({});
+    if (spoils) spoils = { got };
+    else { runNote = got === true ? 'You took the leaves.' : `${Items.label(got)} is in your bag.`; if (got !== true) chosen = got.id; }
+    shownAt = performance.now(); lastUi = ''; refresh();
+  }
+  // Starting a new run while another is waiting ends that one, so what it found is kept too.
+  function stowOld() { const raw = readKey(RUN), old = raw?.run && !raw.run.over && peek(raw); if (old?.run) atHome(main => Items.stow(main, old)); }
+  function endRun() {
+    const at = atHome(main => Items.stow(main, game) ? { at: main.haul.length - 1, h: main.haul.at(-1), level: Items.homeLevel(main) } : null);
+    spoils = at;
   }
   function takePrize(n) { if (tooSoon() || !coop.pickPrize(n)) return; SOUND.pactWon(); shownAt = performance.now(); lastUi = ''; refresh(); }
   function choose(n) {
@@ -2254,8 +2192,9 @@
       if (Events.pick(game, n)) { SOUND.buy(); writeStore(); refresh(); $('choices').querySelector('[data-leave]')?.focus(); }
       return;
     }
+    const rifty = game.run?.choose && Items.offers(game)[n]?.item?.rift;
     if (!Items.choose(game, n)) return;
-    SOUND.buy(); writeStore(); refresh(); start();
+    (rifty ? SOUND.rift : SOUND.buy)(); writeStore(); refresh(); start();
   }
   $('choices').addEventListener('click', e => {
     const b = e.target.closest('button');
@@ -2266,7 +2205,9 @@
     if (b.dataset.team) { if (tooSoon()) return; coop[b.dataset.team](); return; }
     if (b.dataset.leave) { if (tooSoon()) return; Events.leave(game); writeStore(); refresh(); start(); return; }
     if (b.dataset.pick) { choose(+b.dataset.pick); return; }
+    if (b.dataset.home) { if (!tooSoon()) takeHome(spoils.at, b.dataset.home); return; }
     const code = game.run.code, act = b.dataset.end;
+    if (!act) return;
     if (act === 'share') { share($('endNote')); return; }
     if (act === 'leave') { use(mainGame()); pause(); return; }
     use(newRun(act === 'again' ? code : newCode())); start();
@@ -2553,8 +2494,8 @@
   });
   function teach(dt) {
     const what = Lessons.step(game, game.events, dt);
-    if (what === 'more') { tone(520, 700, 0.08, 'triangle', 0.05); drawCoach(); }
-    if (what === 'done') { [0, 4, 7].forEach((n, i) => setTimeout(() => tone(523 * 2 ** (n / 12), 523 * 2 ** (n / 12), 0.2, 'triangle', 0.06), 80 * i)); drawCoach(true); }
+    if (what === 'more') { SOUND.click(); drawCoach(); }
+    if (what === 'done') { SOUND.tip(); drawCoach(true); }
     if (what === 'next') drawCoach();
     if (what === 'end') graduate();
   }
@@ -2632,9 +2573,9 @@
   let chimed = 0;
   $('loud').addEventListener('input', () => {
     Settings.volume = +$('loud').value; Settings.muted = false; wakeSound(); drawSound();
-    if (performance.now() - chimed > 130) { chimed = performance.now(); tone(520, 780, 0.12, 'triangle', 0.06); }
+    if (performance.now() - chimed > 130) { chimed = performance.now(); SOUND.click(); }
   });
-  $('quiet').addEventListener('click', () => { setMuted(!Settings.muted); tone(520, 780, 0.12, 'triangle', 0.06); });
+  $('quiet').addEventListener('click', () => { setMuted(!Settings.muted); SOUND.click(); });
   for (const id of ['setBtn', 'coverSet', 'infoSet']) $(id).addEventListener('click', openSettings);
   nameKeys();
   $('learn').addEventListener('click', learn);
@@ -2682,7 +2623,7 @@
       EFFECT[e.type]?.(e);
       SOUND[e.type]?.(e);
       if (['kill', 'leaf', 'pickup', 'swap', 'clear', 'respawn', 'eat', 'slot', 'travel', 'felled', 'floor', 'death', 'runOver', 'guest', 'event', 'pactWon', 'pactLost', 'omen', 'lastLeaf'].includes(e.type)) save = true;
-      if (e.type === 'runOver' && !game.run.coop) { running = false; keepBest(); }
+      if (e.type === 'runOver' && !game.run.coop) { running = false; keepBest(); endRun(); shownAt = performance.now(); }
       if ((e.type === 'floor' || e.type === 'event') && game.run?.coop) { keys.clear(); holding.clear(); dropStick(); }
       else if (e.type === 'floor' || e.type === 'event') { running = false; $('cover').hidden = true; keys.clear(); holding.clear(); }
     }

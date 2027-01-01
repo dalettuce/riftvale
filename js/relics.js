@@ -270,3 +270,32 @@ globalThis.Grow = (() => {
   for (const [type, mobs] of Object.entries(carry)) for (const [mob, weight] of Object.entries(mobs)) if (DATA.mobs[mob]) DATA.mobs[mob].gear[type] = weight; else throw new Error(`No mob called ${mob}`);
   for (const [boss, more] of Object.entries({ pyraxis: { comet: 24 }, malakar: { starmap: 24, comet: 18 }, chronarch: { hourglass: 28 }, blight: { spring: 22 } })) Object.assign(DATA.mobs[boss].gear, more);
 }
+
+// Riftborn items: what they can do beyond their trees, and how often a challenge run offers one.
+{
+  const { P, W, fx } = Grow, ALL = ['weapon', 'pet'], MAGIC = ['artefact'], WORN = ['armour'];
+  const power = (name, badge, on, element, ...ups) => ({ name, badge, on, text: ups.map(u => u.text).join('. '), ups: ups.map(u => ({ name, element, ...u })) });
+  DATA.rift = {
+    // Floors: none before `from`, always one on `sure` and after a boss, and `chance` on the others
+    from: 3, sure: 5, chance: 0.16, grown: 2, waiting: 5, leaves: 4, colour: '#ff86dc',
+    powers: {
+      starfall: power('Falling Stars', 'orbs', ALL, 'Mind', W('hit', fx.meteor(12, 32, 2), { wait: 5 })),
+      hunt: power('Wild Hunt', 'target', ALL, 'Void', W('kill', fx.spirits(8, 2, 2), { wait: 3 })),
+      streak: power('Hot Streak', 'might', ALL, 'Flame', W('kill', fx.might(0.22, 5))),
+      wire: power('Live Wire', 'charge', ALL, 'Thunder', W('hit', fx.strike(20), { every: 5 })),
+      drink: power('Long Drink', 'heart', ['weapon'], 'Life', P('leech', 0.03), W('kill', fx.heal(2))),
+      shove: power('Big Entrance', 'guard', ALL, 'Earth', W('hit', fx.nova(8, 62, 240), { wait: 6 })),
+      encore: power('Encore', 'again', MAGIC, 'Mind', W('cast', { type: 'encore', wait: 0.7 }, { every: 3 }, 'Every 3rd cast happens twice')),
+      warmup: power('Warm Up', 'might', MAGIC, 'Flame', W('cast', fx.might(0.2, 5))),
+      cushion: power('Soft Landing', 'barrier', MAGIC, 'Metal', W('cast', fx.barrier(16), { wait: 6 })),
+      clearhead: power('Clear Head', 'mana', MAGIC, 'Wave', P('castCost', 0.12), W('cast', fx.haste(0.15, 4))),
+      wake: power('Long Wake', 'warp', MAGIC, 'Gust', W('cast', fx.nova(8, 78, 200))),
+      thorns: power('Thin Skin', 'bark', WORN, 'Nature', W('hurt', fx.nova(18, 70, 260), { wait: 3 })),
+      bark: power('Second Bark', 'barrier', WORN, 'Earth', W('hurt', fx.barrier(18), { wait: 9 })),
+      slip: power('Slipstream', 'haste', WORN, 'Gust', W('dodge', fx.haste(0.22, 3))),
+      roots: power('Deep Roots', 'root', WORN, 'Life', P('health', 18), P('regen', 0.5)),
+      parting: power('Parting Gift', 'bombs', WORN, 'Plasma', W('dodge', fx.meteor(16, 34, 1), { wait: 4 })),
+      focus: power('Steady Hand', 'target', WORN, 'Mind', P('damage', 0.07))
+    }
+  };
+}

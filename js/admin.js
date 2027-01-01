@@ -1,7 +1,7 @@
 // Admin commands, for the owner and whoever they pick. Loads before main.js, which hands AdminPanel what it needs.
 globalThis.Admin = (() => {
   const RARITY = DATA.rarities.map(r => r.id), HELP = [
-    ['give dagger ethereal 40', 'Any item, with an optional rarity, level and amount (x3)'],
+    ['give dagger ethereal 40', 'Any item, with an optional rarity, level and amount (x3). Add "riftborn" for a riftborn one'],
     ['kit ethereal 40', 'One of every item'],
     ['kit angelic 40', 'A whole Aura, Angelic or Demonic set'],
     ['max', 'Unlock every upgrade on everything equipped, and repair it'],
@@ -39,15 +39,20 @@ globalThis.Admin = (() => {
       else if (/^\d+$/.test(w)) out.number = +w;
       else if (r >= 0) out.rarity = r;
       else if (w === 'monarch') out.monarch = true;
+      else if (w === 'riftborn') out.rift = true;
       else out.rest.push(w);
     }
     return out;
   }
   const levelFor = (g, n) => Math.min(DATA.peakLevel, Math.max(1, n ?? 9 + Math.floor(Items.mobLevel(g) * 0.9)));
 
-  function give(g, type, rarity, level, count) {
+  function give(g, type, rarity, level, count, rift) {
     let made = 0;
-    for (let i = 0; i < count; i++) if (Items.take(g, Items.make(g.nextItem++, type, rarity, level, () => Rules.random(g)))) made++;
+    for (let i = 0; i < count; i++) {
+      const it = Items.make(g.nextItem++, type, rarity, level, () => Rules.random(g));
+      if (rift && !DATA.types[type].aura && !DATA.types[type].only) Items.imbue(it, () => Rules.random(g));
+      if (Items.take(g, it)) made++;
+    }
     return made;
   }
   function jump(g, wave) {
@@ -66,8 +71,8 @@ globalThis.Admin = (() => {
     give(g, o) {
       const type = o.rest[0] && match(o.rest[0], TYPES);
       if (!type) return `Which item? ${TYPES.map(t => t[1]).join(', ')}.`;
-      const rarity = o.rarity ?? 0, level = levelFor(g, o.number), n = give(g, type, rarity, level, o.count);
-      return n ? `Added ${n} ${DATA.rarities[rarity].id} ${DATA.types[type].name}, level ${level}.${n < o.count ? ' Your bag is full.' : ''}` : 'Your bag is full.';
+      const rarity = o.rarity ?? 0, level = levelFor(g, o.number), n = give(g, type, rarity, level, o.count, o.rift);
+      return n ? `Added ${n} ${DATA.rarities[rarity].id}${o.rift ? ' riftborn' : ''} ${DATA.types[type].name}, level ${level}.${n < o.count ? ' Your bag is full.' : ''}` : 'Your bag is full.';
     },
     kit(g, o) {
       // A whole set by name: kit angelic
