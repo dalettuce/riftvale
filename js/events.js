@@ -24,8 +24,9 @@ Object.assign(DATA, {
       text: 'One face is laughing and the other is not. Whichever way you walk round it, you always seem to end up in front of the wrong one.', ask: 'Every blessing has its price. Both last for 5 waves' }
   },
   // Strange waves: some waves come with a twist. `from` is the first wave that can have one, `pay` multiplies the XP and leaves of every mob.
+  // After one there are at least `gap` - 1 ordinary waves. In a challenge, two floors in a row never have one.
   // hp, dmg, pace and size change the mobs themselves. Everything else a twist does is in rules.js, under "Strange waves".
-  strange: { from: 4, chance: 0.3, run: 0.45, pay: 1.5 },
+  strange: { from: 4, chance: 0.15, gap: 3, run: 0.25, pay: 1.5 },
   twists: {
     swarm: { name: 'Small Fry', badge: 'spores', text: 'Twice as many mobs, at half their size and health', hp: 0.5, dmg: 0.7, size: 0.75, pace: 1.1, alive: 4, pay: 0.75 },
     giants: { name: 'Big Bones', badge: 'fissure', text: 'Half as many mobs, but they’re enormous', hp: 2, dmg: 1.2, size: 1.45, pace: 0.85, pay: 2.5 },

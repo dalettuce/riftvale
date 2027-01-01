@@ -273,7 +273,7 @@ globalThis.Rules = (() => {
       m.tier = Math.max(DATA.monarch.minTier, m.tier);
     }
     g.twist = twistFor(g, fresh);
-    if (g.twist) { g.lastTwist = g.twist; twistQueue(g); }
+    if (g.twist) { g.lastTwist = g.twist; g.twistAt = g.wave; twistQueue(g); }
     emit(g, 'wave', { wave: g.wave, level, fresh, twist: g.twist });
   }
 
@@ -282,8 +282,9 @@ globalThis.Rules = (() => {
   function twistFor(g, fresh) {
     const S = DATA.strange, all = Object.keys(DATA.twists), home = DATA.areas[g.area];
     if (fresh || g.pact || g.duel || g.wave < S.from) return null;
-    const rand = g.run ? Items.seeded(g.run.seed, g.wave + 7000) : () => random(g);
+    const roll = w => Items.seeded(g.run.seed, w + 7000), rand = g.run ? roll(g.wave) : () => random(g);
     if (rand() > (g.run ? S.run : S.chance)) return null;
+    if (g.run ? g.wave > S.from && roll(g.wave - 1)() <= S.run : Math.abs(g.wave - g.twistAt) < S.gap) return null;
     const fits = id => id !== g.lastTwist && !(id === 'stars' && home.strikes) && !(id === 'wild' && !team(g).some(m => m.slots.some(s => { const it = Items.find(m, s); return it && !Items.isWeapon(it); })));
     const at = Math.floor(rand() * all.length);
     for (let i = 0; i < all.length; i++) { const id = all[(at + i) % all.length]; if (fits(id)) return id; }
