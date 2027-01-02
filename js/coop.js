@@ -1,8 +1,8 @@
 // Playing with friends: rooms, who is in them, and passing the fight between devices.
 // The leader's device runs the whole fight. Everyone else sends what they press and draws what comes back.
 // Devices talk to each other directly. A public PeerJS server only introduces them. Loads before main.js, which hands over what this needs.
-globalThis.CoopRoom = ({ $, now, use, banner, start, stop, mainSave, bankInto, myName, iconUrl, sound, moved, press }) => {
-  const VERSION = 17, PENDING = 'pixelrifts-prize', PREFIX = 'riftvale-coop-', LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789', SAY = 1 / 20, HEAR = 1 / 30, LOST = 20000;
+globalThis.CoopRoom = ({ $, now, use, banner, start, stop, mainSave, bankInto, myName, iconUrl, sound, moved, press, learn, learned }) => {
+  const VERSION = 18, PENDING = 'pixelrifts-prize', PREFIX = 'riftvale-coop-', LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789', SAY = 1 / 20, HEAR = 1 / 30, LOST = 20000;
   const SECURE = globalThis.isSecureContext !== false && globalThis.top === globalThis.self && 'RTCPeerConnection' in globalThis;
   let peer = null, room = null, note = '', busy = false, home = null;
   // room: { code, lead, seat, mode, players: [{ seat, name, look, level, here }], links: Map(seat → link), team, mirror, playing, haul, banked, end }. end: { offers, trial, times, won } is the choice of reward, made on your own device
@@ -346,7 +346,10 @@ globalThis.CoopRoom = ({ $, now, use, banner, start, stop, mainSave, bankInto, m
     return c.toDataURL();
   };
   // What a run of this length gives
-  const promise = n => `Everyone chooses one of five mythic or ethereal pieces from the Aura, Angelic and Demonic sets${n > DATA.coop.least ? `, with <b>${Math.round(Items.shine(n) * 100)}% higher stats</b>` : ''}. The chance of an ethereal is ${Math.round(Items.auraLuck(n) * 100)}%. You share ${DATA.coop.livesFor(n)} lives.${n > DATA.coop.least ? '' : ' Longer runs win stronger items.'}`;
+  const promise = n => {
+    const odds = Items.prizeOdds(mine()), can = odds.map((o, i) => o > 0 && DATA.rarities[i].name.toLowerCase()).filter(Boolean), top = DATA.rarities[odds.indexOf(Math.max(...odds))].name.toLowerCase();
+    return `Everyone chooses one of five pieces from the Aura, Angelic and Demonic sets${n > DATA.coop.least ? `, with <b>${Math.round(Items.shine(n) * 100)}% higher stats</b>` : ''}. How rare they are suits your own gear. Yours run from ${can[0]} to ${can.at(-1)}, and most are ${top}. You share ${DATA.coop.livesFor(n)} lives.${n > DATA.coop.least ? '' : ' Longer runs win stronger and rarer items.'}`;
+  };
   const lengthHtml = () => `<div class="floors"><div><b id="floorsName">How many floors</b>${room.lead && !room.playing ? `<span class="count"><button data-floors="-5" aria-label="Five fewer floors">−</button><input id="floors" type="number" inputmode="numeric" min="${DATA.coop.least}" max="${DATA.coop.longest}" value="${room.floors}" aria-labelledby="floorsName"><button data-floors="5" aria-label="Five more floors">+</button></span>` : `<span class="count"><b>${room.floors}</b></span>`}</div><p id="promise">${promise(room.floors)}</p></div>`;
   function setFloors(n) { room.floors = Party.cleanFloors(n); tell({ t: 'room', players: room.players.map(shown), mode: room.mode, floors: room.floors }); $('promise').innerHTML = promise(room.floors); }
   function draw() {
@@ -360,8 +363,8 @@ globalThis.CoopRoom = ({ $, now, use, banner, start, stop, mainSave, bankInto, m
   function paintRoom(box) {
     const said = note ? `<p role="status" class="say">${escape(note)}</p>` : '';
     if (!room) {
-      box.innerHTML = `<h2>Play with friends</h2><p>Up to four of you fight the same waves on your own devices. Whoever leads picks how many floors, and finishing them lets everyone choose a piece of <b>Aura, Angelic or Demonic gear</b>, which you can’t get any other way.</p>${SECURE ? '' : '<p class="say">This page can’t connect to friends. Open the game on its own website.</p>'}
-        <div class="doors"><div><h3>Lead a team</h3><p>Open a room and share its code.</p><button data-room="host" ${busy || !SECURE ? 'disabled' : ''}>Open a room</button></div><div><h3>Join a friend</h3><label>Their room code<input id="roomCode" maxlength="5" autocomplete="off" autocapitalize="characters" spellcheck="false" value="${typed}"></label><button data-room="join" ${busy || !SECURE ? 'disabled' : ''}>Join</button></div></div>${said}<div class="acts"><button data-room="shut">Close</button></div>${myName() ? '' : '<p class="soft">You haven’t picked a username yet. There’s a box for it under Your looks.</p>'}`;
+      box.innerHTML = `<h2>Play with friends</h2><p>Up to four of you fight the same waves on your own devices. Whoever leads picks how many floors, and finishing them lets everyone choose a piece of <b>Aura, Angelic or Demonic gear</b>.</p>${SECURE ? '' : '<p class="say">This page can’t connect to friends. Open the game on its own website.</p>'}
+        <div class="doors"><div><h3>Lead a team</h3><p>Open a room and share its code.</p><button data-room="host" ${busy || !SECURE ? 'disabled' : ''}>Open a room</button></div><div><h3>Join a friend</h3><label>Their room code<input id="roomCode" maxlength="5" autocomplete="off" autocapitalize="characters" spellcheck="false" value="${typed}"></label><button data-room="join" ${busy || !SECURE ? 'disabled' : ''}>Join</button></div></div>${said}<div class="acts"><button data-room="learn">${learned() ? 'Co-op tutorial' : 'Co-op tutorial, with a prize to choose'}</button><button data-room="shut">Close</button></div>${myName() ? '' : '<p class="soft">You haven’t picked a username yet. There’s a box for it under Your looks.</p>'}`;
       return;
     }
     const seats = Array.from({ length: DATA.coop.most }, (_, i) => room.players[i]);
@@ -382,7 +385,7 @@ globalThis.CoopRoom = ({ $, now, use, banner, start, stop, mainSave, bankInto, m
     if (!b) return;
     if (b.dataset.floors && room?.lead && !room.playing) { setFloors(room.floors + +b.dataset.floors); $('floors').value = room.floors; return; }
     if (b.dataset.mode && room?.lead && !room.playing) { room.mode = b.dataset.mode; tellRoom(); return; }
-    ({ host, join: () => join($('roomCode').value), shut: () => { note = ''; $('room').close(); }, copy: invite, go: setOff, quit: () => { note = ''; quit(); } })[b.dataset.room]?.();
+    ({ host, join: () => join($('roomCode').value), shut: () => { note = ''; $('room').close(); }, copy: invite, go: setOff, learn: () => { $('room').close(); learn(); }, quit: () => { note = ''; quit(); } })[b.dataset.room]?.();
   });
   $('room').addEventListener('change', e => { if (e.target.id === 'floors' && room?.lead) e.target.value = room.floors; });
   $('room').addEventListener('input', e => { if (e.target.id === 'floors' && room?.lead && !room.playing) setFloors(e.target.value); if (e.target.id === 'roomCode') typed = cleanCode(e.target.value); });

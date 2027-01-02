@@ -44,6 +44,68 @@ globalThis.Lessons = (() => {
       }, count: (g, ev) => seen(ev, 'kill') }
   ];
 
+  // ---------- Solo roguelites ----------
+  // These happen in the same yard, with a small run or a small team of its own. Nothing in them touches your real ones.
+  const three = (g, left = 400) => {
+    g.yard.quiet = true; g.enemies = []; g.shots = []; g.foeShots = []; g.young = []; fetch(g);
+    for (const [x, y] of [[left, 170], [left + 30, 215], [left, 262]]) { Rules.spawn(g, { kind: 'kilnback', tier: 0 }); Object.assign(g.enemies.at(-1), { x, y }); }
+  };
+  const bought = g => Object.values(g.boosts || {}).reduce((a, b) => a + b, 0) + g.items.filter(it => it.loan).length;
+  const openTree = t => Settings.has('trial') && !t ? `Press ${Settings.show('trial')}, or the button below,` : `${t ? 'Tap' : 'Click'} the button below`;
+  const RUN = [
+    { title: 'Start from nothing', need: 3, text: () => 'Every roguelite run starts with a plain sword and five lives. Your own gear waits safely at home. Beat all three Lava Turtles to clear the floor. Their faces are armoured, so go round them.',
+      enter: g => three(g), count: (g, ev) => seen(ev, 'kill') },
+    { title: 'Pick two rewards', need: 2, text: () => 'Pick two of the six. Whatever you take goes straight into use if there’s room.',
+      tip: 'This comes up after every floor. There’s always a weapon, some armour and an artefact among them, and the last one is a boost. Pick any two.',
+      enter: g => { g.wave = 2; g.run.choose = true; g.run.got = 0; g.run.taken = []; }, count: g => (g.run.choose ? g.run.got || 0 : 2) - g.lesson.got },
+    { title: 'Spend trial leaves', need: 1, button: 'Stone tree', act: 'tree', text: t => `Mobs in a run drop stone leaves, and every floor pays some too. ${openTree(t)} to visit the stone tree. Buy any gift, or borrow some gear, then close it again. The fight always waits.`,
+      enter: g => { g.trial = 30; }, count: g => bought(g) ? 1 : 0 },
+    { title: 'Open an XP chest', need: 1, button: 'Stone tree', act: 'tree', text: t => `XP buys upgrades, but in a run it also buys chests. They’re at the bottom of the stone tree, and here’s enough for a <b>Lucky chest</b>. ${openTree(t)} and open it.`,
+      enter: g => { const it = Items.held(g); it.xp = Math.max(it.xp, DATA.run.chests.lucky.xp); }, count: g => { if (!g.run.chests?.lucky) return 0; g.lesson.found = Items.finds(g).at(-1); return 1; } },
+    { title: 'Take one home', need: 1, button: 'Finish', act: 'finish', text: () => 'That one is <b>riftborn</b>: it has a power of its own and an extra skill tree. A run ends when your lives run out or you give up, and then you choose one riftborn item to keep for good. From floor 10 on it gets harder and harder, so see how far you can go!',
+      count: g => g.lesson.ready ? 1 : 0 }
+  ];
+
+  // ---------- Co-op ----------
+  const TEAM = [
+    { title: 'Fight side by side', need: 3, text: () => 'Up to four of you fight the same mobs, each on your own device. This is Fern, who is here to help. Beat all three Lava Turtles together. Everybody gets their own loot, so there’s nothing to race for.',
+      enter: g => three(g), count: (g, ev) => seen(ev, 'kill') },
+    { title: 'Help a friend up', need: 1, text: () => 'Fern is down! Stand beside a fallen friend for two seconds to get them up. If everybody is down at once, the team loses one of its lives.',
+      enter: g => { const p = g.team[1].player; Object.assign(p, { x: 320, y: 232, hp: 0, dead: 1.8, help: 0, swing: null, dash: 0 }); fetch(g); }, spot: g => { const p = g.team[1].player; return { x: p.x, y: p.y }; }, count: g => g.team[1].player.dead > 0 ? 0 : 1 },
+    { title: 'Spend trial leaves', need: 1, button: 'Stone tree', act: 'tree', text: t => `Dungeons grow stone leaves too. They’re yours alone, and they don’t leave the dungeon. ${openTree(t)} and buy something. With friends the fight doesn’t stop for you, so the best time to shop is between floors.`,
+      enter: g => { g.trial = 30; }, count: g => bought(g) ? 1 : 0 },
+    { title: 'Use a set together', need: 1, text: () => 'Dungeons are where the <b>Aura, Angelic and Demonic</b> sets come from. Pick up both pieces. One alone is weaker than ordinary gear, but every other piece of the same set that you use yourself makes all of them stronger and opens the next step of each.',
+      spot: () => ({ x: 330, y: 235 }), enter: g => { g.trial = 0; fetch(g); for (const [n, t] of [['weapon', -10], ['armour', 10]]) { const type = Object.keys(DATA.types).find(k => DATA.types[k].set === 'aura' && DATA.types[k].cls === n); g.drops.push({ x: 330 + t, y: 235, t: 0, item: Items.make(g.nextItem++, type, 2, 12, () => 0.5) }); } }, count: g => Items.auraStep(g, 'aura') > 1 ? 1 : 0 },
+    { title: 'Choose your prize', need: 1, text: () => 'Choose one of the three.', tip: 'Finish a dungeon and everybody chooses one of five pieces like these. How rare they are suits your own gear, and longer dungeons do better. Aura is for attack, Angelic helps the team, and Demonic is tough and slow.',
+      count: g => g.lesson.prize ? 1 : 0 }
+  ];
+  const COURSES = { basics: STEPS, run: RUN, team: TEAM };
+
+  function run(look) {
+    const g = begin(look);
+    Object.assign(g, { trial: 0, boosts: {}, restock: 0, run: { code: 'LESSON', seed: Math.floor(Math.random() * 1e9), lives: DATA.run.lives, time: 0, hp: 0, choose: false, fresh: 0, got: 0, taken: [], over: false, lesson: true }, lesson: { at: 0, got: 0, rest: 0, course: 'run' } });
+    RUN[0].enter(g);
+    return g;
+  }
+  // Fern is a second player who steers by themselves. `home` is your own game, which decides how good the prizes are.
+  function team(look, home) {
+    const save = Rules.toSave(Rules.create(null, 1)), all = Party.start([{ name: home.name || 'You', save }, { name: 'Fern', save }], { mode: 'rogue', seed: 7, floors: DATA.coop.least }), g = all[0];
+    all[0].look = look; all[1].look = { ...look, ...Object.fromEntries(Object.entries(DATA.looks).filter(([k]) => k !== 'armour').map(([k, l]) => [k, l.options[(l.options.findIndex(o => o.id === look[k]) + 2) % l.options.length].id])) };
+    g.yard = { spar: false, wait: [], quiet: true }; g.queue = []; g.enemies = [];
+    all.forEach((m, i) => Object.assign(m.player, DATA.yard.start, { y: DATA.yard.start.y + i * 26 }));
+    const rand = Math.random, types = Object.keys(DATA.sets).map(set => { const of = Object.keys(DATA.types).filter(t => DATA.types[t].set === set); return of[Math.floor(rand() * of.length)]; }), from = Rules.create(Rules.readSave(Rules.toSave(home)), 1);
+    // Never a common one the first time.
+    g.lesson = { at: 0, got: 0, rest: 0, course: 'team', offers: types.map(t => { let it; do it = Items.auraPrize(from, rand, DATA.coop.least, [t]); while (!it.rarity); return it; }) };
+    TEAM[0].enter(g);
+    return g;
+  }
+  // What everyone does this moment: you, and then Fern, who fights whatever is nearest or stays close to you.
+  function inputs(g, mine) {
+    if (!g.team) return mine;
+    const p = g.team[1].player, me = g.player, d = o => Math.hypot(o.x - p.x, o.y - p.y), foe = g.enemies.filter(e => e.hp > 0 && e.state !== 'emerge').sort((a, b) => d(a) - d(b))[0], to = foe || me, far = d(to), a = Math.atan2(to.y - p.y, to.x - p.x), go = far > (foe ? 20 : 34);
+    return [mine, { x: go ? Math.cos(a) * 0.8 : 0, y: go ? Math.sin(a) * 0.8 : 0, attack: !!foe && far < 30 && g.time % 1.1 < 0.03, dash: false, cast: null, castAim: null, aim: foe ? a : null, hold: false }];
+  }
+
   function begin(look) {
     const g = Rules.openYard({ type: 'sword', level: 5, look });
     const sword = Items.starter(1);
@@ -52,7 +114,7 @@ globalThis.Lessons = (() => {
     STEPS[0].enter?.(g);
     return g;
   }
-  const now = g => STEPS[g.lesson.at];
+  const steps = g => COURSES[g.lesson.course] || STEPS, now = g => steps(g)[g.lesson.at];
   // Returns what changed: 'more' for progress, 'done' when a lesson is complete, 'next' when a new one starts, and 'end'.
   function step(g, events, dt) {
     const l = g.lesson, s = now(g);
@@ -65,12 +127,12 @@ globalThis.Lessons = (() => {
       return 'next';
     }
     const more = s.count(g, events);
-    if (!more) return null;
+    if (!(more > 0)) return null;
     l.got = Math.min(s.need, l.got + more);
     if (l.got < s.need) return 'more';
     l.rest = 1.1;
     return 'done';
   }
   const spot = g => g.lesson.rest > 0 ? null : now(g)?.spot?.(g) || null;
-  return { STEPS, begin, step, now, spot };
+  return { STEPS, COURSES, begin, run, team, inputs, steps, step, now, spot };
 })();

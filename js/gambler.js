@@ -5,8 +5,8 @@
   DATA.types.gambler = {
     name: 'Gambler’s Legacy', ethereal: 'Gambler’s Legacy', cls: 'weapon', only: 4, base: 27, stamina: 8, reach: 185, swing: 0.16, from: 0.04, drag: 0.6, front: 0.45,
     ammo: 6, reload: 1.5, clip: true, shot: 'die', shotSpeed: 320, shotLife: 0.62, unit: 'Dice',
-    dice: [0.4, 0.65, 0.9, 1.15, 1.5, 2.3],
-    text: 'Fires dice. A one barely tickles and a six hits more than twice as hard. All 6 reload at once', swap: 'First throw is always a six',
+    dice: [0.4, 0.65, 0.9, 1.15, 1.5, 2.3], splash: { share: 0.5, radius: 26, each: 4 }, // A one reaches 30 and a six reaches 50
+    text: 'Fires dice. A one barely tickles and a six hits more than twice as hard. They burst on impact, and high numbers burst wider. All 6 reload at once', swap: 'First throw is always a six',
     combo: [{ dmg: 1, push: 80, rest: 0.22 }],
     trees: ['highroller', 'snakeeyes', 'colddeck', 'doubledown', 'fourleaf', 'goldenticket'], quirks: ['deepquiver', 'longsight', 'oxhearted']
   };
@@ -15,8 +15,8 @@
     win: 0.15, luckier: 0.1, sure: 0.9, cherry: 16, bell: { power: 14, radius: 110, stun: 1.4 }, clover: 6, coin: { power: 15, count: 14 }, seven: { power: 60, radius: 210, heal: 0.3, leaves: 3 },
     reels: { cherry: 28, bell: 22, clover: 20, coin: 22, seven: 8 }
   };
-  // How much likelier than any other ethereal it is to come out of a cache
-  DATA.legacy = { type: 'gambler', weight: 2 };
+  // How likely it is to come out of a cache, next to any other ethereal
+  DATA.legacy = { type: 'gambler', weight: 0.5 };
   Object.assign(DATA.trees, {
     highroller: tree('High Roller', 'Flame', ['Big spender', P('damage', 0.1)], ['Hot dice', W('hit', fx.burn(3, 6), { every: 3 }, 'Every 3rd hit sets the enemy alight for 3 s')], ['Raise the stakes', P('sixes', 0.06)], ['On fire', W('kill', { type: 'arrows', power: 1 }, 'Kills give one die back')],
       ['Burn the table', W('hit', { type: 'boom', power: 20, radius: 38 }, { every: 6 }, 'Every 6th hit explodes')]),

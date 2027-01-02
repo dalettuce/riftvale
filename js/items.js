@@ -193,12 +193,15 @@ globalThis.Items = (() => {
     return lucky || floor === R.sure || stage(floor, g).boss ? Math.floor(rand() * 5) : -1;
   }
   // Six rewards after every floor: a weapon, a piece of armour, an artefact and two of anything, shuffled, and then a boost in the corner.
+  // What can turn up in a solo run. Pieces of the co-op sets only join in as ethereals, and half as often as anything else.
+  const SETTED = Object.keys(DATA.types).filter(t => DATA.types[t].aura);
+  const turnUp = (g, rand, rarity, fits = () => true) => { const from = [...ORDINARY, ...(solo(g) && rarity === DATA.rarities.length - 1 ? SETTED : [])].filter(fits); return from[roll(from.map(t => share(t) * (DATA.types[t].aura ? DATA.aura.solo : 1)), rand)]; };
   function offers(g) {
     const floor = g.wave - 1, rand = seeded(g.run.seed + (g.seat || 0) * 977 + (g.run.fresh || 0) * 104729, floor), boss = !!stage(floor, g).boss, out = [], used = [];
     const perks = Object.keys(DATA.run.perks), level = Math.min(DATA.maxLevel, 11 + Math.floor(runLevel(g, floor) * 0.9));
     for (const cls of ['weapon', 'armour', 'artefact', '', '']) {
-      const type = anyType(rand, ORDINARY.filter(t => !used.includes(t) && (!cls || DATA.types[t].cls === cls)));
-      used.push(type); out.push({ item: make(0, type, Math.min(4, Math.floor(rand() * 1.7 + floor / 8) + (boss ? 1 : 0)), level, rand) });
+      const rarity = Math.min(4, Math.floor(rand() * 1.7 + floor / 8) + (boss ? 1 : 0)), type = turnUp(g, rand, rarity, t => !used.includes(t) && (!cls || DATA.types[t].cls === cls));
+      used.push(type); out.push({ item: make(0, type, rarity, level, rand) });
     }
     const born = out[riftOn(g, floor)]?.item;
     if (born) { if (born.rarity < 1) raise(born, rand); imbue(born, rand); }
@@ -515,12 +518,17 @@ globalThis.Items = (() => {
   // The finished item with the most XP to spare
   const finished = it => !it.practice && it.trees.length > 0 && it.trees.every(t => t.done >= DATA.costs.length);
   const payer = g => g.items.filter(finished).reduce((a, b) => !a || b.xp > a.xp ? b : a, null);
-  // What winning together offers: mythic or ethereal pieces of the three sets near your own level, more often ones you don't have yet
-  const auraLuck = floors => Math.min(DATA.aura.depth.luckiest, DATA.aura.depth.ethereal + Math.max(0, floors - DATA.coop.least) * DATA.aura.depth.luck);
+  // What winning together offers: pieces of the three sets near your own level and in tiers that suit it, more often ones you don't have yet
+  const auraLuck = floors => Math.min(DATA.aura.depth.luckiest, Math.max(0, floors - DATA.coop.least) * DATA.aura.depth.luck);
+  // The level of the best four things someone uses
+  const usual = g => { const all = equipped(g).map(i => i.level).sort((a, b) => b - a).slice(0, 4); return Math.round(all.reduce((a, b) => a + b, 0) / Math.max(1, all.length)); };
+  function prizeOdds(g) {
+    const rows = DATA.aura.prize, level = usual(g), i = rows.findIndex(r => r.level >= level), b = rows.at(i), a = i > 0 ? rows[i - 1] : b, k = a === b ? 0 : (level - a.level) / (b.level - a.level);
+    return a.odds.map((n, t) => n + (b.odds[t] - n) * k);
+  }
   function auraPrize(g, rand, floors = DATA.coop.least, from = Object.keys(DATA.types).filter(t => DATA.types[t].aura)) {
-    const type = from[roll(from.map(t => g.items.some(i => i.type === t) ? 1 : 3), rand)];
-    const best = equipped(g).map(it => it.level).sort((a, b) => b - a).slice(0, 4), level = Math.round(best.reduce((a, b) => a + b, 0) / Math.max(1, best.length)) + Math.floor(rand() * 4) - 1;
-    const it = make(g.nextItem++, type, rand() < auraLuck(floors) ? 4 : 3, Math.max(5, Math.min(topLevel(g), level)), rand);
+    const type = from[roll(from.map(t => g.items.some(i => i.type === t) ? 1 : 3), rand)], level = usual(g) + Math.floor(rand() * 4) - 1;
+    const rarity = Math.min(DATA.rarities.length - 1, roll(prizeOdds(g), rand) + (rand() < auraLuck(floors) ? 1 : 0)), it = make(g.nextItem++, type, rarity, Math.max(5, Math.min(topLevel(g), level)), rand);
     if (floors > DATA.coop.least) { it.floors = floors; resize(it); }
     return it;
   }
@@ -534,7 +542,7 @@ globalThis.Items = (() => {
   const bestPrize = (g, list) => [...list].sort((a, b) => b.rarity - a.rarity || g.items.some(i => i.type === a.type) - g.items.some(i => i.type === b.type) || score(b) - score(a))[0];
   const share = t => DATA.types[t].cls === 'armour' ? ARMOUR_SHARE : 1;
   const inCache = kind => { const { cls } = DATA.caches[kind]; return cls ? ORDINARY.filter(t => cls.includes(DATA.types[t].cls)) : ORDINARY; };
-  // Of the ethereals a cache can hold, how often it's Gambler's Legacy: as if it were on the list twice
+  // Of the ethereals a cache can hold, how often it's Gambler's Legacy, which is a real jackpot
   const legacyShare = kind => { const all = inCache(kind), n = DATA.caches[kind].cls ? all.length : all.reduce((sum, t) => sum + share(t), 0); return DATA.legacy.weight / (n + DATA.legacy.weight); };
   // The chance of getting it from one cache, which is nothing until you've beaten an ethereal mob, except in crates that only hold ethereals
   function legacyOdds(g, kind) {
@@ -576,9 +584,9 @@ globalThis.Items = (() => {
     const c = Object.hasOwn(DATA.run.chests, kind) && DATA.run.chests[kind];
     if (!c || !solo(g) || g.run.over || !chestRoom(g) || !payXp(g, c.xp)) return null;
     const n = g.run.chests?.[kind] || 0, rand = seeded(g.run.seed + Object.keys(DATA.run.chests).indexOf(kind) * 7919, n + 90000);
-    const what = anyType(rand), rarity = c.least + roll(DATA.rarities.slice(c.least).map(r => r.weight), rand);
+    const rarity = c.least + roll(DATA.rarities.slice(c.least).map(r => r.weight), rand), what = turnUp(g, rand, rarity);
     const it = make(g.nextItem++, what, rarity, Math.min(DATA.maxLevel, 11 + Math.floor(runLevel(g, g.wave) * 0.9)), rand, freshStart(g, what, rand, rarity));
-    if (rand() < c.rift) imbue(it, rand);
+    if (rand() < c.rift || g.run.lesson) imbue(it, rand);
     g.run.chests = { ...g.run.chests, [kind]: n + 1 };
     take(g, it);
     return it;
@@ -650,7 +658,7 @@ globalThis.Items = (() => {
   }
   const readHaul = raw => (Array.isArray(raw) ? raw : []).slice(-DATA.rift.waiting).map(h => ({ code: typeof h?.code === 'string' ? h.code.replace(/[^A-Z0-9]/g, '').slice(0, 12) : '', floor: num(h?.floor, 999), items: (Array.isArray(h?.items) ? h.items : []).slice(0, 80).map(it => readItem(it, 0)).filter(it => it?.rift) })).filter(h => h.items.length);
   // It comes home at the level of the gear you use there, with everything it learned.
-  const homeLevel = g => { const all = equipped(g).map(i => i.level).sort((a, b) => b - a).slice(0, 4); return Math.max(1, Math.min(topLevel(g), Math.round(all.reduce((a, b) => a + b, 0) / Math.max(1, all.length)))); };
+  const homeLevel = g => Math.max(1, Math.min(topLevel(g), usual(g)));
   const leftBehind = h => h.items.length * DATA.rift.leaves;
   // Takes the nth find of a run, or leaves for all of them if n is null. Nothing here is lost for want of a space in the bag.
   function bringHome(g, at, n) {
@@ -658,11 +666,16 @@ globalThis.Items = (() => {
     if (!h || n !== null && !it) return null;
     g.haul.splice(at, 1);
     if (!it) { g.leaves += leftBehind(h); return true; }
+    return settle(g, it);
+  }
+  function settle(g, it) {
     it.id = g.nextItem++; it.wear = 0; it.keep = true;
     setLevel(it, homeLevel(g));
     if (!take(g, it)) g.items.push(it);
     return it;
   }
+  // What a tutorial gives you, copied out of it
+  const gift = (main, { id, ...it }) => settle(main, readItem(it, 0));
 
   // Artefacts used to be a separate list of rarities. Turns one into a proper item.
   function fromOldArtefact(kind, rarity, level, id) {
@@ -695,6 +708,6 @@ globalThis.Items = (() => {
     return it;
   }
 
-  return { solo, spareXp, chestRoom, openRunChest, picksLeft, runLevel, depth, deeper, slotsOf, startsWith, riftPower, riftPowers, imbue, riftOn, finds, stow, readHaul, homeLevel, leftBehind, bringHome, huntable, hunt, edible, meals, eater, feed, knows, formOf, legacyOdds, freshKits, kitName, nameKit, kitsWith, useKit, saveKits, readKits, bagSize, topLevel, tag, tagName, cleanTag, nameTag, purse, gain, prizes, bestPrize, light, shine, auraLuck, teamAid, auraStep, setElement, auraPower, auraPrize, payer, spent, nextTree, fillSlots, powerKey, study, readSeen, listSeen, addSeen, sample, stage, seeded, offers, others, othersCost, choose, tale, setLevel, statsOf, signature, powerOf, sig, outgrown, clearOut, keep, mobLevel, isWeapon, isArmour, wearing, equipped, inUse, aid, shares, guards, protection, maxMana, maxStamina, heir, kin, raise, dropLevel, slotCount, openSlots, unequip, practice, lessons, levelLimit, fromOldArtefact, plain, isEthereal, quirk, roll, bestTier, STATS, score, type, label, wearLimit, worn, make, starter, find, held, bag, upgrades, bonus,
+  return { usual, turnUp, prizeOdds, gift, solo, spareXp, chestRoom, openRunChest, picksLeft, runLevel, depth, deeper, slotsOf, startsWith, riftPower, riftPowers, imbue, riftOn, finds, stow, readHaul, homeLevel, leftBehind, bringHome, huntable, hunt, edible, meals, eater, feed, knows, formOf, legacyOdds, freshKits, kitName, nameKit, kitsWith, useKit, saveKits, readKits, bagSize, topLevel, tag, tagName, cleanTag, nameTag, purse, gain, prizes, bestPrize, light, shine, auraLuck, teamAid, auraStep, setElement, auraPower, auraPrize, payer, spent, nextTree, fillSlots, powerKey, study, readSeen, listSeen, addSeen, sample, stage, seeded, offers, others, othersCost, choose, tale, setLevel, statsOf, signature, powerOf, sig, outgrown, clearOut, keep, mobLevel, isWeapon, isArmour, wearing, equipped, inUse, aid, shares, guards, protection, maxMana, maxStamina, heir, kin, raise, dropLevel, slotCount, openSlots, unequip, practice, lessons, levelLimit, fromOldArtefact, plain, isEthereal, quirk, roll, bestTier, STATS, score, type, label, wearLimit, worn, make, starter, find, held, bag, upgrades, bonus,
     loot, bossLoot, take, equip, breakDown, buy, canReroll, reroll, openTree, repair, levelUp, ascend, reforge, openCache, bless, blessing, maxHealth, readItem, num };
 })();

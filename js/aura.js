@@ -11,7 +11,10 @@
     // How strong Aura items are with one step of the set, and what each further step adds
     base: 0.75, each: 0.1, full: 7,
     // Long runs win stronger pieces: this much more gear score for every floor past the shortest run
-    depth: { each: 0.015, most: 0.75, ethereal: 0.22, luck: 0.01, luckiest: 0.6 },
+    depth: { each: 0.015, most: 0.75, luck: 0.01, luckiest: 0.4 }, // Every extra floor also makes a piece one tier rarer 1% of the time
+    // The tiers a team can win, by how good your own gear is, so that everybody meets them in turn
+    prize: [{ level: 1, odds: [60, 32, 8, 0, 0] }, { level: 20, odds: [30, 40, 24, 6, 0] }, { level: 35, odds: [10, 28, 38, 20, 4] }, { level: 50, odds: [0, 12, 38, 38, 12] }, { level: 70, odds: [0, 0, 25, 50, 25] }, { level: 99, odds: [0, 0, 10, 50, 40] }],
+    solo: 0.5, // In solo runs they only come as ethereals, this often compared with any other kind
     burst: { every: 3, radius: 92, power: 16, heal: 4 },
     // Every Aura item has a branch of its own, about one thing. `at` is how many pieces open each step.
     branches: {}

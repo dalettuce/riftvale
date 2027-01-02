@@ -1275,6 +1275,12 @@ globalThis.Rules = (() => {
     if (r?.sixes > 0) { r.sixes--; return 6; }
     return six || random(g) < bonus(item, 'sixes') ? 6 : Math.max(1 + bonus(item, 'loaded'), 1 + Math.floor(random(g) * 6));
   }
+  // Dice burst where they land, and catch whatever stands around the one they hit.
+  function scatter(g, s, foe) {
+    const item = s.item, k = Items.type(item), r = (k.splash.radius + k.splash.each * s.die) * (1 + bonus(item, 'boomSize')), dmg = k.base * (1 + item.stats.sharpness / 100) * k.dice[s.die - 1] * k.splash.share * s.scale * (1 + bonus(item, 'damage') + Items.aid(g, 'damage'));
+    emit(g, 'scatter', { x: foe.x, y: foe.y, r });
+    for (const e of [...g.enemies]) if (e !== foe && e.hp > 0 && e.state !== 'emerge' && dist(e, foe) < r + e.r * 0.6) hurtEnemy(g, e, dmg * (armoured(e, foe, item) ? 0.4 : 1), 'boom', item);
+  }
   // Every hit stops one more reel. How the spin will end is settled when the first one stops.
   function spinReel(g, item, foe) {
     const own = sig(item, 'gambler'), p = g.player;
@@ -1919,6 +1925,7 @@ globalThis.Rules = (() => {
       } else {
         const k = Items.type(s.item), step = k.combo[0];
         weaponHit(g, e, s.item, origin, { ...step, dmg: step.dmg * s.scale * (k.dice ? k.dice[s.die - 1] : 1) }, s);
+        if (k.splash) scatter(g, s, e);
         if (k.dice) spinReel(g, s.item, e);
       }
       if (s.hit.size <= s.pierce) continue;
@@ -2671,7 +2678,7 @@ globalThis.Rules = (() => {
   const cleanName = text => [...String(text ?? '').normalize('NFC').replace(/[^\p{L}\p{M}\p{N} ._'-]/gu, '').replace(/ +/g, ' ').trimStart()].slice(0, 16).join('');
 
   const toSave = g => ({
-    version: 2, forms: 1, name: g.name || undefined, lastBoss: g.lastBoss, hunt: g.hunt || undefined, stars: g.stars, run: g.run || undefined, area: g.area, wave: g.wave, progress: { ...g.progress, [g.area]: { ...g.progress[g.area], wave: g.wave } }, found: [...g.found], seen: Items.listSeen(g.seen), tags: g.tags?.some(Boolean) ? g.tags : undefined, kits: Items.saveKits(g), haul: g.haul?.length ? g.haul : undefined, custom: g.custom, beaten: g.beaten, blessings: { ...g.blessings }, leaves: g.leaves, kills: g.kills, looted: g.looted, dry: g.dry, held: g.held,
+    version: 2, forms: 1, learned: g.learned, name: g.name || undefined, lastBoss: g.lastBoss, hunt: g.hunt || undefined, stars: g.stars, run: g.run || undefined, area: g.area, wave: g.wave, progress: { ...g.progress, [g.area]: { ...g.progress[g.area], wave: g.wave } }, found: [...g.found], seen: Items.listSeen(g.seen), tags: g.tags?.some(Boolean) ? g.tags : undefined, kits: Items.saveKits(g), haul: g.haul?.length ? g.haul : undefined, custom: g.custom, beaten: g.beaten, blessings: { ...g.blessings }, leaves: g.leaves, kills: g.kills, looted: g.looted, dry: g.dry, held: g.held,
     armour: Object.fromEntries(Object.entries(g.armour).filter(([, id]) => id).map(([part, id]) => [part, g.items.findIndex(i => i.id === id)])), look: g.look, calm: g.calm, met: g.met, pact: g.pact || undefined, boon: g.boon ? { id: g.boon.id, waves: g.boon.waves } : undefined, duel: g.duel || undefined, omen: g.omen || undefined, quiet: g.quiet || undefined, lastLeaf: g.lastLeaf || undefined, taught: g.taught || undefined,
     guest: g.guest ? { id: g.guest.id, seed: g.guest.seed } : undefined,
     slots: g.slots.map(id => g.items.findIndex(i => i.id === id)), items: g.items.map(({ id, ...it }) => it.instead == null ? it : { ...it, instead: g.items.findIndex(i => i.id === it.instead) }),
@@ -2709,7 +2716,7 @@ globalThis.Rules = (() => {
     const stars = Object.fromEntries(Object.keys(DATA.stars).filter(s => raw.stars && raw.stars[s]).map(s => [s, true]));
     const r = raw.run && typeof raw.run === 'object' ? raw.run : null;
     const run = r && { code: cleanCode(r.code), seed: n(r.seed, 4294967295), lives: Math.min(DATA.run.lives + 1, n(r.lives)), time: Number.isFinite(r.time) ? Math.max(0, r.time) : 0, hp: n(r.hp, 2000), choose: !!r.choose, fresh: n(r.fresh, 99), got: n(r.got, DATA.run.solo.picks - 1), taken: (Array.isArray(r.taken) ? r.taken : []).filter(i => Number.isInteger(i) && i >= 0 && i < 6).slice(0, 5), chests: Object.fromEntries(Object.keys(DATA.run.chests).map(k => [k, n(r.chests?.[k], 9999)])), over: !!r.over || !n(r.lives), tampered: !!r.tampered };
-    const more = { name: typeof raw.name === 'string' ? cleanName(raw.name).trim() : '', hunt: Items.huntable(raw.hunt) ? raw.hunt : '', haul: raw.run ? [] : Items.readHaul(raw.haul), stars, seen: Items.readSeen(raw.seen), tags: DATA.tags.map((_, i) => Items.cleanTag(Array.isArray(raw.tags) ? raw.tags[i] : '').trim()), look: readLook(raw.look), calm: n(raw.calm, 99), quiet: n(raw.quiet, 99), lastBoss: typeof raw.lastBoss === 'string' && Object.hasOwn(DATA.bosses, raw.lastBoss) ? raw.lastBoss : undefined, lastLeaf: n(raw.lastLeaf, 8), ...(!raw.run && typeof raw.omen === 'string' && Object.hasOwn(DATA.bosses, raw.omen) && { omen: raw.omen }), ...(raw.taught && { taught: true }), ...Events.read(raw, n), ...(run && { run }), beaten, area, wave: progress[area].wave, progress, custom: raw.run ? [] : unique, found,
+    const more = { name: typeof raw.name === 'string' ? cleanName(raw.name).trim() : '', hunt: Items.huntable(raw.hunt) ? raw.hunt : '', haul: raw.run ? [] : Items.readHaul(raw.haul), stars, seen: Items.readSeen(raw.seen), tags: DATA.tags.map((_, i) => Items.cleanTag(Array.isArray(raw.tags) ? raw.tags[i] : '').trim()), look: readLook(raw.look), calm: n(raw.calm, 99), quiet: n(raw.quiet, 99), lastBoss: typeof raw.lastBoss === 'string' && Object.hasOwn(DATA.bosses, raw.lastBoss) ? raw.lastBoss : undefined, lastLeaf: n(raw.lastLeaf, 8), ...(!raw.run && typeof raw.omen === 'string' && Object.hasOwn(DATA.bosses, raw.omen) && { omen: raw.omen }), ...(raw.taught && { taught: true }), ...(!raw.run && raw.learned && typeof raw.learned === 'object' && { learned: { run: raw.learned.run === true, team: raw.learned.team === true } }), ...Events.read(raw, n), ...(run && { run }), beaten, area, wave: progress[area].wave, progress, custom: raw.run ? [] : unique, found,
       blessings: Object.fromEntries(Object.entries(DATA.blessings).map(([k, v]) => [k, n(b[k], v.max)])) };
     if (run) {
       // Runs from before trial leaves grew here bring their ordinary ones along.

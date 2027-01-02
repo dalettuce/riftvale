@@ -50,7 +50,7 @@ header p{color:var(--soft)}
 #stage{container-type:inline-size}@container(max-width:600px){.titled #cover{gap:4px;padding:6px 8px 8px}.titled #coverText{display:none}.titled #play{padding:2px 34px;font-size:20px}.more{gap:6px}#coverSet{flex:none}.more button{font-size:14px;line-height:1.1;min-height:36px;padding:2px 8px}.titled #naming{margin:0;font-size:0;gap:0}#cover #logo b{font-size:38px}#logo i{font-size:14px}.titled #naming .myName{min-height:36px}}
 #play{background:var(--red);padding:6px 30px;font-size:22px;box-shadow:0 4px 0 #8f1f45;margin-top:4px}
 #learn{background:#2f6660;padding:4px 22px}#learn[hidden]{display:none}
-#coach{background:#10282bee;border:3px solid var(--edge);padding:10px 14px;display:grid;gap:6px}#coach[hidden]{display:none}#coach p{line-height:1.4}#coach p b{font-family:inherit;color:var(--hot)}#coach .row{display:flex;gap:10px;align-items:center}#coach .row b{font-size:20px;color:var(--hot);flex:1}#coach .row span{color:var(--soft);font-size:15px}#coach .row .pips{flex:1}#coach button{background:#2f6660;padding:4px 14px}#coach [data-coach=unlock]{background:var(--red)}#coach.cheer{border-color:#a9e36b}
+#coach{background:#10282bee;border:3px solid var(--edge);padding:10px 14px;display:grid;gap:6px}#coach[hidden]{display:none}#coach p{line-height:1.4}#coach p b{font-family:inherit;color:var(--hot)}#coach .row{display:flex;gap:10px;align-items:center}#coach .row b{font-size:20px;color:var(--hot);flex:1}#coach .row span{color:var(--soft);font-size:15px}#coach .row .pips{flex:1}#coach button{background:#2f6660;padding:4px 14px}#coach .go{background:var(--red)}#coach.cheer{border-color:#a9e36b}
 #stage #coach{position:absolute;top:84px;left:10px;width:min(300px,40%);font-size:15px}@media(max-height:500px){#stage #coach{top:8px;left:auto;right:8px;width:52%;font-size:13px;padding:6px 10px;gap:3px}#stage #coach button{min-height:34px;font-size:14px}}
 #stage+#coach{margin:10px 3px 0}
 .pips{display:flex;flex-wrap:wrap;gap:4px;text-decoration:none}.pips s{width:10px;height:10px;background:var(--dark);border:2px solid var(--edge);text-decoration:none}.pips .on{background:var(--c,var(--hot));border-color:var(--c,var(--hot))}.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
@@ -256,7 +256,7 @@ kbd{font:700 14px "Atkinson Hyperlegible",sans-serif;background:var(--stone);col
 #saveNote{min-height:1.5em;margin-top:6px}
 #card .tale{font-style:italic;color:var(--ink);margin-bottom:6px}
 </style>
-<section id="moreRow" data-in="more" class="acts"><button id="learnBtn">Tutorial</button></section>
+<section id="moreRow" data-in="more" class="acts"><button id="learnBtn">Tutorial</button><button data-learn="run">Roguelite tutorial</button><button data-learn="team">Co-op tutorial</button></section>
 <section id="bookRow" data-in="items mobs" class="acts"><button id="itemBtn">Items</button><button id="mobBtn">Mobs</button></section>
 <section id="runs" data-in="map"><div class="top"><h2>Five-life challenge</h2><p>A roguelite run to race your friends</p></div><div id="challenge"></div></section>
 <section id="areas" data-in="map"><div class="top"><h2>Areas</h2><p>Mobs level up with each wave and learn new moves</p></div><div id="areaList"></div></section>
@@ -293,45 +293,45 @@ kbd{font:700 14px "Atkinson Hyperlegible",sans-serif;background:var(--stone);col
   <div><h2>Outgrowing gear</h2><p>Stronger mobs drop stronger items. An item can only grow <b>5 levels</b> past the one it dropped at, so keep trying new kits. Breaking an old item down passes half of its XP to the weapon in your hand, or to the armour it would have replaced. Items you keep safe are left alone when you clear out the bag.</p></div>
 </section>
 </main>
-<script src="js/data.js?v=5891904e"></script>
-<script src="js/foes.js?v=5891904e"></script>
-<script src="js/bosses.js?v=5891904e"></script>
-<script src="js/gear.js?v=5891904e"></script>
-<script src="js/trees.js?v=5891904e"></script>
-<script src="js/powers.js?v=5891904e"></script>
-<script src="js/tales.js?v=5891904e"></script>
-<script src="js/armour.js?v=5891904e"></script>
-<script src="js/wardrobe.js?v=5891904e"></script>
-<script src="js/aura.js?v=5891904e"></script>
-<script src="js/groves.js?v=5891904e"></script>
-<script src="js/relics.js?v=5891904e"></script>
-<script src="js/halos.js?v=5891904e"></script>
-<script src="js/outfits.js?v=5891904e"></script>
-<script src="js/gambler.js?v=5891904e"></script>
-<script src="js/forms.js?v=5891904e"></script>
-<script src="js/items.js?v=5891904e"></script>
-<script src="js/events.js?v=5891904e"></script>
-<script src="js/perks.js?v=5891904e"></script>
-<script src="js/rules.js?v=5891904e"></script>
-<script src="js/trial.js?v=5891904e"></script>
-<script src="js/party.js?v=5891904e"></script>
-<script src="js/sync.js?v=5891904e"></script>
-<script src="js/settings.js?v=5891904e"></script>
-<script src="js/sounds.js?v=5891904e"></script>
-<script src="js/tutorial.js?v=5891904e"></script>
-<script src="js/ethereals.js?v=5891904e"></script>
-<script src="js/hero.js?v=5891904e"></script>
-<script src="js/beasts.js?v=5891904e"></script>
-<script src="js/auraart.js?v=5891904e"></script>
-<script src="js/relicart.js?v=5891904e"></script>
-<script src="js/formart.js?v=5891904e"></script>
-<script src="js/outfitart.js?v=5891904e"></script>
-<script src="js/art.js?v=5891904e"></script>
-<script src="js/bossart.js?v=5891904e"></script>
-<script src="js/title.js?v=5891904e"></script>
-<script src="js/spectacle.js?v=5891904e"></script>
-<script src="js/coop.js?v=5891904e"></script>
-<script src="js/admin.js?v=5891904e"></script>
-<script src="js/main.js?v=5891904e"></script>
+<script src="js/data.js?v=4d64f252"></script>
+<script src="js/foes.js?v=4d64f252"></script>
+<script src="js/bosses.js?v=4d64f252"></script>
+<script src="js/gear.js?v=4d64f252"></script>
+<script src="js/trees.js?v=4d64f252"></script>
+<script src="js/powers.js?v=4d64f252"></script>
+<script src="js/tales.js?v=4d64f252"></script>
+<script src="js/armour.js?v=4d64f252"></script>
+<script src="js/wardrobe.js?v=4d64f252"></script>
+<script src="js/aura.js?v=4d64f252"></script>
+<script src="js/groves.js?v=4d64f252"></script>
+<script src="js/relics.js?v=4d64f252"></script>
+<script src="js/halos.js?v=4d64f252"></script>
+<script src="js/outfits.js?v=4d64f252"></script>
+<script src="js/gambler.js?v=4d64f252"></script>
+<script src="js/forms.js?v=4d64f252"></script>
+<script src="js/items.js?v=4d64f252"></script>
+<script src="js/events.js?v=4d64f252"></script>
+<script src="js/perks.js?v=4d64f252"></script>
+<script src="js/rules.js?v=4d64f252"></script>
+<script src="js/trial.js?v=4d64f252"></script>
+<script src="js/party.js?v=4d64f252"></script>
+<script src="js/sync.js?v=4d64f252"></script>
+<script src="js/settings.js?v=4d64f252"></script>
+<script src="js/sounds.js?v=4d64f252"></script>
+<script src="js/tutorial.js?v=4d64f252"></script>
+<script src="js/ethereals.js?v=4d64f252"></script>
+<script src="js/hero.js?v=4d64f252"></script>
+<script src="js/beasts.js?v=4d64f252"></script>
+<script src="js/auraart.js?v=4d64f252"></script>
+<script src="js/relicart.js?v=4d64f252"></script>
+<script src="js/formart.js?v=4d64f252"></script>
+<script src="js/outfitart.js?v=4d64f252"></script>
+<script src="js/art.js?v=4d64f252"></script>
+<script src="js/bossart.js?v=4d64f252"></script>
+<script src="js/title.js?v=4d64f252"></script>
+<script src="js/spectacle.js?v=4d64f252"></script>
+<script src="js/coop.js?v=4d64f252"></script>
+<script src="js/admin.js?v=4d64f252"></script>
+<script src="js/main.js?v=4d64f252"></script>
 </body>
 </html>
